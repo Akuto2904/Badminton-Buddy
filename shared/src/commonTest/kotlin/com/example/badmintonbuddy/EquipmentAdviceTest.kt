@@ -27,7 +27,7 @@ class EquipmentAdviceTest {
 
     @Test
     fun everyTierIsExplainedForTieredSections() {
-        listOf("Racquets", "Strings & Tension", "Shoes", "Shuttles").forEach { section ->
+        listOf("Racquets", "Strings & Tension", "Shoes", "Shuttles", "Grip Types").forEach { section ->
             skillLevels.forEach { level ->
                 val advice = adviceFor(section, level)
                 BudgetTier.entries.forEach { tier ->
@@ -49,12 +49,14 @@ class EquipmentAdviceTest {
     }
 
     @Test
-    fun gripAdviceAppliesToAllBudgets() {
+    fun gripsAreAFullCategoryWithTieredPicks() {
+        assertTrue("Grip Types" in equipmentSections)
         skillLevels.forEach { level ->
             val advice = adviceFor("Grip Types", level)
-            assertNotNull(advice.general)
-            assertTrue(advice.options.isEmpty())
+            assertNull(advice.general, "Grips/$level should give real picks, not one general tip")
+            assertEquals(BudgetTier.entries.toSet(), advice.options.map { it.tier }.toSet())
         }
+        assertEquals("equipment:Grip Types:Beginner", equipmentBookmarkId("Grip Types", "Beginner"), "saved grip bookmarks still match")
     }
 
     @Test
@@ -64,7 +66,7 @@ class EquipmentAdviceTest {
 
     @Test
     fun focusedRecommendationShowsOnlyTheSelectedTier() {
-        listOf("Racquets", "Strings & Tension", "Shoes", "Shuttles").forEach { section ->
+        listOf("Racquets", "Strings & Tension", "Shoes", "Shuttles", "Grip Types").forEach { section ->
             skillLevels.forEach { level ->
                 BudgetTier.entries.forEach { tier ->
                     val focused = focusedRecommendation(section, level, tier)
@@ -92,12 +94,11 @@ class EquipmentAdviceTest {
     }
 
     @Test
-    fun focusedGripAdviceIsTheSameGeneralTipForEveryTier() {
-        skillLevels.forEach { level ->
-            val tips = BudgetTier.entries.map { focusedRecommendation("Grip Types", level, it) }
-            assertTrue(tips.all { it.options.isEmpty() && it.note == null && it.general != null })
-            assertEquals(1, tips.map { it.general }.distinct().size)
-        }
+    fun gripGuidanceExplainsOvergripsAndReplacementGrips() {
+        val tip = assertNotNull(focusedRecommendation("Grip Types", "Beginner", BudgetTier.VALUE).keyPoint)
+        assertTrue("Overgrips" in tip)
+        assertTrue("replacement grips" in tip)
+        assertTrue("slippery" in tip)
     }
 
     @Test
@@ -108,8 +109,8 @@ class EquipmentAdviceTest {
     }
 
     @Test
-    fun shoesAndShuttlesHaveADistinctPickForEveryTierAndSkillLevel() {
-        listOf("Shoes", "Shuttles").forEach { section ->
+    fun shoesShuttlesAndGripsHaveADistinctPickForEveryTierAndSkillLevel() {
+        listOf("Shoes", "Shuttles", "Grip Types").forEach { section ->
             val all = skillLevels.flatMap { level ->
                 BudgetTier.entries.map { tier ->
                     val focused = focusedRecommendation(section, level, tier)

@@ -255,26 +255,52 @@ private fun stringAdvice(skillLevel: String): TailoredAdvice = when (skillLevel)
     )
 }
 
+private const val GRIP_KEY_POINT =
+    "Overgrips wrap over the factory grip and are cheap to change; replacement grips swap out the factory " +
+        "grip and add cushioning. Every layer thickens the handle, so keep it slim enough for quick forehand-" +
+        "backhand changes, and replace any grip once it feels smooth or slippery."
+
 private fun gripAdvice(skillLevel: String): TailoredAdvice = when (skillLevel) {
     "Beginner" -> TailoredAdvice(
-        options = emptyList(),
-        general = "Choose a comfortable, neutral grip size that keeps your hand relaxed; add a thin overgrip if the handle feels too narrow.",
-        playstyle = "A relaxed hold makes switching between forehand and backhand grips smoother in singles and doubles.",
-        setup = "Avoid squeezing the handle between shots, and replace worn or slick overgrips early."
+        options = listOf(
+            GearOption(BudgetTier.VALUE, "Yonex Super Grap", "Tacky PU overgrip • Thin",
+                "A cheap, comfortable overgrip; easy to fit and change while you learn."),
+            GearOption(BudgetTier.BALANCED, "Yonex Super Grap Tough", "Tacky PU overgrip • Durable",
+                "Lasts longer between changes, so there is less upkeep for weekly play."),
+            GearOption(BudgetTier.PREMIUM, "Karakal PU Super Grip", "Cushioned replacement grip • Tacky",
+                "Replaces a worn factory grip with a softer one that absorbs shock and eases a tight hold.")
+        ),
+        keyPoint = GRIP_KEY_POINT,
+        playstyle = "Learning strokes: a relaxed hold makes switching between forehand and backhand grips smoother.",
+        setup = "Choose a comfortable, neutral handle size; add a thin overgrip if it feels too narrow, and avoid squeezing between shots."
     )
 
     "Intermediate" -> TailoredAdvice(
-        options = emptyList(),
-        general = "Use a slightly slimmer, tacky overgrip for rapid grip transitions, or a cushioned replacement grip for shock absorption.",
+        options = listOf(
+            GearOption(BudgetTier.VALUE, "Victor GR262", "PU overgrip • Thin",
+                "Thin and tacky for fast grip transitions at a low price per grip."),
+            GearOption(BudgetTier.BALANCED, "Yonex Twin Wave Grip", "Ridged overgrip • Medium",
+                "Raised ridges help your fingers feel the bevels and find the right grip quickly."),
+            GearOption(BudgetTier.PREMIUM, "Tourna Grip Original", "Dry-feel overgrip • Thin",
+                "Grips better as your hands sweat, for long league nights.")
+        ),
+        keyPoint = GRIP_KEY_POINT,
         playstyle = "Singles: quick bevel changes on rear-court footwork. Doubles: a secure, slip-free hold for flat drive exchanges.",
-        setup = "Adjust thickness gradually — fingers should wrap securely without feeling locked or forced open."
+        setup = "Adjust thickness gradually: fingers should wrap securely without feeling locked or forced open."
     )
 
     else -> TailoredAdvice(
-        options = emptyList(),
-        general = "Dial in a slim-to-medium profile that maximises finger power and instant bevel switches.",
+        options = listOf(
+            GearOption(BudgetTier.VALUE, "Yonex Super Grap (30-grip roll)", "Tacky PU overgrip • Bulk",
+                "The lowest cost per grip, so you can refresh it every few sessions in heavy training."),
+            GearOption(BudgetTier.BALANCED, "Yonex Towel Grip", "Cotton towel grip • Absorbent",
+                "Soaks up sweat in hot halls and long tournament days; carry spares, as it wears quickly."),
+            GearOption(BudgetTier.PREMIUM, "Karakal PU Super Grip + thin overgrip", "Replacement base + overgrip • Custom thickness",
+                "Tune the exact handle size and feel you want, refreshing the overgrip before each event.")
+        ),
+        keyPoint = GRIP_KEY_POINT,
         playstyle = "Singles: seamless smash-to-drop preparation. Front-court doubles: crisp finger-squeeze control at the net.",
-        setup = "Avoid bulky grips that restrict wrist and finger snap, and refresh tacky overgrips regularly in heavy match play."
+        setup = "Keep a slim-to-medium profile; bulky grips restrict wrist and finger snap."
     )
 }
 
