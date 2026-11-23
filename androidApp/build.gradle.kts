@@ -14,10 +14,9 @@ dependencies {
     implementation(project(":shared"))
 
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.biometric)
-    // MainActivity : FragmentActivity. Biometric 1.1.0 only pulls in fragment 1.2.5, whose
+    // Kept explicit so any transitive fragment dependency resolves to 1.3.0+: fragment 1.2.5's
     // startActivityForResult rejects the Activity Result API's request codes ("Can only use lower
-    // 16 bits for requestCode"), which broke video recording. 1.3.0+ routes them correctly.
+    // 16 bits for requestCode"), which once broke video recording.
     implementation(libs.androidx.fragment)
 
     implementation(libs.compose.uiToolingPreview)
