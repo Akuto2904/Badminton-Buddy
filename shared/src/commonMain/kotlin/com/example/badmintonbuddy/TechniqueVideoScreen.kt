@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -117,21 +118,21 @@ fun TechniqueVideoScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                item {
-                    Text(
-                        viewModel.errorMessage ?: "No tutorials are available yet.",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
                 if (isOnline) {
+                    item {
+                        Text(
+                            viewModel.errorMessage ?: "No tutorials are available yet.",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
                     item {
                         Button(onClick = viewModel::retryVideos) { Text("Retry") }
                     }
                 } else {
-                    // Written explanation is the offline fallback only; online players get video tutorials.
                     item { OfflineVideoNotice(onRetry = viewModel::retryVideos) }
-                    guide?.let { item { TechniqueGuideCard(it, startExpanded = true) } }
                 }
+                // No bundled videos: with nothing cached, the written explanation is what's shown.
+                guide?.let { item { TechniqueGuideCard(it, startExpanded = true) } }
             }
             else -> LazyColumn(
                 state = listState,
@@ -175,7 +176,7 @@ fun TechniqueVideoScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 val sectionId = "technique-video:${video.id.videoId ?: video.snippet.title}"
-                                SavedSectionBookmarkButton(saved = sectionId in savedIds) {
+                                SavedSectionBookmarkButton(saved = sectionId in savedIds, itemLabel = video.snippet.title) {
                                     scope.launch {
                                         repository?.toggleSavedTrainingSection(
                                             sectionId = sectionId,
@@ -214,7 +215,10 @@ fun TechniqueVideoScreen(
                             verticalAlignment = Alignment.Top
                         ) {
                             Column(
-                                modifier = Modifier.weight(1f).clickable { selectedVideoId = video.id.videoId },
+                                modifier = Modifier.weight(1f).clickable(
+                                    onClickLabel = if (isOnline) "Play video" else "Select video",
+                                    role = Role.Button
+                                ) { selectedVideoId = video.id.videoId },
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -236,7 +240,7 @@ fun TechniqueVideoScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            SavedSectionBookmarkButton(saved = isSaved) {
+                            SavedSectionBookmarkButton(saved = isSaved, itemLabel = video.snippet.title) {
                                 scope.launch {
                                     repository?.toggleSavedTrainingSection(
                                         sectionId = sectionId,

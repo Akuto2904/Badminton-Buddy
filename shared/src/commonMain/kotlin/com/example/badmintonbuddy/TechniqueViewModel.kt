@@ -10,7 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * ViewModel managing YouTube tutorial video loading, caching, and fallback resolution
+ * ViewModel managing YouTube tutorial video loading and caching
  * for badminton technique categories.
  *
  * @property apiKey Optional YouTube Data API key for fetching online tutorials.
@@ -37,8 +37,9 @@ class TechniqueViewModel(
      * Loads tutorial videos for the specified query and category.
      *
      * Prioritizes SQLDelight database cache, then attempts online API search if the cache is stale.
-     * If network fails, quota is exceeded, or no API key is set, seamlessly falls back to pre-configured
-     * verified tutorial videos to guarantee reliability during live demonstrations.
+     * If the network fails, quota is exceeded, or no API key is set, only cached videos are shown; with
+     * no cache the list stays empty and the screen shows an internet-required notice and the written guide
+     * (see [TutorialLoadPolicy]).
      *
      * @param query Search query terms for YouTube API.
      * @param category Technique category name.
@@ -67,17 +68,11 @@ class TechniqueViewModel(
             }.getOrNull()
 
             if (activeRequest != requestKey) return@launch
-            cached?.videos?.takeIf { it.isNotEmpty() }?.let { videoList = it }
-
-            val fallback = fallbackVideos[category] ?: fallbackVideos["Serving"].orEmpty()
+            val saved = cached?.videos.orEmpty()
+            videoList = saved
 
             if (apiKey.isBlank()) {
-                if (videoList.isEmpty()) {
-                    videoList = fallback
-                    errorMessage = "Offline mode: showing verified tutorial list."
-                } else {
-                    errorMessage = "Offline mode: showing saved tutorials."
-                }
+                apply(TutorialLoadPolicy.withoutApiKey(saved))
                 isLoading = false
                 return@launch
             }
@@ -95,23 +90,15 @@ class TechniqueViewModel(
                         videoList = results
                         runCatching { repository?.cacheTutorialVideos(category, results) }
                         errorMessage = null
-                    } else if (videoList.isNotEmpty()) {
-                        errorMessage = "No new tutorials were returned. Showing saved tutorials."
                     } else {
-                        videoList = fallback
-                        errorMessage = "Showing verified fallback tutorials."
+                        apply(TutorialLoadPolicy.afterEmptyResults(saved))
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 if (activeRequest == requestKey) {
-                    if (videoList.isEmpty()) {
-                        videoList = fallback
-                        errorMessage = "Couldn't load online tutorials. Showing verified offline tutorials."
-                    } else {
-                        errorMessage = "Couldn't refresh tutorials. Showing saved tutorials."
-                    }
+                    apply(TutorialLoadPolicy.afterFailure(saved))
                 }
             } finally {
                 if (activeRequest == requestKey) {
@@ -131,75 +118,13 @@ class TechniqueViewModel(
         loadVideos(query, category)
     }
 
+    private fun apply(outcome: TutorialLoadOutcome) {
+        videoList = outcome.videos
+        errorMessage = outcome.message
+    }
+
     private companion object {
         const val TUTORIAL_CACHE_TTL_MILLIS = 24L * 60L * 60L * 1_000L
-
-        val fallbackVideos: Map<String, List<YouTubeVideoItem>> = mapOf(
-            "Serving" to listOf(
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("DJaPHX0AwjA"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Singles Forehand Low and High Serve In Badminton",
-                        description = "Learn proper grip, stance, and execution for consistent forehand high serves and backhand low serves."
-                    )
-                ),
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("O4X0LL7t2ys"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Perfect Badminton Low Serve Every Time",
-                        description = "Step-by-step technique to keep your low serve tight over the net and eliminate attackable lifts."
-                    )
-                )
-            ),
-            "Court Movement" to listOf(
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("a7ajExQKOvY"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "6 Corners Footwork for Badminton (Basic)",
-                        description = "Key 6-corner footwork patterns, split-step timing, and recovery movement for singles and doubles."
-                    )
-                ),
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("N1XrzI4Gpo8"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Basic Footwork 6 Corners - Badminton Tutorial",
-                        description = "Improve court coverage speed, balance on deceleration, and push-off power."
-                    )
-                )
-            ),
-            "Positioning" to listOf(
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("701uhoUY5fY"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Proper Badminton Doubles Positioning",
-                        description = "Understand attacking front/back formation versus defensive side-by-side positioning."
-                    )
-                ),
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("XcM2SsgXNg8"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Doubles Rotation - Why, When and How To Rotate",
-                        description = "Seamless position switching when transitioning from defence to attack in fast-paced doubles rallies."
-                    )
-                )
-            ),
-            "Shot Selection" to listOf(
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("4E3Uqc7HflQ"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "7 Tactical Advice for Singles Players",
-                        description = "When to play attacking drops versus defensive high clears to control the rally tempo."
-                    )
-                ),
-                YouTubeVideoItem(
-                    id = YouTubeVideoId("LDQpBoOFHx0"),
-                    snippet = YouTubeVideoSnippet(
-                        title = "Masterclass: How to Play the Net Drop (Net Spin)",
-                        description = "Mastering tight tumbling net shots and slice drop variations to draw weak returns."
-                    )
-                )
-            )
-        )
     }
 
     override fun onCleared() {
@@ -207,4 +132,33 @@ class TechniqueViewModel(
         apiClient.close()
         super.onCleared()
     }
+}
+
+/** What the Technique video screen shows after a load attempt. */
+internal data class TutorialLoadOutcome(val videos: List<YouTubeVideoItem>, val message: String?)
+
+/**
+ * Decides what to show when online tutorials can't be fetched. Only previously cached videos are
+ * ever shown; there is no bundled video list. With nothing cached the list is empty, and the screen
+ * shows the internet-required notice plus the written technique guide.
+ */
+internal object TutorialLoadPolicy {
+    const val INTERNET_REQUIRED_MESSAGE =
+        "Video tutorials need an internet connection. The written technique guide below works offline."
+    const val SAVED_TUTORIALS_MESSAGE = "Offline mode: showing saved tutorials."
+    const val NO_NEW_RESULTS_MESSAGE = "No new tutorials were returned. Showing saved tutorials."
+    const val REFRESH_FAILED_MESSAGE = "Couldn't refresh tutorials. Showing saved tutorials."
+
+    fun withoutApiKey(cached: List<YouTubeVideoItem>) = savedOrNotice(cached, SAVED_TUTORIALS_MESSAGE)
+
+    fun afterEmptyResults(cached: List<YouTubeVideoItem>) = savedOrNotice(cached, NO_NEW_RESULTS_MESSAGE)
+
+    fun afterFailure(cached: List<YouTubeVideoItem>) = savedOrNotice(cached, REFRESH_FAILED_MESSAGE)
+
+    private fun savedOrNotice(cached: List<YouTubeVideoItem>, savedMessage: String) =
+        if (cached.isEmpty()) {
+            TutorialLoadOutcome(emptyList(), INTERNET_REQUIRED_MESSAGE)
+        } else {
+            TutorialLoadOutcome(cached, savedMessage)
+        }
 }
