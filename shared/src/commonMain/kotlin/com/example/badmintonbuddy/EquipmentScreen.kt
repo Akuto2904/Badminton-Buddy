@@ -149,7 +149,11 @@ private fun FocusedRecommendationCard(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
-                SavedSectionBookmarkButton(saved = saved, onClick = onToggleSaved)
+                SavedSectionBookmarkButton(
+                    saved = saved,
+                    itemLabel = "${sectionLabel(recommendation.section)} advice",
+                    onClick = onToggleSaved
+                )
             }
             val text = recommendation.general ?: recommendation.note
             if (text != null) {

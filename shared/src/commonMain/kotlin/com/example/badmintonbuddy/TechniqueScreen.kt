@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.flowOf
@@ -78,7 +79,10 @@ fun TechniqueScreen(onCategorySelected: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(
-                        modifier = Modifier.weight(1f).clickable { onCategorySelected(category.title) },
+                        modifier = Modifier.weight(1f).clickable(
+                            onClickLabel = "Browse ${category.title} tutorials",
+                            role = Role.Button
+                        ) { onCategorySelected(category.title) },
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(category.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -89,7 +93,7 @@ fun TechniqueScreen(onCategorySelected: (String) -> Unit) {
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    SavedSectionBookmarkButton(saved = isSaved) {
+                    SavedSectionBookmarkButton(saved = isSaved, itemLabel = category.title) {
                         scope.launch {
                             repository?.toggleSavedTrainingSection(
                                 sectionId = sectionId,
@@ -107,11 +111,12 @@ fun TechniqueScreen(onCategorySelected: (String) -> Unit) {
 }
 
 @Composable
-internal fun SavedSectionBookmarkButton(saved: Boolean, onClick: () -> Unit) {
+internal fun SavedSectionBookmarkButton(saved: Boolean, itemLabel: String? = null, onClick: () -> Unit) {
+    val item = itemLabel?.takeIf { it.isNotBlank() } ?: "item"
     IconButton(onClick = onClick) {
         Icon(
             imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-            contentDescription = if (saved) "Remove saved item" else "Save item to favourites",
+            contentDescription = if (saved) "Remove $item from saved" else "Save $item to favourites",
             tint = MaterialTheme.colorScheme.primary
         )
     }

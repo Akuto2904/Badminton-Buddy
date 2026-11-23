@@ -43,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -117,25 +116,17 @@ fun WelcomeAuthScreen() {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        PasswordTextField(
+            label = "Password",
             value = password,
-            onValueChange = { password = it; message = null },
-            label = { Text("Password") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+            onValueChange = { password = it; message = null }
         )
         if (createAccount) {
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
+            PasswordTextField(
+                label = "Confirm password",
                 value = passwordConfirmation,
-                onValueChange = { passwordConfirmation = it; message = null },
-                label = { Text("Confirm password") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                onValueChange = { passwordConfirmation = it; message = null }
             )
         }
         message?.let {

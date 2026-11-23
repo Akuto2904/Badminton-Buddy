@@ -80,7 +80,7 @@ fun TechniqueGuideCard(guide: TechniqueGuide, startExpanded: Boolean, modifier: 
                 }
                 Icon(
                     if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = null,
+                    contentDescription = if (expanded) "Hide steps" else "Show steps",
                     tint = MaterialTheme.colorScheme.primary
                 )
             }
