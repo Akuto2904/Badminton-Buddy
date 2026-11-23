@@ -42,9 +42,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/clip_capture_paths" />
         </provider>
+        <!-- configChanges: rotation and window resizes are handled by Compose instead of recreating
+             the activity, so Read Aloud, warm-up timers and video playback keep running. Leaving a
+             screen or backgrounding the app still stops them. -->
         <activity
             android:name=".MainActivity"
             android:hardwareAccelerated="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
