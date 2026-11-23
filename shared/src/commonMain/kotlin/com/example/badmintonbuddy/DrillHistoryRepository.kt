@@ -15,26 +15,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
- * App-private database access. Everything is per account (training and match history, drill
- * presets, bookmarks, the offline tutorial cache): each row records its account, and every
- * read/write is scoped to [HistoryOwnership.currentOwner].
+ * App-private database access: training and match history, drill presets, bookmarks and the
+ * offline tutorial cache. There are no accounts; everything on the device belongs to one local
+ * profile (rows are stored with ownerEmail = 'local', see migration 8.sqm).
  */
 class DrillHistoryRepository private constructor(
-    private val database: BadmintonDatabase,
-    ownership: HistoryOwnership
+    private val database: BadmintonDatabase
 ) {
-    constructor(driverFactory: DatabaseDriverFactory, ownership: HistoryOwnership) : this(
-        BadmintonDatabase(driverFactory.createDriver()),
-        ownership
-    )
+    constructor(driverFactory: DatabaseDriverFactory) : this(BadmintonDatabase(driverFactory.createDriver()))
 
-    constructor(driver: SqlDriver, ownership: HistoryOwnership) : this(BadmintonDatabase(driver), ownership)
+    constructor(driver: SqlDriver) : this(BadmintonDatabase(driver))
 
     private val queries = database.drillHistoryQueries
-    private val owners = HistoryOwnerScope(database, ownership)
 
-    /** Start Match history, stored in the same app-private database and scoped the same way. */
-    val matches = MatchHistoryRepository(database, owners)
+    /** Start Match history, stored in the same app-private database. */
+    val matches = MatchHistoryRepository(database)
 
     /** Saves a finished drill. Without [extras] it is stored as a summary-only (legacy-style) row. */
     suspend fun logCompletedDrill(
@@ -46,8 +41,6 @@ class DrillHistoryRepository private constructor(
         extras: SessionExtras? = null,
         completedAtMillis: Long = currentTimeMillis()
     ) {
-        // Nobody signed in: there is no account to attribute the session to, so nothing is saved.
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
             if (extras == null) {
                 queries.insertDrill(
@@ -56,8 +49,7 @@ class DrillHistoryRepository private constructor(
                     totalSets.toLong(),
                     totalReps.toLong(),
                     paceSeconds.toDouble(),
-                    zonesCount.toLong(),
-                    owner
+                    zonesCount.toLong()
                 )
                 return@withContext
             }
@@ -80,39 +72,29 @@ class DrillHistoryRepository private constructor(
                 measuredMoves = (speed?.moves ?: 0).toLong(),
                 averageSpeedMs = speed?.averageMs?.toDouble(),
                 topSpeedMs = speed?.topMs?.toDouble(),
-                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection) } ?: "",
-                ownerEmail = owner
+                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection) } ?: ""
             )
         }
     }
 
-    /** The signed-in account's sessions only. */
-    fun observeAllDrills(): Flow<List<DrillHistory>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllDrills(owner).asFlow().mapToList(Dispatchers.Default)
-    }
+    fun observeAllDrills(): Flow<List<DrillHistory>> =
+        queries.selectAllDrills().asFlow().mapToList(Dispatchers.Default)
 
-    /**
-     * Emits the session's mapped details, or null if it no longer exists (e.g. history cleared)
-     * or belongs to another account.
-     */
-    fun observeSessionDetail(id: Long): Flow<TrainingSessionDetail?> = owners.scoped(null) { owner ->
-        queries.selectDrillById(id, owner).asFlow().mapToOneOrNull(Dispatchers.Default)
+    /** Emits the session's mapped details, or null if it no longer exists (e.g. history cleared). */
+    fun observeSessionDetail(id: Long): Flow<TrainingSessionDetail?> =
+        queries.selectDrillById(id).asFlow().mapToOneOrNull(Dispatchers.Default)
             .map { row -> row?.let(TrainingSessionDetail::from) }
-    }
 
-    fun observeTotalSessions(): Flow<Long> = owners.scoped(0L) { owner ->
-        queries.selectTotalSessions(owner).asFlow().mapToOne(Dispatchers.Default)
-    }
+    fun observeTotalSessions(): Flow<Long> =
+        queries.selectTotalSessions().asFlow().mapToOne(Dispatchers.Default)
 
-    fun observeLifetimeReps(): Flow<Long> = owners.scoped(0L) { owner ->
-        queries.selectTotalLifetimeReps(owner)
+    fun observeLifetimeReps(): Flow<Long> =
+        queries.selectTotalLifetimeReps()
             .asFlow()
             .mapToOne(Dispatchers.Default)
             .map { it.totalLifetimeReps ?: 0L }
-    }
 
     suspend fun saveDrillPreset(name: String, config: DrillConfig) {
-        val owner = owners.currentOwner() ?: return
         val directionsCsv = config.selectedDirections.joinToString(",") { it.name }
         withContext(Dispatchers.Default) {
             queries.insertDrillPreset(
@@ -128,21 +110,17 @@ class DrillHistoryRepository private constructor(
                 fakeVarianceEnabled = if (config.fakeVarianceEnabled) 1L else 0L,
                 fakeVarianceMs = config.fakeVarianceMs,
                 movementVarianceEnabled = if (config.movementVarianceEnabled) 1L else 0L,
-                movementVarianceSeconds = config.movementVarianceSeconds.toDouble(),
-                ownerEmail = owner
+                movementVarianceSeconds = config.movementVarianceSeconds.toDouble()
             )
         }
     }
 
-    /** The signed-in account's saved drill presets only. */
-    fun observeDrillPresets(): Flow<List<SavedDrillPreset>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllDrillPresets(owner).asFlow().mapToList(Dispatchers.Default)
-    }
+    fun observeDrillPresets(): Flow<List<SavedDrillPreset>> =
+        queries.selectAllDrillPresets().asFlow().mapToList(Dispatchers.Default)
 
     suspend fun deleteDrillPreset(id: Long) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.deleteDrillPresetById(id, owner)
+            queries.deleteDrillPresetById(id)
         }
     }
 
@@ -153,37 +131,32 @@ class DrillHistoryRepository private constructor(
         subtitle: String,
         currentlySaved: Boolean
     ) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
             if (currentlySaved) {
-                queries.removeTrainingSectionBySectionId(sectionId, owner)
+                queries.removeTrainingSectionBySectionId(sectionId)
             } else {
-                queries.insertTrainingSection(sectionId, category, title, subtitle, owner)
+                queries.insertTrainingSection(sectionId, category, title, subtitle)
             }
         }
     }
 
     suspend fun removeSavedTrainingSection(sectionId: String) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.removeTrainingSectionBySectionId(sectionId, owner)
+            queries.removeTrainingSectionBySectionId(sectionId)
         }
     }
 
-    /** The signed-in account's bookmarks only. */
-    fun observeSavedTrainingSections(): Flow<List<SavedTrainingSection>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllTrainingSections(owner).asFlow().mapToList(Dispatchers.Default)
-    }
+    fun observeSavedTrainingSections(): Flow<List<SavedTrainingSection>> =
+        queries.selectAllTrainingSections().asFlow().mapToList(Dispatchers.Default)
 
     suspend fun cacheTutorialVideos(category: String, videos: List<YouTubeVideoItem>) {
         val validVideos = videos.filter { !it.id.videoId.isNullOrBlank() }
         if (validVideos.isEmpty()) return
 
-        val owner = owners.currentOwner() ?: return
         val cachedAt = currentTimeMillis()
         withContext(Dispatchers.Default) {
             database.transaction {
-                queries.clearTutorialCacheForCategory(owner, category)
+                queries.clearTutorialCacheForCategory(category)
                 validVideos.forEachIndexed { index, video ->
                     val videoId = video.id.videoId ?: return@forEachIndexed
                     val thumbnailUrl = video.snippet.thumbnails.medium?.url
@@ -196,19 +169,17 @@ class DrillHistoryRepository private constructor(
                         description = video.snippet.description,
                         thumbnailUrl = thumbnailUrl,
                         cachedAtMillis = cachedAt,
-                        position = index.toLong(),
-                        ownerEmail = owner
+                        position = index.toLong()
                     )
                 }
             }
         }
     }
 
-    /** The signed-in account's cached tutorials for [category]; null when signed out or not cached. */
+    /** Cached tutorials for [category]; null when nothing is cached. */
     suspend fun loadCachedTutorialVideos(category: String): CachedTutorials? {
-        val owner = owners.currentOwner() ?: return null
         return withContext(Dispatchers.Default) {
-            val rows = queries.selectTutorialCacheByCategory(owner, category).executeAsList()
+            val rows = queries.selectTutorialCacheByCategory(category).executeAsList()
             if (rows.isEmpty()) {
                 null
             } else {
@@ -232,28 +203,25 @@ class DrillHistoryRepository private constructor(
         }
     }
 
-    /** Clears the signed-in account's training history only. */
+    /** Clears training history only (presets, bookmarks and matches are kept). */
     suspend fun clearHistory() {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.deleteDrillsForOwner(owner)
+            queries.deleteAllDrills()
         }
     }
 
     /**
-     * Erases everything [ownerEmail] stored in the database (training and match history, presets,
-     * bookmarks, tutorial cache); used when that account is deleted.
+     * Erases everything stored in the database (training and match history, presets, bookmarks,
+     * tutorial cache); used by "Reset all app data".
      */
-    suspend fun deleteAccountData(ownerEmail: String) {
-        // Claim first so legacy rows belonging to this account are erased rather than orphaned.
-        owners.ensureClaimed(ownerEmail)
+    suspend fun deleteAllData() {
         withContext(Dispatchers.Default) {
             database.transaction {
-                queries.deleteDrillsForOwner(ownerEmail)
-                queries.deleteDrillPresetsForOwner(ownerEmail)
-                queries.deleteTrainingSectionsForOwner(ownerEmail)
-                queries.deleteTutorialCacheForOwner(ownerEmail)
-                database.matchHistoryQueries.deleteMatchesForOwner(ownerEmail)
+                queries.deleteAllDrills()
+                queries.deleteAllDrillPresets()
+                queries.deleteAllTrainingSections()
+                queries.deleteAllTutorialCache()
+                database.matchHistoryQueries.deleteAllMatches()
             }
         }
     }
@@ -269,8 +237,9 @@ object DatabaseProvider {
         private set
 
     fun init(driverFactory: DatabaseDriverFactory) {
+        removeLegacyAccountRecord()
         if (repository == null) {
-            repository = DrillHistoryRepository(driverFactory, HistoryOwnership.fromLocalAuth())
+            repository = DrillHistoryRepository(driverFactory)
         }
     }
 }

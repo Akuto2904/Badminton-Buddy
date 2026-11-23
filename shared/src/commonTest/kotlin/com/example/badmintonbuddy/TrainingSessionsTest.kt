@@ -37,7 +37,7 @@ class TrainingSessionsTest {
         averageSpeedMs = averageSpeedMs,
         topSpeedMs = topSpeedMs,
         directionSpeeds = directionSpeeds,
-        ownerEmail = "ana@club.com"
+        ownerEmail = "local"
     )
 
     @Test

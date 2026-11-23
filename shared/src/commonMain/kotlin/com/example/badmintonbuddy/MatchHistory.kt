@@ -156,10 +156,9 @@ object HeadToHead {
             .sortedByDescending { it.lastPlayedMillis }
 }
 
-/** Match history for the signed-in account only; other accounts' records are never read or changed. */
+/** Match history, stored in the app-private database. */
 class MatchHistoryRepository internal constructor(
-    private val database: BadmintonDatabase,
-    private val owners: HistoryOwnerScope
+    private val database: BadmintonDatabase
 ) {
     private val queries = database.matchHistoryQueries
 
@@ -172,20 +171,9 @@ class MatchHistoryRepository internal constructor(
         score: MatchScore,
         names: PlayerNames,
         nowMillis: Long = currentTimeMillis()
-    ): Long? {
-        val owner = owners.currentOwner() ?: return null
-        return saveFor(owner, id, score, names, nowMillis)
-    }
-
-    private suspend fun saveFor(
-        owner: String,
-        id: Long?,
-        score: MatchScore,
-        names: PlayerNames,
-        nowMillis: Long
     ): Long? = withContext(Dispatchers.Default) {
         if (score.finishedSets.isEmpty()) {
-            id?.let { queries.deleteMatchById(it, owner) }
+            id?.let { queries.deleteMatchById(it) }
             return@withContext null
         }
         val config = score.config
@@ -193,8 +181,7 @@ class MatchHistoryRepository internal constructor(
         val status = if (score.finished) STATUS_COMPLETED else STATUS_IN_PROGRESS
         val n = names.entries.map { it.trim() }
         database.transactionWithResult {
-            // A record id from another account counts as missing, so it is never overwritten.
-            val exists = id != null && queries.selectMatchById(id, owner).executeAsOneOrNull() != null
+            val exists = id != null && queries.selectMatchById(id).executeAsOneOrNull() != null
             if (exists) {
                 queries.updateMatch(
                     updatedAtMillis = nowMillis,
@@ -207,8 +194,7 @@ class MatchHistoryRepository internal constructor(
                     setsB = score.setsB.toLong(),
                     setScores = sets,
                     status = status,
-                    id = id!!,
-                    ownerEmail = owner
+                    id = id!!
                 )
                 id
             } else {
@@ -223,31 +209,24 @@ class MatchHistoryRepository internal constructor(
                     setsA = score.setsA.toLong(),
                     setsB = score.setsB.toLong(),
                     setScores = sets,
-                    status = status,
-                    ownerEmail = owner
+                    status = status
                 )
                 queries.lastInsertedMatchId().executeAsOne()
             }
         }
     }
 
-    fun observeAll(): Flow<List<SavedMatch>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllMatches(owner).asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map(SavedMatch::from) }
-    }
+    fun observeAll(): Flow<List<SavedMatch>> =
+        queries.selectAllMatches().asFlow().mapToList(Dispatchers.Default).map { rows -> rows.map(SavedMatch::from) }
 
-    fun observe(id: Long): Flow<SavedMatch?> = owners.scoped(null) { owner ->
-        queries.selectMatchById(id, owner).asFlow().mapToOneOrNull(Dispatchers.Default).map { it?.let(SavedMatch::from) }
-    }
+    fun observe(id: Long): Flow<SavedMatch?> =
+        queries.selectMatchById(id).asFlow().mapToOneOrNull(Dispatchers.Default).map { it?.let(SavedMatch::from) }
 
-    suspend fun load(id: Long): SavedMatch? {
-        val owner = owners.currentOwner() ?: return null
-        return withContext(Dispatchers.Default) {
-            queries.selectMatchById(id, owner).executeAsOneOrNull()?.let(SavedMatch::from)
-        }
+    suspend fun load(id: Long): SavedMatch? = withContext(Dispatchers.Default) {
+        queries.selectMatchById(id).executeAsOneOrNull()?.let(SavedMatch::from)
     }
 
     suspend fun delete(id: Long) {
-        val owner = owners.currentOwner() ?: return
-        withContext(Dispatchers.Default) { queries.deleteMatchById(id, owner) }
+        withContext(Dispatchers.Default) { queries.deleteMatchById(id) }
     }
 }

@@ -19,8 +19,7 @@ CREATE TABLE DrillHistory (
     averageSpeedMs REAL,
     topSpeedMs REAL,
     directionSpeeds TEXT NOT NULL DEFAULT '',
-    -- Added in migration 5.sqm: normalized email of the account that performed the session.
-    -- '' = saved before per-account history; claimed by the device's original account.
+    -- Added in migration 5.sqm. Accounts are gone: always 'local' (see 8.sqm), kept for upgrades.
     ownerEmail TEXT NOT NULL DEFAULT ''
 );
 
@@ -35,7 +34,7 @@ INSERT INTO DrillHistory (
     paceSeconds,
     zonesCount,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, 'local');
 
 insertDrillWithDetails:
 INSERT INTO DrillHistory (
@@ -58,37 +57,28 @@ INSERT INTO DrillHistory (
     topSpeedMs,
     directionSpeeds,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local');
 
 selectAllDrills:
 SELECT *
 FROM DrillHistory
-WHERE ownerEmail = ?
 ORDER BY completedAtMillis DESC;
 
 selectDrillById:
 SELECT *
 FROM DrillHistory
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
 selectTotalSessions:
 SELECT COUNT(*) AS totalSessions
-FROM DrillHistory
-WHERE ownerEmail = ?;
+FROM DrillHistory;
 
 selectTotalLifetimeReps:
 SELECT COALESCE(SUM(totalReps), 0) AS totalLifetimeReps
-FROM DrillHistory
-WHERE ownerEmail = ?;
+FROM DrillHistory;
 
-deleteDrillsForOwner:
-DELETE FROM DrillHistory
-WHERE ownerEmail = ?;
-
-claimUnownedDrills:
-UPDATE DrillHistory
-SET ownerEmail = ?
-WHERE ownerEmail = '';
+deleteAllDrills:
+DELETE FROM DrillHistory;
 
 CREATE TABLE SavedDrillPreset (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -105,7 +95,7 @@ CREATE TABLE SavedDrillPreset (
     fakeVarianceMs INTEGER NOT NULL,
     movementVarianceEnabled INTEGER NOT NULL,
     movementVarianceSeconds REAL NOT NULL,
-    -- Added in migration 6.sqm: account that saved the preset ('' = saved before per-account data).
+    -- Added in migration 6.sqm. Always 'local' (see 8.sqm), kept for upgrades.
     ownerEmail TEXT NOT NULL DEFAULT ''
 );
 
@@ -127,28 +117,21 @@ INSERT INTO SavedDrillPreset (
     movementVarianceEnabled,
     movementVarianceSeconds,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local');
 
 selectAllDrillPresets:
 SELECT *
 FROM SavedDrillPreset
-WHERE ownerEmail = ?
 ORDER BY id DESC;
 
 deleteDrillPresetById:
 DELETE FROM SavedDrillPreset
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
-deleteDrillPresetsForOwner:
-DELETE FROM SavedDrillPreset
-WHERE ownerEmail = ?;
+deleteAllDrillPresets:
+DELETE FROM SavedDrillPreset;
 
-claimUnownedDrillPresets:
-UPDATE SavedDrillPreset
-SET ownerEmail = ?
-WHERE ownerEmail = '';
-
--- Bookmarks are per account (migration 6.sqm): the same section can be saved once per account.
+-- Bookmarks (rebuilt in migration 6.sqm). ownerEmail is always 'local' (see 8.sqm).
 CREATE TABLE SavedTrainingSection (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
     sectionId TEXT NOT NULL,
@@ -166,28 +149,21 @@ INSERT OR REPLACE INTO SavedTrainingSection (
     title,
     subtitle,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, 'local');
 
 removeTrainingSectionBySectionId:
 DELETE FROM SavedTrainingSection
-WHERE sectionId = ? AND ownerEmail = ?;
+WHERE sectionId = ?;
 
-deleteTrainingSectionsForOwner:
-DELETE FROM SavedTrainingSection
-WHERE ownerEmail = ?;
-
-claimUnownedTrainingSections:
-UPDATE SavedTrainingSection
-SET ownerEmail = ?
-WHERE ownerEmail = '';
+deleteAllTrainingSections:
+DELETE FROM SavedTrainingSection;
 
 selectAllTrainingSections:
 SELECT *
 FROM SavedTrainingSection
-WHERE ownerEmail = ?
 ORDER BY id DESC;
 
--- Per-account offline tutorial cache (migration 7.sqm).
+-- Offline tutorial cache (migration 7.sqm). ownerEmail is always 'local' (see 8.sqm).
 CREATE TABLE CachedTutorialVideo (
     category TEXT NOT NULL,
     videoId TEXT NOT NULL,
@@ -202,11 +178,10 @@ CREATE TABLE CachedTutorialVideo (
 
 clearTutorialCacheForCategory:
 DELETE FROM CachedTutorialVideo
-WHERE ownerEmail = ? AND category = ?;
+WHERE category = ?;
 
-deleteTutorialCacheForOwner:
-DELETE FROM CachedTutorialVideo
-WHERE ownerEmail = ?;
+deleteAllTutorialCache:
+DELETE FROM CachedTutorialVideo;
 
 insertCachedTutorialVideo:
 INSERT OR REPLACE INTO CachedTutorialVideo (
@@ -218,10 +193,10 @@ INSERT OR REPLACE INTO CachedTutorialVideo (
     cachedAtMillis,
     position,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, 'local');
 
 selectTutorialCacheByCategory:
 SELECT *
 FROM CachedTutorialVideo
-WHERE ownerEmail = ? AND category = ?
+WHERE category = ?
 ORDER BY position ASC;

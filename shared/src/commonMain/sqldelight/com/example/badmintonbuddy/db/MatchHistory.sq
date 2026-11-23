@@ -19,8 +19,7 @@ CREATE TABLE MatchRecord (
     setScores TEXT NOT NULL,
     -- IN_PROGRESS or COMPLETED.
     status TEXT NOT NULL,
-    -- Added in migration 5.sqm: normalized email of the account that scored the match.
-    -- '' = saved before per-account history; claimed by the device's original account.
+    -- Added in migration 5.sqm. Accounts are gone: always 'local' (see 8.sqm), kept for upgrades.
     ownerEmail TEXT NOT NULL DEFAULT ''
 );
 
@@ -30,7 +29,7 @@ insertMatch:
 INSERT INTO MatchRecord (
     createdAtMillis, updatedAtMillis, matchType, nameA1, nameA2, nameB1, nameB2,
     targetPoints, bestOf, winByTwo, setsA, setsB, setScores, status, ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local');
 
 lastInsertedMatchId:
 SELECT last_insert_rowid();
@@ -39,28 +38,21 @@ updateMatch:
 UPDATE MatchRecord
 SET updatedAtMillis = ?, matchType = ?, nameA1 = ?, nameA2 = ?, nameB1 = ?, nameB2 = ?,
     targetPoints = ?, bestOf = ?, winByTwo = ?, setsA = ?, setsB = ?, setScores = ?, status = ?
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
 selectAllMatches:
 SELECT *
 FROM MatchRecord
-WHERE ownerEmail = ?
 ORDER BY updatedAtMillis DESC;
 
 selectMatchById:
 SELECT *
 FROM MatchRecord
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
 deleteMatchById:
 DELETE FROM MatchRecord
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
-deleteMatchesForOwner:
-DELETE FROM MatchRecord
-WHERE ownerEmail = ?;
-
-claimUnownedMatches:
-UPDATE MatchRecord
-SET ownerEmail = ?
-WHERE ownerEmail = '';
+deleteAllMatches:
+DELETE FROM MatchRecord;
