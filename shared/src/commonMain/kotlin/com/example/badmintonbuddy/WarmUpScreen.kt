@@ -1,19 +1,6 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.AccessibilityNew
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -119,7 +106,6 @@ private fun ExerciseCard(
         }
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExerciseIllustration(exercise)
             Text(exercise.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
                 "Focus: ${exercise.focus}",
@@ -154,47 +140,6 @@ private fun ExerciseCard(
                     }
                     OutlinedButton(onClick = onStop) { Text("Stop") }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Framed illustration slot for an exercise. Shows a neutral vector placeholder until custom art is
- * supplied via [art]; either way the frame carries a descriptive content description.
- */
-@Composable
-fun ExerciseIllustration(
-    exercise: WarmUpExercise,
-    modifier: Modifier = Modifier,
-    art: Painter? = null
-) {
-    val description = "Illustration of ${exercise.name}: ${exercise.focus}"
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(140.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
-            .semantics(mergeDescendants = true) { contentDescription = description },
-        contentAlignment = Alignment.Center
-    ) {
-        if (art != null) {
-            Image(art, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                    Icons.Default.AccessibilityNew,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    "Exercise illustration",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
