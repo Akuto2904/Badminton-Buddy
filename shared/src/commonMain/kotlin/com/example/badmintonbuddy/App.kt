@@ -47,11 +47,10 @@ fun App(youtubeApiKey: String = "") {
     // Where Back from Match History goes: Scorekeeping if opened there, otherwise the tab root.
     var matchHistoryReturn by rememberSaveable { mutableStateOf<String?>(null) }
     val onboardingComplete by SettingsRepository.onboardingComplete.collectAsState()
-    val currentUser by LocalAuthRepository.currentUser.collectAsState()
-    // Held in the platform (activity) store so it survives rotation; rebinding to a different
-    // account, or signing out, clears every screen ViewModel of the previous account.
-    val sessionViewModels: AccountSessionViewModels = viewModel(key = "account-session") { AccountSessionViewModels() }
-    sessionViewModels.bindTo(currentUser?.email)
+    // Held in the platform (activity) store so it survives rotation. Leaving or entering onboarding
+    // (e.g. after "Reset all app data") clears every screen ViewModel, so no in-progress state survives.
+    val screenViewModels: ScreenViewModels = viewModel(key = "screen-view-models") { ScreenViewModels() }
+    screenViewModels.bindTo(onboardingComplete)
     val playerName by SettingsRepository.playerName.collectAsState()
     val highContrastEnabled by SettingsRepository.highContrastMode.collectAsState()
     val darkModeEnabled by SettingsRepository.darkModeEnabled.collectAsState()
@@ -119,22 +118,18 @@ fun App(youtubeApiKey: String = "") {
                 else -> forestLight
             }
         ) {
-            // Screen ViewModels (scoreboard, drill, etc.) live in a store owned by the signed-in
-            // account, so in-progress state never carries over to another account on this device.
-            CompositionLocalProvider(LocalViewModelStoreOwner provides sessionViewModels) {
-                if (currentUser == null) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {
-                        WelcomeAuthScreen()
-                    }
-                } else if (!onboardingComplete) {
+            // Screen ViewModels (scoreboard, drill, etc.) live in a store that is cleared when app
+            // data is reset, so in-progress state never outlives the data it belongs to.
+            CompositionLocalProvider(LocalViewModelStoreOwner provides screenViewModels) {
+                // First launch (or after a reset): onboarding, then Home. Later launches open Home.
+                if (!onboardingComplete) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background
                     ) {
                         WelcomeOnboardingScreen { name, skill ->
+                            destination = null
+                            selectedTabIndex = HOME_TAB
                             SettingsRepository.setPlayerName(name)
                             SettingsRepository.setSkillLevel(skill)
                             SettingsRepository.setOnboardingComplete(true)
@@ -281,10 +276,9 @@ fun App(youtubeApiKey: String = "") {
                                 }
                                 currentDestination == "Settings" -> ProfileSettingsScreen(
                                     onBack = { destination = null },
-                                    onLogout = {
-                                        LocalAuthRepository.signOut()
+                                    onAppDataReset = {
                                         destination = null
-                                        selectedTabIndex = 0
+                                        selectedTabIndex = HOME_TAB
                                     }
                                 )
                                 currentDestination == "Saved Bookmarks" -> SavedItemsScreen(
@@ -362,17 +356,17 @@ private fun BottomNavigationBar(selectedIndex: Int, onTabSelected: (Int) -> Unit
 }
 
 /**
- * ViewModel store for one signed-in account. [bindTo] clears all screen ViewModels whenever the
- * signed-in account changes (including sign-out), so one account never sees another's live state.
+ * ViewModel store for the app's screens. [bindTo] clears all screen ViewModels whenever the
+ * onboarding state changes, so resetting app data also drops any in-progress drill or match.
  */
-internal class AccountSessionViewModels : ViewModel(), ViewModelStoreOwner {
+internal class ScreenViewModels : ViewModel(), ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()
-    private var boundEmail: String? = null
+    private var boundOnboarded: Boolean? = null
 
-    fun bindTo(email: String?) {
-        if (email == boundEmail) return
+    fun bindTo(onboarded: Boolean) {
+        if (onboarded == boundOnboarded) return
         viewModelStore.clear()
-        boundEmail = email
+        boundOnboarded = onboarded
     }
 
     override fun onCleared() {

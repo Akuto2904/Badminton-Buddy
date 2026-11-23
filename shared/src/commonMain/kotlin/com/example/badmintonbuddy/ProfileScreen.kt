@@ -133,8 +133,8 @@ fun ProfileScreen(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("SETTINGS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
             ProfileSectionCard(
-                title = "Account details",
-                subtitle = "Player name and skill level",
+                title = "Profile & settings",
+                subtitle = "Player name, skill level, preferences and app data",
                 icon = { Icon(Icons.Default.Person, contentDescription = null) },
                 onClick = { onSectionSelected("Settings") }
             )
@@ -236,8 +236,7 @@ private fun ProfileSectionCard(
 }
 
 @Composable
-fun ProfileSettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
-    val currentUser by LocalAuthRepository.currentUser.collectAsState()
+fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
@@ -271,17 +270,6 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                     label = { Text("Player name") },
                     singleLine = true
                 )
-                Text(
-                    "Signed in as ${currentUser?.email.orEmpty()}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth()) {
-                    Text("Log out / switch account")
-                }
-                BiometricSettingRow(signedIn = currentUser != null)
-                // Deletion signs out inside the repository; onLogout also resets navigation.
-                AccountManagementRows(onAccountDeleted = onLogout)
                 Text("Skill level", style = MaterialTheme.typography.titleSmall)
                 Text("Equipment advice is tailored to your experience.", style = MaterialTheme.typography.bodyMedium)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,6 +327,16 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onLogout: () -> Unit) {
                 )
             }
         }
+        item {
+            SettingsSection("App data", { Icon(Icons.Default.Settings, contentDescription = null) }) {
+                Text(
+                    "Everything is stored only on this device. Resetting erases your history, presets, " +
+                        "bookmarks, form videos and settings.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                ResetAppDataRow(onReset = onAppDataReset)
+            }
+        }
     }
 }
 
@@ -370,38 +368,6 @@ private fun SettingSwitchRow(
         Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
         Switch(checked, onCheckedChange, enabled = enabled)
     }
-}
-
-/** Opt-in biometric sign-in. Turning it on first confirms with the biometric prompt. */
-@Composable
-private fun BiometricSettingRow(signedIn: Boolean) {
-    val enabled by LocalAuthRepository.biometricEnabled.collectAsState()
-    val availability = remember { BiometricAuthenticator.availability() }
-    var message by remember { mutableStateOf<String?>(null) }
-    SettingSwitchRow(
-        title = "Sign in with fingerprint or face",
-        checked = enabled,
-        enabled = enabled || BiometricLoginPolicy.canEnable(signedIn, availability),
-        onCheckedChange = { turnOn ->
-            message = null
-            if (!turnOn) {
-                message = LocalAuthRepository.setBiometricEnabled(false).message
-            } else {
-                BiometricAuthenticator.authenticate("Turn on biometric sign-in", "Confirm it's you") { result ->
-                    message = when (result) {
-                        BiometricResult.Success -> LocalAuthRepository.setBiometricEnabled(true).message
-                        BiometricResult.Cancelled -> null
-                        is BiometricResult.Failed -> result.message
-                    }
-                }
-            }
-        }
-    )
-    Text(
-        message ?: BiometricLoginPolicy.settingsDescription(availability, enabled),
-        style = MaterialTheme.typography.bodySmall,
-        color = if (message != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
 
 @Composable

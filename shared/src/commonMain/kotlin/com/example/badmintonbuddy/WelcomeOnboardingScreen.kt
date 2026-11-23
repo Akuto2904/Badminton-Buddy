@@ -61,13 +61,12 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
                         value = playerName,
                         onValueChange = { playerName = it.take(40) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Your name") },
+                        label = { Text("Your name (optional)") },
                         singleLine = true
                     )
                     Button(
                         onClick = { step = 1 },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = playerName.isNotBlank()
+                        modifier = Modifier.fillMaxWidth()
                     ) { Text("Continue") }
                 } else {
                     Text("Select your skill level", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
