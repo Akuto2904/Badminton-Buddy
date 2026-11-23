@@ -145,7 +145,7 @@ actual fun EncryptedClipPlayer(clipId: String, modifier: Modifier) {
 
     LaunchedEffect(clipId) {
         // Unwrapping the clip key touches the Keystore and disk, so keep it off the main thread.
-        // clipFile() returns null for another account's clip, so it can't be played by id.
+        // clipFile() returns null for an id that isn't in the clip index, so arbitrary files can't be played.
         // NonCancellable: if the screen leaves mid-open, the result is still returned and closed below
         // instead of being dropped with its file handle still open.
         val source = withContext(Dispatchers.IO + NonCancellable) {

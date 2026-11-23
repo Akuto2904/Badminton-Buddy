@@ -13,7 +13,7 @@ actual object PracticeClipStore {
     actual suspend fun list(): List<PracticeClip> = emptyList()
     actual suspend fun update(clip: PracticeClip) = Unit
     actual suspend fun delete(id: String) = Unit
-    actual suspend fun deleteAllFor(ownerEmail: String) = Unit
+    actual suspend fun deleteAll() = Unit
     actual fun formatDate(millis: Long): String = PracticeClipRules.formatUtcDate(millis)
 }
 

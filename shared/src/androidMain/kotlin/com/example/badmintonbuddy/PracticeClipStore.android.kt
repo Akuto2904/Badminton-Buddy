@@ -19,22 +19,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
 
 /**
  * Clips live in `filesDir/practice_clips` (app-private, never shared/external storage) and are
  * encrypted with a non-exportable AES-256-GCM Android Keystore key, chunk by chunk (see [ClipChunkLayout]).
- * The metadata index is a single GCM-encrypted JSON blob in the same folder. Each entry records the
- * account that recorded it, and every operation is limited to the signed-in account's clips.
+ * The metadata index is a single GCM-encrypted JSON blob in the same folder.
  */
 actual object PracticeClipStore {
     actual val isSupported: Boolean = true
 
     private const val DIR = "practice_clips"
     private const val INDEX_FILE = "index.enc"
-    private val json = Json { ignoreUnknownKeys = true }
-    private val serializer = ListSerializer(PracticeClip.serializer())
     private val mutex = Mutex()
     private val CLIP_ID = Regex("[A-Za-z0-9-]+")
 
@@ -46,48 +41,38 @@ actual object PracticeClipStore {
         return File(context.filesDir, DIR).apply { mkdirs() }
     }
 
-    private fun currentOwner(): String? = LocalAuthRepository.currentEmail.value
-
-    /** The encrypted file for [id], only if it belongs to the signed-in account. */
+    /** The encrypted file for [id], only if it is a known clip in the index. */
     internal suspend fun clipFile(id: String): File? {
         if (!isValidId(id)) return null
-        val owner = currentOwner() ?: return null
-        val allowed = mutex.withLock { PracticeClipOwnership.canAccess(readOwnedIndex(owner), id, owner) }
-        return File(dir(), "$id.clip").takeIf { allowed && it.isFile }
+        val known = mutex.withLock { readIndex().any { it.id == id } }
+        return File(dir(), "$id.clip").takeIf { known && it.isFile }
     }
 
     actual suspend fun list(): List<PracticeClip> = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: return@withContext emptyList()
-        mutex.withLock { PracticeClipRules.sorted(PracticeClipOwnership.visibleTo(readOwnedIndex(owner), owner)) }
+        mutex.withLock { PracticeClipRules.sorted(readIndex()) }
     }
 
     actual suspend fun update(clip: PracticeClip) = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: return@withContext
         mutex.withLock {
-            writeIndex(PracticeClipOwnership.applyUpdate(readOwnedIndex(owner), clip, owner))
+            writeIndex(PracticeClipRules.applyEdit(readIndex(), clip))
         }
     }
 
     actual suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         if (!isValidId(id)) return@withContext
-        val owner = currentOwner() ?: return@withContext
         mutex.withLock {
-            val index = readOwnedIndex(owner)
-            // Another account's clip id is ignored, never deleted.
-            if (!PracticeClipOwnership.canAccess(index, id, owner)) return@withLock
+            val index = readIndex()
+            if (index.none { it.id == id }) return@withLock
             File(dir(), "$id.clip").delete()
             writeIndex(index.filterNot { it.id == id })
         }
     }
 
-    actual suspend fun deleteAllFor(ownerEmail: String) = withContext(Dispatchers.IO) {
+    actual suspend fun deleteAll() = withContext(Dispatchers.IO) {
         mutex.withLock {
-            // Claim first so pre-per-account clips of the original account are erased too.
-            val index = readOwnedIndex(ownerEmail)
-            val ids = PracticeClipOwnership.idsOwnedBy(index, ownerEmail).toSet()
-            if (ids.isEmpty()) return@withLock
-            ids.forEach { File(dir(), "$it.clip").delete() }
-            writeIndex(index.filterNot { it.id in ids })
+            // Every file in the private clip folder: encrypted clips, partial imports and the index.
+            dir().listFiles()?.forEach { it.delete() }
+            Unit
         }
     }
 
@@ -97,7 +82,6 @@ actual object PracticeClipStore {
 
     /** Encrypts a captured temp video into private storage and records its metadata. Caller deletes [source]. */
     internal suspend fun importCapture(source: File): PracticeClip = withContext(Dispatchers.IO) {
-        val owner = currentOwner() ?: throw IOException("Sign in to save practice clips.")
         val length = source.length()
         if (length <= 0) throw IOException("The recording was empty.")
         val id = UUID.randomUUID().toString()
@@ -107,14 +91,12 @@ actual object PracticeClipStore {
             val target = File(dir(), "$id.clip")
             if (!partial.renameTo(target)) throw IOException("Could not finalise the encrypted clip.")
             mutex.withLock {
-                val existing = readOwnedIndex(owner)
+                val existing = readIndex()
                 val clip = PracticeClip(
                     id = id,
-                    // Numbered per account: "Practice clip 3" means this account's third clip.
-                    title = PracticeClipRules.defaultTitle(PracticeClipOwnership.visibleTo(existing, owner).size),
+                    title = PracticeClipRules.defaultTitle(existing.size),
                     createdAtMillis = System.currentTimeMillis(),
-                    sizeBytes = length,
-                    ownerEmail = owner
+                    sizeBytes = length
                 )
                 writeIndex(existing + clip)
                 clip
@@ -124,30 +106,18 @@ actual object PracticeClipStore {
         }
     }
 
-    /**
-     * The full index with [owner]'s pre-per-account clips claimed (persisted once). Callers must
-     * still filter to [owner] before exposing anything.
-     */
-    private fun readOwnedIndex(owner: String): List<PracticeClip> {
-        val index = readIndex()
-        val claimed = PracticeClipOwnership.claimLegacy(index, owner, LocalAuthRepository.legacyHistoryOwner)
-        if (claimed != index) writeIndex(claimed)
-        return claimed
-    }
-
     private fun readIndex(): List<PracticeClip> {
         val file = File(dir(), INDEX_FILE)
         if (!file.isFile) return emptyList()
         val plain = runCatching { ClipCrypto.decryptBlob(file.readBytes()) }.getOrNull() ?: return emptyList()
         // Drop entries whose encrypted file has gone missing.
-        return runCatching { json.decodeFromString(serializer, plain.decodeToString()) }
-            .getOrDefault(emptyList())
+        return PracticeClipRules.decodeIndex(plain.decodeToString())
             .filter { File(dir(), "${it.id}.clip").isFile }
     }
 
     private fun writeIndex(clips: List<PracticeClip>) {
         val tmp = File(dir(), "$INDEX_FILE.tmp")
-        tmp.writeBytes(ClipCrypto.encryptBlob(json.encodeToString(serializer, clips).encodeToByteArray()))
+        tmp.writeBytes(ClipCrypto.encryptBlob(PracticeClipRules.encodeIndex(clips).encodeToByteArray()))
         val target = File(dir(), INDEX_FILE)
         if (!tmp.renameTo(target)) {
             target.delete()

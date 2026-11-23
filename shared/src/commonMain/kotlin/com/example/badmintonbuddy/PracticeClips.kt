@@ -3,6 +3,8 @@ package com.example.badmintonbuddy
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 const val PRACTICE_CLIPS_DESTINATION = "My Form Videos"
 const val PRACTICE_CLIP_DESTINATION_PREFIX = "practice-clip:"
@@ -24,7 +26,8 @@ fun backDestinationFor(destination: String?): String? = when {
 /**
  * Metadata for one practice clip, kept in the encrypted clip index.
  *
- * @property ownerEmail Account that recorded the clip; "" = recorded before clips were per-account.
+ * Index entries written by older builds also carry the account that recorded them; that field is
+ * ignored when reading, so every clip on the device is visible.
  */
 @Serializable
 data class PracticeClip(
@@ -32,16 +35,12 @@ data class PracticeClip(
     val title: String,
     val createdAtMillis: Long,
     val tag: String = "",
-    val sizeBytes: Long = 0,
-    val ownerEmail: String = ""
+    val sizeBytes: Long = 0
 )
 
 /**
  * Encrypted, app-private storage for self-recorded practice clips.
  * Android: Keystore-backed chunked AES-GCM files in Context.filesDir. iOS: unsupported stub.
- *
- * Clips are per account: every call acts only on the signed-in account's clips (see
- * [PracticeClipOwnership]); while signed out, nothing is listed, changed or played.
  */
 expect object PracticeClipStore {
     val isSupported: Boolean
@@ -49,8 +48,8 @@ expect object PracticeClipStore {
     suspend fun update(clip: PracticeClip)
     /** Removes both the encrypted video file and its metadata entry. */
     suspend fun delete(id: String)
-    /** Removes every clip [ownerEmail] recorded; used when that account is deleted. */
-    suspend fun deleteAllFor(ownerEmail: String)
+    /** Removes every clip and the index; used by "Reset all app data". */
+    suspend fun deleteAll()
     /** Local date/time label for a clip timestamp. */
     fun formatDate(millis: Long): String
 }
@@ -75,38 +74,6 @@ expect fun rememberClipRecorder(onResult: (ClipCaptureResult) -> Unit): ClipReco
 @Composable
 expect fun EncryptedClipPlayer(clipId: String, modifier: Modifier = Modifier)
 
-/**
- * Pure per-account rules for the clip index, shared by every platform store.
- * Clips recorded before clips were per-account belong to the device's original account.
- */
-object PracticeClipOwnership {
-    /** Assigns unowned (pre-per-account) clips to [owner] when it is the device's original account. */
-    fun claimLegacy(clips: List<PracticeClip>, owner: String, legacyOwner: String?): List<PracticeClip> =
-        if (owner != legacyOwner) clips
-        else clips.map { if (it.ownerEmail.isEmpty()) it.copy(ownerEmail = owner) else it }
-
-    /** The clips [owner] may see; nothing while signed out. */
-    fun visibleTo(clips: List<PracticeClip>, owner: String?): List<PracticeClip> =
-        if (owner == null) emptyList() else clips.filter { it.ownerEmail == owner }
-
-    fun canAccess(clips: List<PracticeClip>, id: String, owner: String?): Boolean =
-        visibleTo(clips, owner).any { it.id == id }
-
-    /**
-     * Applies an edit from [owner]. Only that account's own clip changes, and only its title and
-     * tag: the stored owner, size and timestamp can't be rewritten by the caller.
-     */
-    fun applyUpdate(clips: List<PracticeClip>, edit: PracticeClip, owner: String?): List<PracticeClip> =
-        clips.map {
-            if (owner != null && it.id == edit.id && it.ownerEmail == owner) it.copy(title = edit.title, tag = edit.tag)
-            else it
-        }
-
-    /** Ids of [owner]'s clips, e.g. to erase them when the account is deleted. */
-    fun idsOwnedBy(clips: List<PracticeClip>, owner: String): List<String> =
-        clips.filter { it.ownerEmail == owner }.map { it.id }
-}
-
 /** Platform-agnostic clip rules (naming, ordering, encrypted chunk layout). */
 object PracticeClipRules {
     const val MAX_TITLE_LENGTH = 60
@@ -122,6 +89,22 @@ object PracticeClipRules {
 
     fun sorted(clips: List<PracticeClip>): List<PracticeClip> =
         clips.sortedByDescending { it.createdAtMillis }
+
+    /**
+     * Applies an edit to the matching clip. Only its title and tag change: the stored size and
+     * timestamp can't be rewritten by the caller.
+     */
+    fun applyEdit(clips: List<PracticeClip>, edit: PracticeClip): List<PracticeClip> =
+        clips.map { if (it.id == edit.id) it.copy(title = edit.title, tag = edit.tag) else it }
+
+    /** Decodes the clip index JSON, including entries from older builds that recorded an owner. */
+    fun decodeIndex(text: String): List<PracticeClip> =
+        runCatching { indexJson.decodeFromString(indexSerializer, text) }.getOrDefault(emptyList())
+
+    fun encodeIndex(clips: List<PracticeClip>): String = indexJson.encodeToString(indexSerializer, clips)
+
+    private val indexJson = Json { ignoreUnknownKeys = true }
+    private val indexSerializer = ListSerializer(PracticeClip.serializer())
 
     /** UTC "d Mon yyyy" fallback for platforms without a local date formatter. */
     fun formatUtcDate(millis: Long): String {
