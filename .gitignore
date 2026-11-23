@@ -23,3 +23,7 @@ node_modules/
 *.jks
 *.apk
 *.aab
+
+# Local AI assistant instructions
+CLAUDE.md
+GEMINI.md
