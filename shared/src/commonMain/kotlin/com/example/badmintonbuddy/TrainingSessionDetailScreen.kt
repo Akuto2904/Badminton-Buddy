@@ -1,0 +1,176 @@
+package com.example.badmintonbuddy
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.flowOf
+
+private const val NOT_RECORDED = "Not recorded"
+
+@Composable
+fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
+    val repository = DatabaseProvider.repository
+    // Sentinel distinguishes "still loading" from "session not found".
+    val loading = remember { Any() }
+    val state by remember(repository, sessionId) {
+        repository?.observeSessionDetail(sessionId) ?: flowOf(null)
+    }.collectAsState(initial = loading)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppBackButton(onClick = onBack)
+                Text("Session details", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        val detail = state as? TrainingSessionDetail
+        when {
+            state === loading -> Unit
+            detail == null -> item {
+                Text("This session is no longer in your history.", style = MaterialTheme.typography.bodyLarge)
+            }
+            else -> {
+                item { SummaryCard(detail) }
+                item { SessionSection("Drill", drillRows(detail)) }
+                item { SessionSection("Movement", movementRows(detail)) }
+                if (detail.perDirection.isNotEmpty()) {
+                    item { DirectionTable(detail) }
+                }
+                if (!detail.hasDetails) {
+                    item {
+                        Text(
+                            "This session was saved before detailed tracking was added, so only the summary is available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(detail: TrainingSessionDetail) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                PracticeClipStore.formatDate(detail.completedAtMillis),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "${detail.goalMode} • ${detail.totalSets} set(s) • ${detail.totalReps} reps",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            detail.averageSpeedMs?.let { avg ->
+                Text(
+                    "Average speed ${formatSpeed(avg)} • Top ${formatSpeed(detail.topSpeedMs ?: avg)} (est.)",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+private fun drillRows(d: TrainingSessionDetail): List<Pair<String, String>> = listOf(
+    "Mode" to d.goalMode,
+    "Goal" to (d.goalDescription ?: NOT_RECORDED),
+    "Sets completed" to "${d.totalSets}",
+    "Reps completed" to "${d.totalReps}",
+    "Active time" to (d.activeSeconds?.let(SessionMetrics::formatDuration) ?: NOT_RECORDED),
+    "Cue interval" to "${(d.paceSeconds * 10).toInt() / 10.0} s",
+    "Zones" to if (d.directions.isNotEmpty()) d.directions.joinToString { it.shortLabel } + " (${d.zonesCount})" else "${d.zonesCount}",
+    "Fake cues" to when (d.fakeCuesEnabled) {
+        null -> NOT_RECORDED
+        true -> "On"
+        false -> "Off"
+    }
+)
+
+private fun movementRows(d: TrainingSessionDetail): List<Pair<String, String>> = when {
+    !d.hasDetails -> listOf("Motion sensor" to NOT_RECORDED)
+    d.sensorActive != true -> listOf("Motion sensor" to "Not available for this session")
+    else -> listOf(
+        "Movements detected" to "${d.movementPulses ?: 0}",
+        "Movement rate" to SessionMetrics.formatRate(d.movesPerMinute),
+        "Measured moves" to "${d.measuredMoves}",
+        "Average speed (est.)" to (d.averageSpeedMs?.let(::formatSpeed) ?: "No movement measured"),
+        "Top speed (est.)" to (d.topSpeedMs?.let(::formatSpeed) ?: "No movement measured")
+    )
+}
+
+@Composable
+private fun SessionSection(title: String, rows: List<Pair<String, String>>) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                title,
+                modifier = Modifier.semantics { heading() },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            rows.forEachIndexed { index, (label, value) ->
+                if (index > 0) HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        label,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        value,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DirectionTable(detail: TrainingSessionDetail) {
+    SessionSection(
+        "Speed by direction (est.)",
+        detail.perDirection.map { row ->
+            row.direction.displayName to "${row.moves} moves • avg ${formatSpeed(row.averageMs)} • top ${formatSpeed(row.topMs)}"
+        }
+    )
+}

@@ -1,0 +1,120 @@
+package com.example.badmintonbuddy
+
+import com.example.badmintonbuddy.db.DrillHistory
+
+const val TRAINING_HISTORY_DESTINATION = "Training History"
+const val TRAINING_SESSION_DESTINATION_PREFIX = "training-session:"
+
+fun trainingSessionDestination(id: Long) = "$TRAINING_SESSION_DESTINATION_PREFIX$id"
+
+/** Movement-rate maths, safe for zero movement, no sensor and very short sessions. */
+object SessionMetrics {
+    /** Below this much active time a per-minute rate would be meaningless (e.g. 2 moves in 1 s = 120/min). */
+    const val MIN_ACTIVE_SECONDS_FOR_RATE = 10L
+
+    /** Detected movements per minute of active drilling, or null when it can't be measured fairly. */
+    fun movesPerMinute(movementPulses: Int, activeSeconds: Long, sensorActive: Boolean): Float? {
+        if (!sensorActive || activeSeconds < MIN_ACTIVE_SECONDS_FOR_RATE) return null
+        return movementPulses.coerceAtLeast(0) * 60f / activeSeconds
+    }
+
+    fun formatRate(movesPerMinute: Float?): String =
+        movesPerMinute?.let { "${(it * 10f + 0.5f).toInt() / 10f} moves/min" } ?: "Not enough data"
+
+    fun formatDuration(seconds: Long): String {
+        val s = seconds.coerceAtLeast(0)
+        return if (s >= 3600) "${s / 3600}h ${(s % 3600) / 60}m" else "${s / 60}m ${(s % 60).toString().padStart(2, '0')}s"
+    }
+
+    /** "FRONT_LEFT:3:24:31;…" (moves, then average and top speed in tenths of m/s). Locale-proof, compact. */
+    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>): String = rows.joinToString(";") {
+        "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}"
+    }
+
+    /** Tolerant decode: malformed or unknown entries are skipped rather than failing the screen. */
+    fun decodeDirectionSpeeds(encoded: String): List<DirectionSpeed> =
+        encoded.split(';').mapNotNull { entry ->
+            val parts = entry.split(':')
+            if (parts.size != 4) return@mapNotNull null
+            val direction = CourtDirection.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+            val moves = parts[1].toIntOrNull() ?: return@mapNotNull null
+            val avg = parts[2].toIntOrNull() ?: return@mapNotNull null
+            val top = parts[3].toIntOrNull() ?: return@mapNotNull null
+            DirectionSpeed(direction, moves, avg / 10f, top / 10f)
+        }
+
+    private fun toTenths(value: Float): Int = (value * 10f + 0.5f).toInt().coerceAtLeast(0)
+}
+
+/** Everything about a finished drill beyond the original summary columns. */
+data class SessionExtras(
+    val activeSeconds: Long,
+    val targetReps: Int,
+    val targetDurationSeconds: Int,
+    val directions: Set<CourtDirection>,
+    val fakeCuesEnabled: Boolean,
+    val sensorActive: Boolean,
+    val movementPulses: Int,
+    val speed: MovementSpeedSummary?
+)
+
+/** A Training History row mapped for display. Fields that weren't recorded are null. */
+data class TrainingSessionDetail(
+    val id: Long,
+    val completedAtMillis: Long,
+    val goalMode: String,
+    val totalSets: Int,
+    val totalReps: Int,
+    val paceSeconds: Float,
+    val zonesCount: Int,
+    /** False for sessions saved before details were recorded. */
+    val hasDetails: Boolean,
+    val activeSeconds: Long?,
+    val goalDescription: String?,
+    val directions: List<CourtDirection>,
+    val fakeCuesEnabled: Boolean?,
+    val sensorActive: Boolean?,
+    val movementPulses: Int?,
+    val movesPerMinute: Float?,
+    val measuredMoves: Int,
+    val averageSpeedMs: Float?,
+    val topSpeedMs: Float?,
+    val perDirection: List<DirectionSpeed>
+) {
+    companion object {
+        fun from(row: DrillHistory): TrainingSessionDetail {
+            val detailed = row.detailVersion >= 1
+            val sensor = row.sensorActive != 0L
+            return TrainingSessionDetail(
+                id = row.id,
+                completedAtMillis = row.completedAtMillis,
+                goalMode = row.goalMode,
+                totalSets = row.totalSets.toInt(),
+                totalReps = row.totalReps.toInt(),
+                paceSeconds = row.paceSeconds.toFloat(),
+                zonesCount = row.zonesCount.toInt(),
+                hasDetails = detailed,
+                activeSeconds = row.activeSeconds.takeIf { detailed },
+                goalDescription = if (detailed) goalDescription(row) else null,
+                directions = row.directionsCsv.split(',')
+                    .mapNotNull { name -> CourtDirection.entries.firstOrNull { it.name == name } },
+                fakeCuesEnabled = (row.fakeCuesEnabled != 0L).takeIf { detailed },
+                sensorActive = sensor.takeIf { detailed },
+                movementPulses = row.movementPulses.toInt().takeIf { detailed && sensor },
+                movesPerMinute = if (detailed) {
+                    SessionMetrics.movesPerMinute(row.movementPulses.toInt(), row.activeSeconds, sensor)
+                } else null,
+                measuredMoves = row.measuredMoves.toInt(),
+                averageSpeedMs = row.averageSpeedMs?.toFloat(),
+                topSpeedMs = row.topSpeedMs?.toFloat(),
+                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds)
+            )
+        }
+
+        private fun goalDescription(row: DrillHistory): String = when (row.goalMode) {
+            DrillGoalMode.REPS.displayName -> "${row.targetReps} reps per set"
+            DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(row.targetDurationSeconds)} per set"
+            else -> "Endless (no limit)"
+        }
+    }
+}

@@ -1,0 +1,14 @@
+-- v7 -> v8: per-account offline tutorial cache. It's only a cache (refilled on the next online
+-- visit) and old rows have no owner, so the table is recreated empty rather than migrated.
+DROP TABLE CachedTutorialVideo;
+CREATE TABLE CachedTutorialVideo (
+    category TEXT NOT NULL,
+    videoId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    thumbnailUrl TEXT NOT NULL,
+    cachedAtMillis INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    ownerEmail TEXT NOT NULL,
+    PRIMARY KEY (ownerEmail, category, videoId)
+);

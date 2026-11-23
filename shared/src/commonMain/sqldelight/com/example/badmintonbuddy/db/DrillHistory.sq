@@ -1,0 +1,227 @@
+CREATE TABLE DrillHistory (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    completedAtMillis INTEGER NOT NULL,
+    goalMode TEXT NOT NULL,
+    totalSets INTEGER NOT NULL,
+    totalReps INTEGER NOT NULL,
+    paceSeconds REAL NOT NULL,
+    zonesCount INTEGER NOT NULL,
+    -- Added in migration 3.sqm. detailVersion 0 = saved before session details existed.
+    detailVersion INTEGER NOT NULL DEFAULT 0,
+    activeSeconds INTEGER NOT NULL DEFAULT 0,
+    targetReps INTEGER NOT NULL DEFAULT 0,
+    targetDurationSeconds INTEGER NOT NULL DEFAULT 0,
+    directionsCsv TEXT NOT NULL DEFAULT '',
+    fakeCuesEnabled INTEGER NOT NULL DEFAULT 0,
+    sensorActive INTEGER NOT NULL DEFAULT 0,
+    movementPulses INTEGER NOT NULL DEFAULT 0,
+    measuredMoves INTEGER NOT NULL DEFAULT 0,
+    averageSpeedMs REAL,
+    topSpeedMs REAL,
+    directionSpeeds TEXT NOT NULL DEFAULT '',
+    -- Added in migration 5.sqm: normalized email of the account that performed the session.
+    -- '' = saved before per-account history; claimed by the device's original account.
+    ownerEmail TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX DrillHistory_owner ON DrillHistory(ownerEmail, completedAtMillis);
+
+insertDrill:
+INSERT INTO DrillHistory (
+    completedAtMillis,
+    goalMode,
+    totalSets,
+    totalReps,
+    paceSeconds,
+    zonesCount,
+    ownerEmail
+) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+insertDrillWithDetails:
+INSERT INTO DrillHistory (
+    completedAtMillis,
+    goalMode,
+    totalSets,
+    totalReps,
+    paceSeconds,
+    zonesCount,
+    detailVersion,
+    activeSeconds,
+    targetReps,
+    targetDurationSeconds,
+    directionsCsv,
+    fakeCuesEnabled,
+    sensorActive,
+    movementPulses,
+    measuredMoves,
+    averageSpeedMs,
+    topSpeedMs,
+    directionSpeeds,
+    ownerEmail
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllDrills:
+SELECT *
+FROM DrillHistory
+WHERE ownerEmail = ?
+ORDER BY completedAtMillis DESC;
+
+selectDrillById:
+SELECT *
+FROM DrillHistory
+WHERE id = ? AND ownerEmail = ?;
+
+selectTotalSessions:
+SELECT COUNT(*) AS totalSessions
+FROM DrillHistory
+WHERE ownerEmail = ?;
+
+selectTotalLifetimeReps:
+SELECT COALESCE(SUM(totalReps), 0) AS totalLifetimeReps
+FROM DrillHistory
+WHERE ownerEmail = ?;
+
+deleteDrillsForOwner:
+DELETE FROM DrillHistory
+WHERE ownerEmail = ?;
+
+claimUnownedDrills:
+UPDATE DrillHistory
+SET ownerEmail = ?
+WHERE ownerEmail = '';
+
+CREATE TABLE SavedDrillPreset (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    goalMode TEXT NOT NULL,
+    targetReps INTEGER NOT NULL,
+    targetDurationSeconds INTEGER NOT NULL,
+    totalSets INTEGER NOT NULL,
+    intervalSeconds REAL NOT NULL,
+    directionsCsv TEXT NOT NULL,
+    fakeCuesEnabled INTEGER NOT NULL,
+    fakeDurationMs INTEGER NOT NULL,
+    fakeVarianceEnabled INTEGER NOT NULL,
+    fakeVarianceMs INTEGER NOT NULL,
+    movementVarianceEnabled INTEGER NOT NULL,
+    movementVarianceSeconds REAL NOT NULL,
+    -- Added in migration 6.sqm: account that saved the preset ('' = saved before per-account data).
+    ownerEmail TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX SavedDrillPreset_owner ON SavedDrillPreset(ownerEmail);
+
+insertDrillPreset:
+INSERT INTO SavedDrillPreset (
+    name,
+    goalMode,
+    targetReps,
+    targetDurationSeconds,
+    totalSets,
+    intervalSeconds,
+    directionsCsv,
+    fakeCuesEnabled,
+    fakeDurationMs,
+    fakeVarianceEnabled,
+    fakeVarianceMs,
+    movementVarianceEnabled,
+    movementVarianceSeconds,
+    ownerEmail
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+selectAllDrillPresets:
+SELECT *
+FROM SavedDrillPreset
+WHERE ownerEmail = ?
+ORDER BY id DESC;
+
+deleteDrillPresetById:
+DELETE FROM SavedDrillPreset
+WHERE id = ? AND ownerEmail = ?;
+
+deleteDrillPresetsForOwner:
+DELETE FROM SavedDrillPreset
+WHERE ownerEmail = ?;
+
+claimUnownedDrillPresets:
+UPDATE SavedDrillPreset
+SET ownerEmail = ?
+WHERE ownerEmail = '';
+
+-- Bookmarks are per account (migration 6.sqm): the same section can be saved once per account.
+CREATE TABLE SavedTrainingSection (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    sectionId TEXT NOT NULL,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    ownerEmail TEXT NOT NULL DEFAULT '',
+    UNIQUE (ownerEmail, sectionId)
+);
+
+insertTrainingSection:
+INSERT OR REPLACE INTO SavedTrainingSection (
+    sectionId,
+    category,
+    title,
+    subtitle,
+    ownerEmail
+) VALUES (?, ?, ?, ?, ?);
+
+removeTrainingSectionBySectionId:
+DELETE FROM SavedTrainingSection
+WHERE sectionId = ? AND ownerEmail = ?;
+
+deleteTrainingSectionsForOwner:
+DELETE FROM SavedTrainingSection
+WHERE ownerEmail = ?;
+
+claimUnownedTrainingSections:
+UPDATE SavedTrainingSection
+SET ownerEmail = ?
+WHERE ownerEmail = '';
+
+selectAllTrainingSections:
+SELECT *
+FROM SavedTrainingSection
+WHERE ownerEmail = ?
+ORDER BY id DESC;
+
+-- Per-account offline tutorial cache (migration 7.sqm).
+CREATE TABLE CachedTutorialVideo (
+    category TEXT NOT NULL,
+    videoId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    thumbnailUrl TEXT NOT NULL,
+    cachedAtMillis INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    ownerEmail TEXT NOT NULL,
+    PRIMARY KEY (ownerEmail, category, videoId)
+);
+
+clearTutorialCacheForCategory:
+DELETE FROM CachedTutorialVideo
+WHERE ownerEmail = ? AND category = ?;
+
+deleteTutorialCacheForOwner:
+DELETE FROM CachedTutorialVideo
+WHERE ownerEmail = ?;
+
+insertCachedTutorialVideo:
+INSERT OR REPLACE INTO CachedTutorialVideo (
+    category,
+    videoId,
+    title,
+    description,
+    thumbnailUrl,
+    cachedAtMillis,
+    position,
+    ownerEmail
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+selectTutorialCacheByCategory:
+SELECT *
+FROM CachedTutorialVideo
+WHERE ownerEmail = ? AND category = ?
+ORDER BY position ASC;

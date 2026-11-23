@@ -1,0 +1,203 @@
+package com.example.badmintonbuddy
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+
+/**
+ * Full-screen cue shown while a drill runs, sized to read from across the court: a huge rotating arrow
+ * and direction name, a slim progress bar, and a compact Pause/Resume + End control row at the bottom.
+ */
+@Composable
+internal fun ActiveDrillFullScreen(
+    session: DrillSessionState,
+    config: DrillConfig,
+    onTogglePause: () -> Unit,
+    onEnd: () -> Unit,
+    onSkipRest: () -> Unit
+) {
+    // Shown only while a drill is running or paused, so the screen stays awake for exactly that long.
+    KeepScreenOn()
+    val colors = MaterialTheme.colorScheme
+    val accent = when {
+        session.isPaused -> colors.outline
+        session.isResting -> colors.tertiary
+        session.isFakeActive -> colors.error
+        else -> colors.primary
+    }
+    val rotation by animateFloatAsState(
+        targetValue = session.currentDirection?.rotationDegrees ?: 0f,
+        animationSpec = tween(durationMillis = 180)
+    )
+    val direction = session.currentDirection
+
+    Surface(modifier = Modifier.fillMaxSize(), color = colors.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                statusLabel(session, config),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                textAlign = TextAlign.Center
+            )
+            if (config.goalMode != DrillGoalMode.CONTINUOUS) {
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { drillProgress(session, config) },
+                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+                )
+            }
+
+            BoxWithConstraints(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                val cueSize = minOf(maxWidth, maxHeight) * 0.8f
+                when {
+                    session.isPaused -> Icon(
+                        Icons.Default.Pause,
+                        contentDescription = "Drill paused",
+                        modifier = Modifier.size(cueSize * 0.5f),
+                        tint = accent
+                    )
+                    session.isResting -> Icon(
+                        Icons.Default.Timer,
+                        contentDescription = "Rest timer",
+                        modifier = Modifier.size(cueSize * 0.5f),
+                        tint = accent
+                    )
+                    direction != null -> Icon(
+                        Icons.Default.ArrowUpward,
+                        contentDescription = "Move to ${direction.displayName}",
+                        modifier = Modifier.size(cueSize).rotate(rotation),
+                        tint = accent
+                    )
+                    else -> Box(
+                        Modifier.size(cueSize * 0.2f).clip(CircleShape).background(accent)
+                    )
+                }
+            }
+
+            Text(
+                text = when {
+                    session.isPaused -> "Paused"
+                    session.isResting -> "Rest • ${session.restTimeRemaining}s"
+                    direction != null -> if (session.isFakeActive) "${direction.displayName}?" else direction.displayName
+                    else -> "Get ready…"
+                },
+                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                color = if (session.isPaused) colors.onBackground else accent
+            )
+
+            if (session.movementSensorActive && !session.isResting && !session.isPaused) {
+                Spacer(Modifier.height(8.dp))
+                MovementPulseIndicator(
+                    pulses = session.movementPulses,
+                    isResting = false,
+                    currentSpeedMs = session.currentSpeedMs
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            if (session.isResting) {
+                OutlinedButton(onClick = onSkipRest, modifier = Modifier.fillMaxWidth()) {
+                    Text("Skip rest & start set ${session.currentSet + 1}")
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onTogglePause,
+                    modifier = Modifier.weight(1f).height(56.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Icon(
+                        if (session.isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                        contentDescription = null
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (session.isPaused) "Resume" else "Pause")
+                }
+                OutlinedButton(
+                    onClick = onEnd,
+                    modifier = Modifier.weight(1f).height(56.dp).semantics { contentDescription = "End drill" },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error)
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("End")
+                }
+            }
+        }
+    }
+}
+
+private fun statusLabel(session: DrillSessionState, config: DrillConfig): String = when {
+    session.isPaused -> "PAUSED • SET ${session.currentSet}/${config.totalSets}"
+    session.isResting -> "REST • NEXT: SET ${session.currentSet + 1}/${config.totalSets}"
+    session.isFakeActive -> "FEINT / FAKE CUE!"
+    else -> when (config.goalMode) {
+        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${session.currentSetReps}/${config.targetReps}"
+        DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
+        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${session.currentSetReps}"
+    }
+}
+
+private fun drillProgress(session: DrillSessionState, config: DrillConfig): Float = when (config.goalMode) {
+    DrillGoalMode.REPS -> if (config.targetReps > 0) {
+        (session.currentSetReps.toFloat() / config.targetReps).coerceIn(0f, 1f)
+    } else 0f
+    DrillGoalMode.TIME -> if (config.targetDurationSeconds > 0) {
+        ((config.targetDurationSeconds - session.timeRemainingSeconds).toFloat() / config.targetDurationSeconds)
+            .coerceIn(0f, 1f)
+    } else 0f
+    DrillGoalMode.CONTINUOUS -> 1f
+}

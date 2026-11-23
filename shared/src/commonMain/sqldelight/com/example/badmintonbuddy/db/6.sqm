@@ -1,0 +1,20 @@
+-- v6 -> v7: per-account drill presets and bookmarks. Existing rows get ownerEmail = '' and are
+-- claimed by the device's original account on its next sign-in (see HistoryOwnerScope).
+ALTER TABLE SavedDrillPreset ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT '';
+CREATE INDEX SavedDrillPreset_owner ON SavedDrillPreset(ownerEmail);
+
+-- SQLite can't drop the old UNIQUE(sectionId) constraint in place, so rebuild the table with
+-- UNIQUE(ownerEmail, sectionId), keeping ids and rows.
+CREATE TABLE SavedTrainingSection_v7 (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    sectionId TEXT NOT NULL,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    ownerEmail TEXT NOT NULL DEFAULT '',
+    UNIQUE (ownerEmail, sectionId)
+);
+INSERT INTO SavedTrainingSection_v7 (id, sectionId, category, title, subtitle)
+SELECT id, sectionId, category, title, subtitle FROM SavedTrainingSection;
+DROP TABLE SavedTrainingSection;
+ALTER TABLE SavedTrainingSection_v7 RENAME TO SavedTrainingSection;

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Badminton Buddy launcher foreground: upright shuttlecock, kept inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Feather skirt -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M45,66L34,30Q39,27 44,30Q49,27 54,30Q59,27 64,30Q69,27 74,30L63,66Z" />
+    <!-- Feather shafts -->
+    <path
+        android:strokeColor="#9EB3AC"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:pathData="M48,66L41,31M51,66L47.5,31M54,66V31M57,66L60.5,31M60,66L67,31" />
+    <!-- Binding threads -->
+    <path
+        android:strokeColor="#9EB3AC"
+        android:strokeWidth="1.4"
+        android:pathData="M38.3,44H69.7M41.4,54H66.6" />
+    <!-- Cork band -->
+    <path
+        android:fillColor="#FFC94A"
+        android:pathData="M44,65h20v5h-20z" />
+    <!-- Cork -->
+    <path
+        android:fillColor="#F4E7D3"
+        android:pathData="M45,70h18v3a9,9 0,0 1,-18 0z" />
+</vector>

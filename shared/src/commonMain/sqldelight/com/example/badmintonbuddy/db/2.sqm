@@ -1,0 +1,10 @@
+CREATE TABLE CachedTutorialVideo (
+    category TEXT NOT NULL,
+    videoId TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    thumbnailUrl TEXT NOT NULL,
+    cachedAtMillis INTEGER NOT NULL,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (category, videoId)
+);

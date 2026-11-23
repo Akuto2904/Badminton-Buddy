@@ -1,0 +1,51 @@
+package com.example.badmintonbuddy
+
+import com.example.badmintonbuddy.db.DrillHistory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class RecentActivityTest {
+    private fun drill(id: Long, at: Long, detailed: Boolean = true) = DrillHistory(
+        id = id, completedAtMillis = at, goalMode = "Rep Limit", totalSets = 2, totalReps = 40,
+        paceSeconds = 1.5, zonesCount = 6,
+        detailVersion = if (detailed) 1 else 0, activeSeconds = if (detailed) 125 else 0,
+        targetReps = 20, targetDurationSeconds = 0, directionsCsv = "", fakeCuesEnabled = 0,
+        sensorActive = if (detailed) 1 else 0, movementPulses = if (detailed) 50 else 0, measuredMoves = 0,
+        averageSpeedMs = if (detailed) 2.4 else null, topSpeedMs = null, directionSpeeds = "",
+        ownerEmail = "ana@club.com"
+    )
+
+    private fun match(id: Long, updated: Long, sets: List<FinishedSet> = listOf(FinishedSet(21, 17)), completed: Boolean = true) =
+        SavedMatch(
+            id = id, createdAtMillis = updated, updatedAtMillis = updated, config = ScoreConfig(),
+            names = PlayerNames().withName(0, "Lin").withName(2, "Chen"), sets = sets, completed = completed
+        )
+
+    @Test
+    fun mergesDrillsAndMatchesNewestFirstWithLimit() {
+        val merged = RecentActivity.merge(
+            drills = listOf(drill(1, at = 100), drill(2, at = 300)),
+            matches = listOf(match(10, updated = 200), match(11, updated = 400), match(12, updated = 500, sets = emptyList())),
+            limit = 3
+        )
+        assertEquals(listOf(400L, 300L, 200L), merged.map { it.timestampMillis })
+        assertTrue(merged[0] is RecentActivity.Match)
+        assertTrue(merged[1] is RecentActivity.Drill)
+        assertEquals(emptyList(), RecentActivity.merge(emptyList(), emptyList()))
+        assertEquals(emptyList(), RecentActivity.merge(listOf(drill(1, 1)), emptyList(), limit = -2))
+    }
+
+    @Test
+    fun summariesAreConciseAndSkipUnrecordedStats() {
+        val m = match(1, 1, sets = listOf(FinishedSet(21, 17), FinishedSet(19, 21), FinishedSet(21, 15)))
+        assertEquals("Singles • Lin 2–1 Chen • 21–17 19–21 21–15", RecentActivity.matchSummary(m))
+
+        val detailed = TrainingSessionDetail.from(drill(1, 1))
+        assertEquals("Rep Limit • 2 sets • 40 reps", RecentActivity.drillSummary(detailed))
+        assertEquals("2m 05s • 24.0 moves/min • avg 2.4 m/s", RecentActivity.drillStats(detailed))
+
+        val legacy = TrainingSessionDetail.from(drill(2, 1, detailed = false))
+        assertEquals("Pace 1.5s per move", RecentActivity.drillStats(legacy))
+    }
+}

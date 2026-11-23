@@ -1,0 +1,24 @@
+CREATE TABLE SavedDrillPreset (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    goalMode TEXT NOT NULL,
+    targetReps INTEGER NOT NULL,
+    targetDurationSeconds INTEGER NOT NULL,
+    totalSets INTEGER NOT NULL,
+    intervalSeconds REAL NOT NULL,
+    directionsCsv TEXT NOT NULL,
+    fakeCuesEnabled INTEGER NOT NULL,
+    fakeDurationMs INTEGER NOT NULL,
+    fakeVarianceEnabled INTEGER NOT NULL,
+    fakeVarianceMs INTEGER NOT NULL,
+    movementVarianceEnabled INTEGER NOT NULL,
+    movementVarianceSeconds REAL NOT NULL
+);
+
+CREATE TABLE SavedTrainingSection (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    sectionId TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL
+);

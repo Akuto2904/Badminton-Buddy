@@ -1,0 +1,6 @@
+-- v5 -> v6: per-account history. Existing rows get ownerEmail = '' and are claimed by the
+-- device's original account on its next sign-in (see DrillHistoryRepository).
+ALTER TABLE DrillHistory ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT '';
+ALTER TABLE MatchRecord ADD COLUMN ownerEmail TEXT NOT NULL DEFAULT '';
+CREATE INDEX DrillHistory_owner ON DrillHistory(ownerEmail, completedAtMillis);
+CREATE INDEX MatchRecord_owner ON MatchRecord(ownerEmail, updatedAtMillis);

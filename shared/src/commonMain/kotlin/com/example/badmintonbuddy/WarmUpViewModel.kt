@@ -1,0 +1,68 @@
+package com.example.badmintonbuddy
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+class WarmUpViewModel : ViewModel() {
+    var phase by mutableStateOf(RoutinePhase.WARM_UP)
+        private set
+    var timer by mutableStateOf(ExerciseTimerState())
+        private set
+    /** When on, finishing one exercise automatically starts the next for hands-free follow-along. */
+    var autoAdvance by mutableStateOf(true)
+        private set
+
+    val routine: WarmUpRoutine get() = WarmUpRoutines.forPhase(phase)
+
+    private var tickJob: Job? = null
+
+    fun selectPhase(newPhase: RoutinePhase) {
+        if (newPhase == phase) return
+        stopTimer()
+        phase = newPhase
+    }
+
+    fun toggleAutoAdvance() {
+        autoAdvance = !autoAdvance
+    }
+
+    fun start(exercise: WarmUpExercise) {
+        timer = ExerciseTimerRules.start(exercise)
+        runTicker()
+    }
+
+    fun pause() {
+        tickJob?.cancel()
+        timer = ExerciseTimerRules.pause(timer)
+    }
+
+    fun resume() {
+        timer = ExerciseTimerRules.resume(timer)
+        runTicker()
+    }
+
+    fun stopTimer() {
+        tickJob?.cancel()
+        timer = ExerciseTimerState()
+    }
+
+    private fun runTicker() {
+        tickJob?.cancel()
+        if (!timer.isRunning) return
+        tickJob = viewModelScope.launch {
+            while (timer.isRunning) {
+                delay(1_000)
+                timer = ExerciseTimerRules.tick(timer)
+            }
+            if (autoAdvance) {
+                ExerciseTimerRules.next(routine, timer.exerciseId)?.let { start(it) }
+            }
+        }
+    }
+}

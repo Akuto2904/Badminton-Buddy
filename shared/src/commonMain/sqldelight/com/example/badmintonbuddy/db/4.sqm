@@ -1,0 +1,18 @@
+-- v4 -> v5: persistent match history for Scorekeeping (see MatchHistory.sq).
+CREATE TABLE MatchRecord (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    createdAtMillis INTEGER NOT NULL,
+    updatedAtMillis INTEGER NOT NULL,
+    matchType TEXT NOT NULL,
+    nameA1 TEXT NOT NULL,
+    nameA2 TEXT NOT NULL,
+    nameB1 TEXT NOT NULL,
+    nameB2 TEXT NOT NULL,
+    targetPoints INTEGER NOT NULL,
+    bestOf INTEGER NOT NULL,
+    winByTwo INTEGER NOT NULL,
+    setsA INTEGER NOT NULL,
+    setsB INTEGER NOT NULL,
+    setScores TEXT NOT NULL,
+    status TEXT NOT NULL
+);

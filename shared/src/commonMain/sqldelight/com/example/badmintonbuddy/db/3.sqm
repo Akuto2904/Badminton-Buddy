@@ -1,0 +1,14 @@
+-- v3 -> v4: per-session detail and movement metrics for Training History.
+-- Every column has a default so existing rows stay valid; detailVersion = 0 marks rows saved before this.
+ALTER TABLE DrillHistory ADD COLUMN detailVersion INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN activeSeconds INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN targetReps INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN targetDurationSeconds INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN directionsCsv TEXT NOT NULL DEFAULT '';
+ALTER TABLE DrillHistory ADD COLUMN fakeCuesEnabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN sensorActive INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN movementPulses INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN measuredMoves INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE DrillHistory ADD COLUMN averageSpeedMs REAL;
+ALTER TABLE DrillHistory ADD COLUMN topSpeedMs REAL;
+ALTER TABLE DrillHistory ADD COLUMN directionSpeeds TEXT NOT NULL DEFAULT '';

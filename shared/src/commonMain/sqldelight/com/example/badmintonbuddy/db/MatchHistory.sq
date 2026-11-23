@@ -1,0 +1,66 @@
+-- One row per match/series. Continuing a match appends sets to the same row, so head-to-head
+-- progress builds up over time instead of scattering into separate records.
+CREATE TABLE MatchRecord (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    createdAtMillis INTEGER NOT NULL,
+    updatedAtMillis INTEGER NOT NULL,
+    matchType TEXT NOT NULL,
+    -- Raw names as entered (blank = default label); index 0/1 = side A, 2/3 = side B.
+    nameA1 TEXT NOT NULL,
+    nameA2 TEXT NOT NULL,
+    nameB1 TEXT NOT NULL,
+    nameB2 TEXT NOT NULL,
+    targetPoints INTEGER NOT NULL,
+    bestOf INTEGER NOT NULL,
+    winByTwo INTEGER NOT NULL,
+    setsA INTEGER NOT NULL,
+    setsB INTEGER NOT NULL,
+    -- Set-by-set scores, e.g. "21-17;19-21;21-15".
+    setScores TEXT NOT NULL,
+    -- IN_PROGRESS or COMPLETED.
+    status TEXT NOT NULL,
+    -- Added in migration 5.sqm: normalized email of the account that scored the match.
+    -- '' = saved before per-account history; claimed by the device's original account.
+    ownerEmail TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX MatchRecord_owner ON MatchRecord(ownerEmail, updatedAtMillis);
+
+insertMatch:
+INSERT INTO MatchRecord (
+    createdAtMillis, updatedAtMillis, matchType, nameA1, nameA2, nameB1, nameB2,
+    targetPoints, bestOf, winByTwo, setsA, setsB, setScores, status, ownerEmail
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+lastInsertedMatchId:
+SELECT last_insert_rowid();
+
+updateMatch:
+UPDATE MatchRecord
+SET updatedAtMillis = ?, matchType = ?, nameA1 = ?, nameA2 = ?, nameB1 = ?, nameB2 = ?,
+    targetPoints = ?, bestOf = ?, winByTwo = ?, setsA = ?, setsB = ?, setScores = ?, status = ?
+WHERE id = ? AND ownerEmail = ?;
+
+selectAllMatches:
+SELECT *
+FROM MatchRecord
+WHERE ownerEmail = ?
+ORDER BY updatedAtMillis DESC;
+
+selectMatchById:
+SELECT *
+FROM MatchRecord
+WHERE id = ? AND ownerEmail = ?;
+
+deleteMatchById:
+DELETE FROM MatchRecord
+WHERE id = ? AND ownerEmail = ?;
+
+deleteMatchesForOwner:
+DELETE FROM MatchRecord
+WHERE ownerEmail = ?;
+
+claimUnownedMatches:
+UPDATE MatchRecord
+SET ownerEmail = ?
+WHERE ownerEmail = '';
