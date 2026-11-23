@@ -6,15 +6,15 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 
 | Area | What it does |
 |---|---|
-| Home | A daily recommendation (footwork, a match, or technique videos), picked deterministically from the local date. Below it are cards for Rules, Scorekeeping, Match History, Warm-Up, Form Videos and Equipment. "Recent Activity" lists the latest footwork sessions and scored matches in one newest-first list; tapping an entry opens its session or match details. The "Your Weekly Progress" card expands inline to show past footwork sessions (date/time, mode, sets/reps, duration, movement stats), each opening its details, with a link to Training History. Technique is reached from the bottom navigation bar, and Settings from the gear icon at the top of Home (or Profile). |
+| Home | A high-contrast **Quick Start Drill** button at the top starts a default footwork drill (one set of 20 reps to all six corners at a steady 2-second pace) in a single tap. Below it is a daily recommendation (footwork, a match, or technique videos), picked deterministically from the local date. Below it are cards for Rules, Scorekeeping, Match History, Warm-Up, Form Videos and Equipment. "Recent Activity" lists the latest footwork sessions and scored matches in one newest-first list; tapping an entry opens its session or match details. The "Your Weekly Progress" card expands inline to show past footwork sessions (date/time, mode, sets/reps, duration, movement stats), each opening its details, with a link to Training History. Technique is reached from the bottom navigation bar, and Settings from the gear icon at the top of Home (or Profile). |
 | Footwork drills | Configurable rep/time/continuous drills with sets, rests, timing variance and fake cues. A running drill goes full-screen: a large arrow readable from across the court, with Pause/Resume and End controls, and the screen stays awake until the drill ends. Optional motion sensing: live movement speed, then average/top speed overall and per direction. |
 | Match history | Every scored match is saved automatically after each set. Browse past matches with set-by-set scores, see head-to-head records (matches, sets and points) per opponent or doubles pair, and reopen a finished match to add more sets to the same record. |
 | Scorekeeping | Match scoreboard: singles or doubles, optional player names, best of 1 or 3, sets to 11/15/21 or a custom 1–99, optional BWF win-by-2 with cap (30 for 21-point sets), and undo. Shows who serves to whom and from which court, with a manual "Switch server" override. An optional mini court diagram shows where each player stands, following BWF doubles rotation (the serving side swaps courts when it wins a rally; the receiving side never moves). |
 | Badminton Rules | Quick reference for lines (a shuttle is "In" if any part of it touches a boundary line on landing), serve rules (1.15 m height), net lets/faults and common faults. |
-| Technique videos | YouTube Data API search per category, cached in SQLite for 24 hours, with stale results still served offline. Videos stream from YouTube, so playback needs a connection; offline, the player is replaced by a "You're offline" notice with Retry, and each category has a bundled written step-by-step guide (`TechniqueGuides.kt`) that works offline. |
+| Technique videos | YouTube Data API search per category, cached in SQLite for 24 hours, with stale results still listed offline. Videos stream from YouTube, so playback needs a connection; offline, the player is replaced by a "You're offline" notice with Retry, and each category has a bundled written step-by-step guide (`TechniqueGuides.kt`) that works offline. There is no hardcoded fallback video list: with no API key or no connection and nothing cached, the screen shows only an internet-required notice and the written guide. |
 | Warm-Up & Stretches | Dynamic pre-match warm-up and post-session cool-down, with focus areas, form cues and a per-exercise countdown that can auto-advance hands-free. |
 | My Form Videos | Record clips with the system camera; they are stored encrypted in app-private storage and played back in-app. Clips can be renamed, tagged (e.g. Smash, Serve) and deleted. |
-| Equipment guide | Advice for **Racquets**, **Strings**, **Shoes** and **Shuttles** (plus general grip tips). Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
+| Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
 | Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), and accessibility settings. |
 
 ## Architecture
@@ -35,7 +35,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
   - **Per-direction stats:** `MovementSpeedTracker` gives each true cue a measurement window and records that window's peak speed against the cued direction. Fake cues aren't credited to any direction. The completion dialog shows average and top speed, with an expandable per-direction table (moves, average, top).
   - **Fallback:** the sensor is optional. Without an accelerometer, on iOS, or in host tests it is a no-op, and drills behave exactly as before.
 - **Camera (Android)**: `ActivityResultContracts.CaptureVideo` writes to a temporary file in `cacheDir/clip_capture/`, shared with the camera app only through a non-exported `FileProvider`. The file is encrypted into private storage and the temporary copy is deleted.
-- **Auth**: one local account per install, stored as a salted PBKDF2-HMAC-SHA256 verifier in the platform vault. The signed-in session lives only in memory, so restarting the app always goes back to the sign-in screen.
+- **Auth**: `LocalAuthManager` / `LocalAuthRepository` support multiple local accounts on one device. Each is stored as a salted PBKDF2-HMAC-SHA256 verifier in the platform vault; the sign-in screen lists saved accounts to switch between, and signed-in users can change their password or delete their account (which erases only that account's history, bookmarks, presets, form videos and settings). History, clips and settings are kept separate per account. The signed-in session lives only in memory, so restarting the app always goes back to the sign-in screen.
 - **Navigation**: a bottom navigation bar with four tabs (Home, Technique, Footwork, Profile), plus sub-screens. Equipment, Rules, Scorekeeping, Match History, Warm-Up, Form Videos, Settings, Training History and individual session/match details open from Home. System Back is handled by `NavigationBackHandler` in `App.kt`:
   - from a clip → the clip list;
   - from an equipment guide → Equipment;
@@ -57,7 +57,9 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 ## Accessibility
 
 - Settings for high-contrast mode, dark mode, and text scaling (up to 2×).
-- Content descriptions and state descriptions on interactive controls, including court zones and bookmark buttons for TalkBack.
+- Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
+- Password fields on Sign-In, Sign-Up and Change Password have a show/hide toggle ("Show password" / "Hide password").
+- A one-tap Quick Start Drill on Home for users who don't want to configure a drill.
 - Drills work without audio (visual and haptic cues), and Warm-Up timers can run hands-free.
 - Built-in text-to-speech: a "Read Aloud" / "Stop Reading" button on text-heavy views (the Equipment Guide recommendation, Badminton Rules, and the offline Technique written guides), via the `expect/actual` `TextToSpeechSpeaker` adapter (Android `TextToSpeech`; on iOS it is currently a no-op and the button is hidden). Playback stops automatically when you leave the screen, when the app goes to the background, or when the equipment selection changes.
 
@@ -68,13 +70,13 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
    ```properties
    YOUTUBE_API_KEY=your_api_key_here
    ```
-   If the key is missing, the app still builds, but technique video search won't work (previously cached videos still play).
+   If the key is missing, the app still builds, but technique video search won't work. Previously cached videos are still listed (and play when online); with nothing cached, each category shows an internet-required notice and its written technique guide. No fallback videos are bundled.
 
 ## Build & test (Windows; use `./gradlew` on macOS/Linux)
 
 | Task | Command |
 |---|---|
-| Run shared tests (Android host + iOS simulator) | `.\gradlew.bat :shared:allTests` |
+| Run shared tests (Android host; iOS simulator on macOS only) | `.\gradlew.bat :shared:allTests` |
 | Assemble shared module | `.\gradlew.bat :shared:assemble` |
 | Build Android debug APK | `.\gradlew.bat :androidApp:assembleDebug` |
 | iOS app | Open `iosApp/` in Xcode and run |
@@ -86,10 +88,17 @@ See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual d
 - **Android is the primary target.** On iOS, practice-clip recording/playback and the accelerometer are stubs that explain they are unavailable. The rest of the app is shared.
 - **Accounts are device-local**: no cloud sync, email verification or password recovery. Reinstalling the app removes the account and clips.
 - **Recording depends on the device's camera app.** Devices without a camera or camera app show a message instead of the Record button working.
-- **Video search depends on the YouTube API key and its daily quota.** Cached results cover offline use.
+- **Video search depends on the YouTube API key and its daily quota.** Cached results are listed offline; otherwise the written guides are the offline content.
+- **iOS is compile-verified, not runtime-tested.** iOS source compilation is verified through the KMP `commonMain`/`iosMain` target configuration (`:shared:allTests` compiles and runs the common tests for the iOS simulator); runtime execution of the app was tested on Android.
 - **Movement speeds are estimates.** A phone accelerometer can't measure speed precisely, especially when the phone rotates in a pocket. The numbers are best for comparing moves and directions within your own sessions, not as absolute measurements. Moves per minute is only shown after at least 10 seconds of active drilling.
 - **The training database is not encrypted** (see Security and privacy).
 
+## Design deviations from initial proposal
+
+- **Device-local authentication instead of Firebase/Supabase.** Accounts use PBKDF2 verifiers protected by the Android Keystore (Keychain on iOS). This keeps sign-in working on courts with poor signal, removes backend latency and cost, and follows strict GDPR data minimisation: no personal data leaves the device.
+- **Kotlin Multiplatform + Compose Multiplatform instead of Expo/React Native.** Domain logic (drill rules, scoring, speed estimation) is shared and type-safe, and `expect/actual` gives direct native access to Android Keystore, `SensorManager` and `MediaDataSource` for encrypted clip playback, without a JavaScript bridge.
+- **Streamlined navigation and added modules.** A 4-tab bottom bar (Home, Technique, Footwork, Profile) replaces the proposed layout, and the scope grew to include Warm-Up/Cool-Down, encrypted Form Videos, BWF "Start Match" scorekeeping, Badminton Rules, and text-to-speech Read Aloud.
+
 ## AI assistance
 
-AI coding assistants were used during development. `CLAUDE.md`, `GEMINI.md` and `.geminiignore` are their project instruction files. How AI was used, and how its output was reviewed, is acknowledged in the project report as the assessment brief requires.
+AI coding assistants were used during development. How AI was used, and how its output was reviewed, is acknowledged in the project report as the assessment brief requires.
