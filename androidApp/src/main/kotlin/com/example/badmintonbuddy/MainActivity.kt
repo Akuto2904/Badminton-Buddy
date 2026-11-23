@@ -1,7 +1,7 @@
 package com.example.badmintonbuddy
 
 import android.os.Bundle
-import androidx.fragment.app.FragmentActivity
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
@@ -14,7 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
  * Enables edge-to-edge rendering and hosts the shared [App] composable
  * which provides the bottom-navigation shell and all tab screens.
  */
-class MainActivity : FragmentActivity() { // FragmentActivity is required by AndroidX BiometricPrompt
+class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             NotificationPermissionHelper.handlePermissionResult(granted)
