@@ -31,26 +31,19 @@ private class PlatformKeyValueStore(private val settings: Settings) : KeyValueSt
 }
 
 /**
- * App settings. Every setting is per account, stored under `account.<email>.<key>` and swapped in
- * whenever the signed-in account changes:
+ * App settings for the single on-device profile (there are no accounts):
  * - Profile: player name, skill level, onboarding, equipment budget, footwork audio cues.
  * - Display: dark mode, high contrast, text size.
  * - Daily practice reminders.
  *
- * While signed out, profile settings read as defaults and nothing is persisted. Display settings
- * and the reminder schedule follow the last signed-in account ([lastAccount]): the sign-in screen
- * stays readable for someone who needs large text or high contrast, and the device's single
- * reminder schedule reflects the account that last used the app.
- *
- * Values saved before settings were per-account belong to the device's original account
- * ([legacyOwner]) and move under its keys the first time it signs in; other accounts start fresh.
+ * Upgrades: builds with accounts stored settings under `account.<email>.<key>`, and older builds
+ * used a few other key names. The first time this store opens it moves one profile's values to the
+ * plain keys and removes the rest (see [migrateToSingleProfile]), so a returning player keeps their
+ * name, level, onboarding and display settings without signing in.
  */
 open class SettingsStore internal constructor(
-    private val store: KeyValueStore,
-    private val legacyOwner: () -> String?,
-    private val lastAccount: () -> String? = { null }
+    private val store: KeyValueStore
 ) {
-    private var accountEmail: String? = null
     private var appliedReminders: Boolean? = null
 
     // ---------- profile ----------
@@ -84,92 +77,86 @@ open class SettingsStore internal constructor(
     private val _textScale = MutableStateFlow(DEFAULT_TEXT_SCALE)
     val textScale: StateFlow<Float> = _textScale.asStateFlow()
 
-    /**
-     * Loads [email]'s settings (null = signed out). Called synchronously on every sign-in /
-     * sign-out, before the UI sees the new account.
-     */
-    fun bindAccount(email: String?) {
-        accountEmail = email
-        if (email != null) migrateLegacySettingsIfOwner(email)
-
-        _playerName.value = string(email, KEY_PLAYER_NAME) ?: DEFAULT_PLAYER_NAME
-        _skillLevel.value = string(email, KEY_SKILL_LEVEL)?.takeIf { it in SKILL_LEVELS } ?: SKILL_BEGINNER
-        _onboardingComplete.value = email != null && (boolean(email, KEY_ONBOARDING_COMPLETE) ?: false)
-        _equipmentBudget.value = string(email, KEY_EQUIPMENT_BUDGET)?.takeIf { it in BUDGETS } ?: DEFAULT_BUDGET
-        _audioEnabled.value = boolean(email, KEY_AUDIO_ENABLED) ?: true
-
-        val display = email ?: lastAccount()
-        _darkModeEnabled.value = boolean(display, KEY_DARK_MODE) ?: false
-        _highContrastMode.value = boolean(display, KEY_HIGH_CONTRAST) ?: false
-        _textScale.value = (float(display, KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
-        val reminders = boolean(display, KEY_REMINDERS_ENABLED) ?: false
+    /** Reads every setting from storage (migrating older layouts first) and applies the reminder schedule. */
+    fun load() {
+        migrateToSingleProfile()
+        _playerName.value = store.getString(KEY_PLAYER_NAME) ?: DEFAULT_PLAYER_NAME
+        _skillLevel.value = store.getString(KEY_SKILL_LEVEL)?.takeIf { it in SKILL_LEVELS } ?: SKILL_BEGINNER
+        _onboardingComplete.value = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: false
+        _equipmentBudget.value = store.getString(KEY_EQUIPMENT_BUDGET)?.takeIf { it in BUDGETS } ?: DEFAULT_BUDGET
+        _audioEnabled.value = store.getBoolean(KEY_AUDIO_ENABLED) ?: true
+        _darkModeEnabled.value = store.getBoolean(KEY_DARK_MODE) ?: false
+        _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
+        _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
+        val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
         applyReminderSchedule(reminders)
     }
 
-    /** Removes every setting stored for [email]; used when that account is deleted. */
-    fun deleteAccountSettings(email: String) {
-        // The sign-out that follows account deletion rebinds; resetting here would briefly show
-        // onboarding to the still-signed-in account.
-        val prefix = accountPrefix(email)
-        store.keys.filter { it.startsWith(prefix) }.forEach(store::remove)
+    /**
+     * Erases every stored setting ("Reset all app data"): values return to defaults, onboarding
+     * shows again and reminders are turned off.
+     */
+    fun resetAll() {
+        store.keys.forEach(store::remove)
+        load()
     }
 
     fun setPlayerName(name: String) {
         val safeName = name.trim().take(40)
-        accountEmail?.let { store.putString(accountKey(it, KEY_PLAYER_NAME), safeName) }
+        store.putString(KEY_PLAYER_NAME, safeName)
         _playerName.value = safeName
     }
 
     fun setOnboardingComplete(complete: Boolean) {
-        accountEmail?.let { store.putBoolean(accountKey(it, KEY_ONBOARDING_COMPLETE), complete) }
+        store.putBoolean(KEY_ONBOARDING_COMPLETE, complete)
         _onboardingComplete.value = complete
     }
 
     fun setSkillLevel(level: String) {
         val validLevel = level.takeIf { it in SKILL_LEVELS } ?: SKILL_BEGINNER
-        accountEmail?.let { store.putString(accountKey(it, KEY_SKILL_LEVEL), validLevel) }
+        store.putString(KEY_SKILL_LEVEL, validLevel)
         _skillLevel.value = validLevel
     }
 
     fun setEquipmentBudget(budget: String) {
         val validBudget = budget.takeIf { it in BUDGETS } ?: DEFAULT_BUDGET
-        accountEmail?.let { store.putString(accountKey(it, KEY_EQUIPMENT_BUDGET), validBudget) }
+        store.putString(KEY_EQUIPMENT_BUDGET, validBudget)
         _equipmentBudget.value = validBudget
     }
 
     fun setAudioEnabled(enabled: Boolean) {
-        accountEmail?.let { store.putBoolean(accountKey(it, KEY_AUDIO_ENABLED), enabled) }
+        store.putBoolean(KEY_AUDIO_ENABLED, enabled)
         _audioEnabled.value = enabled
     }
 
     fun setRemindersEnabled(enabled: Boolean) {
-        accountEmail?.let { store.putBoolean(accountKey(it, KEY_REMINDERS_ENABLED), enabled) }
+        store.putBoolean(KEY_REMINDERS_ENABLED, enabled)
         _remindersEnabled.value = enabled
         if (enabled) requestReminderPermission()
         applyReminderSchedule(enabled)
     }
 
     fun setDarkModeEnabled(enabled: Boolean) {
-        accountEmail?.let { store.putBoolean(accountKey(it, KEY_DARK_MODE), enabled) }
+        store.putBoolean(KEY_DARK_MODE, enabled)
         _darkModeEnabled.value = enabled
     }
 
     fun setHighContrastMode(enabled: Boolean) {
-        accountEmail?.let { store.putBoolean(accountKey(it, KEY_HIGH_CONTRAST), enabled) }
+        store.putBoolean(KEY_HIGH_CONTRAST, enabled)
         _highContrastMode.value = enabled
     }
 
     fun setTextScale(scale: Float) {
         val clamped = scale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
-        accountEmail?.let { store.putFloat(accountKey(it, KEY_TEXT_SCALE), clamped) }
+        store.putFloat(KEY_TEXT_SCALE, clamped)
         _textScale.value = clamped
     }
 
     /** Turns the device's daily reminder schedule on or off; overridden by the app-wide instance. */
     protected open fun scheduleReminders(enabled: Boolean) {}
 
-    /** Asks for notification permission when an account turns reminders on. */
+    /** Asks for notification permission when reminders are turned on. */
     protected open fun requestReminderPermission() {}
 
     private fun applyReminderSchedule(enabled: Boolean) {
@@ -178,40 +165,47 @@ open class SettingsStore internal constructor(
         scheduleReminders(enabled)
     }
 
-    private fun string(email: String?, key: String) = value(email, key, store::getString)
-    private fun boolean(email: String?, key: String) = value(email, key, store::getBoolean)
-    private fun float(email: String?, key: String) = value(email, key, store::getFloat)
-
     /**
-     * [email]'s value for [key]. Until the original account's first sign-in migrates them, its
-     * values still live under the old device-wide keys, so those are read for that account only.
+     * One-time move to the single-profile layout. The profile that is kept, in order:
+     * 1. `account.local.*`, written by the earlier no-accounts build;
+     * 2. the only saved account, or (with several) an onboarded one, picked alphabetically;
+     * 3. device-wide values from builds before accounts, including their older key names.
+     * Values from (1)/(2) win over (3). Afterwards no `account.*` or old-name keys remain.
      */
-    private fun <T> value(email: String?, key: String, read: (String) -> T?): T? {
-        if (email == null) return null
-        read(accountKey(email, key))?.let { return it }
-        if (email != legacyOwner() || store.getBoolean(accountKey(email, KEY_MIGRATED)) == true) return null
-        return legacyKeysFor(key).firstNotNullOfOrNull(read)
-    }
+    private fun migrateToSingleProfile() {
+        if (store.getBoolean(KEY_SINGLE_PROFILE) == true) return
 
-    /** Moves pre-per-account (device-wide) values under the original account's keys, once. */
-    private fun migrateLegacySettingsIfOwner(email: String) {
-        if (email != legacyOwner()) return
-        val migratedKey = accountKey(email, KEY_MIGRATED)
-        if (store.getBoolean(migratedKey) == true) return
-        listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET).forEach { key ->
-            if (!store.hasKey(accountKey(email, key))) string(email, key)?.let { store.putString(accountKey(email, key), it) }
+        val accountKeys = store.keys.filter { it.startsWith(ACCOUNT_PREFIX) }
+        val accounts = accountKeys
+            .map { it.removePrefix(ACCOUNT_PREFIX).substringBeforeLast('.') }
+            .distinct()
+            .sorted()
+        val source = when {
+            LOCAL_PROFILE in accounts -> LOCAL_PROFILE
+            accounts.size <= 1 -> accounts.firstOrNull()
+            else -> accounts.firstOrNull { store.getBoolean(accountKey(it, KEY_ONBOARDING_COMPLETE)) == true }
+                ?: accounts.first()
         }
-        listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED).forEach { key ->
-            if (!store.hasKey(accountKey(email, key))) boolean(email, key)?.let { store.putBoolean(accountKey(email, key), it) }
+
+        // Builds before accounts treated a saved skill level as "onboarded".
+        val legacyOnboarded = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: store.hasKey(KEY_SKILL_LEVEL)
+
+        fun <T : Any> adopt(key: String, read: (String) -> T?, write: (String, T) -> Unit) {
+            val value = source?.let { read(accountKey(it, key)) }
+                ?: legacyKeysFor(key).firstNotNullOfOrNull(read)
+                ?: return
+            write(key, value)
         }
-        if (!store.hasKey(accountKey(email, KEY_TEXT_SCALE))) {
-            float(email, KEY_TEXT_SCALE)?.let { store.putFloat(accountKey(email, KEY_TEXT_SCALE), it) }
-        }
-        // Older builds treated a saved skill level as "onboarded".
-        val onboarded = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: store.hasKey(KEY_SKILL_LEVEL)
-        if (onboarded) store.putBoolean(accountKey(email, KEY_ONBOARDING_COMPLETE), true)
-        ALL_LEGACY_KEYS.forEach(store::remove)
-        store.putBoolean(migratedKey, true)
+        STRING_KEYS.forEach { adopt(it, store::getString, store::putString) }
+        BOOLEAN_KEYS.forEach { adopt(it, store::getBoolean, store::putBoolean) }
+        adopt(KEY_TEXT_SCALE, store::getFloat, store::putFloat)
+
+        val onboarded = source?.let { store.getBoolean(accountKey(it, KEY_ONBOARDING_COMPLETE)) } ?: legacyOnboarded
+        if (onboarded) store.putBoolean(KEY_ONBOARDING_COMPLETE, true)
+
+        accountKeys.forEach(store::remove)
+        OLD_KEY_NAMES.forEach(store::remove)
+        store.putBoolean(KEY_SINGLE_PROFILE, true)
     }
 
     companion object {
@@ -234,9 +228,19 @@ open class SettingsStore internal constructor(
         private const val KEY_DARK_MODE = "dark_mode"
         private const val KEY_HIGH_CONTRAST = "high_contrast_mode"
         private const val KEY_TEXT_SCALE = "text_scale_factor"
-        private const val KEY_MIGRATED = "migrated_from_device"
+        private const val KEY_SINGLE_PROFILE = "single_profile_settings"
 
-        /** Device-wide keys used before settings were per-account, newest name first. */
+        private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
+        private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)
+
+        /** Prefix of the per-account keys written by builds that had accounts. */
+        private const val ACCOUNT_PREFIX = "account."
+        /** Owner the earlier no-accounts build stored its single profile under. */
+        private const val LOCAL_PROFILE = "local"
+
+        private fun accountKey(owner: String, key: String) = "$ACCOUNT_PREFIX$owner.$key"
+
+        /** Device-wide names used by builds before accounts, newest first. */
         private fun legacyKeysFor(key: String): List<String> = when (key) {
             KEY_REMINDERS_ENABLED -> listOf(KEY_REMINDERS_ENABLED, "practice_reminders_enabled")
             KEY_HIGH_CONTRAST -> listOf(KEY_HIGH_CONTRAST, "high_contrast_enabled")
@@ -244,28 +248,17 @@ open class SettingsStore internal constructor(
             else -> listOf(key)
         }
 
-        private val ALL_LEGACY_KEYS = listOf(
-            KEY_SKILL_LEVEL, KEY_AUDIO_ENABLED, KEY_PLAYER_NAME, KEY_ONBOARDING_COMPLETE, KEY_EQUIPMENT_BUDGET,
-            KEY_DARK_MODE
-        ) + legacyKeysFor(KEY_REMINDERS_ENABLED) + legacyKeysFor(KEY_HIGH_CONTRAST) + legacyKeysFor(KEY_TEXT_SCALE)
-
-        private fun accountPrefix(email: String) = "account.$email."
-        private fun accountKey(email: String, key: String) = accountPrefix(email) + key
+        private val OLD_KEY_NAMES = listOf("practice_reminders_enabled", "high_contrast_enabled", "text_scale")
     }
 }
 
-/** App-wide settings, bound to the signed-in local account. */
-object SettingsRepository : SettingsStore(
-    PlatformKeyValueStore(Settings()),
-    legacyOwner = { LocalAuthRepository.legacyHistoryOwner },
-    lastAccount = { LocalAuthRepository.savedEmail }
-) {
+/** App-wide settings for this device. */
+object SettingsRepository : SettingsStore(PlatformKeyValueStore(Settings())) {
     const val SKILL_BEGINNER = SettingsStore.SKILL_BEGINNER
     val SKILL_LEVELS = SettingsStore.SKILL_LEVELS
 
     init {
-        bindAccount(LocalAuthRepository.currentEmail.value)
-        LocalAuthRepository.addSessionListener(::bindAccount)
+        load()
     }
 
     override fun scheduleReminders(enabled: Boolean) {

@@ -18,138 +18,161 @@ class SettingsStoreTest {
         override fun remove(key: String) { values.remove(key) }
     }
 
-    private val ana = "ana@club.com"
-    private val ben = "ben@club.com"
-
-    private fun store(map: MapStore = MapStore(), legacyOwner: String? = ana) = SettingsStore(map, legacyOwner = { legacyOwner })
-
-    @Test
-    fun profileSettingsAndOnboardingArePerAccount() {
-        val map = MapStore()
-        val settings = store(map)
-        settings.bindAccount(ana)
-        settings.setPlayerName("Ana")
-        settings.setSkillLevel("Advanced")
-        settings.setEquipmentBudget("Premium")
-        settings.setAudioEnabled(false)
-        settings.setOnboardingComplete(true)
-
-        // A new account on the same device starts fresh and must onboard.
-        settings.bindAccount(ben)
-        assertEquals("Player", settings.playerName.value)
-        assertEquals("Beginner", settings.skillLevel.value)
-        assertEquals("Value", settings.equipmentBudget.value)
-        assertTrue(settings.audioEnabled.value)
-        assertFalse(settings.onboardingComplete.value)
-        settings.setPlayerName("Ben")
-        settings.setOnboardingComplete(true)
-
-        settings.bindAccount(ana)
-        assertEquals("Ana", settings.playerName.value)
-        assertEquals("Advanced", settings.skillLevel.value)
-        assertEquals("Premium", settings.equipmentBudget.value)
-        assertFalse(settings.audioEnabled.value)
-        assertTrue(settings.onboardingComplete.value)
-
-        // Persisted: a fresh instance (app restart) reads the same per-account values.
-        val restarted = store(map)
-        restarted.bindAccount(ben)
-        assertEquals("Ben", restarted.playerName.value)
-        assertTrue(restarted.onboardingComplete.value)
-    }
-
-    @Test
-    fun signedOutShowsDefaultsAndPersistsNothing() {
-        val map = MapStore()
-        val settings = store(map)
-        settings.bindAccount(ana)
-        settings.setPlayerName("Ana")
-        settings.bindAccount(null)
-        assertEquals("Player", settings.playerName.value)
-        assertFalse(settings.onboardingComplete.value)
-
-        val before = map.values.toMap()
-        settings.setPlayerName("Nobody")
-        settings.setSkillLevel("Advanced")
-        assertEquals(before, map.values.toMap())
-    }
-
-    /** Store whose "last signed-in account" and reminder schedule can be observed. */
-    class Box(var value: String?)
-
-    private class RecordingStore(map: MapStore, val lastSignedIn: Box = Box(null)) :
-        SettingsStore(map, legacyOwner = { "ana@club.com" }, lastAccount = { lastSignedIn.value }) {
+    private class RecordingStore(map: MapStore) : SettingsStore(map) {
         val schedules = mutableListOf<Boolean>()
         var permissionRequests = 0
         override fun scheduleReminders(enabled: Boolean) { schedules += enabled }
         override fun requestReminderPermission() { permissionRequests++ }
     }
 
+    private fun loaded(map: MapStore = MapStore()) = SettingsStore(map).also { it.load() }
+
     @Test
-    fun displaySettingsArePerAccount() {
-        val settings = store()
-        settings.bindAccount(ana)
+    fun freshInstallStartsWithDefaultsAndNeedsOnboarding() {
+        val settings = loaded()
+        assertEquals("Player", settings.playerName.value)
+        assertEquals("Beginner", settings.skillLevel.value)
+        assertEquals("Value", settings.equipmentBudget.value)
+        assertTrue(settings.audioEnabled.value)
+        assertFalse(settings.onboardingComplete.value)
+        assertFalse(settings.darkModeEnabled.value)
+        assertEquals(1.0f, settings.textScale.value)
+    }
+
+    @Test
+    fun settingsPersistAcrossRestarts() {
+        val map = MapStore()
+        val settings = loaded(map)
+        settings.setPlayerName("  Ana  ")
+        settings.setSkillLevel("Advanced")
+        settings.setEquipmentBudget("Premium")
+        settings.setAudioEnabled(false)
+        settings.setOnboardingComplete(true)
         settings.setDarkModeEnabled(true)
         settings.setHighContrastMode(true)
-        settings.setTextScale(1.3f)
+        settings.setTextScale(9f)
 
-        settings.bindAccount(ben)
-        assertFalse(settings.darkModeEnabled.value)
-        assertFalse(settings.highContrastMode.value)
-        assertEquals(1.0f, settings.textScale.value)
-        settings.setTextScale(0.9f)
-
-        settings.bindAccount(ana)
-        assertTrue(settings.darkModeEnabled.value)
-        assertTrue(settings.highContrastMode.value)
-        assertEquals(1.3f, settings.textScale.value)
+        val restarted = loaded(map)
+        assertEquals("Ana", restarted.playerName.value)
+        assertEquals("Advanced", restarted.skillLevel.value)
+        assertEquals("Premium", restarted.equipmentBudget.value)
+        assertFalse(restarted.audioEnabled.value)
+        assertTrue(restarted.onboardingComplete.value, "later launches skip onboarding")
+        assertTrue(restarted.darkModeEnabled.value)
+        assertTrue(restarted.highContrastMode.value)
+        assertEquals(1.4f, restarted.textScale.value, "text size is clamped")
+        assertTrue(map.keys.none { it.startsWith("account.") })
     }
 
     @Test
-    fun signInScreenUsesTheLastSignedInAccountsDisplaySettings() {
+    fun blankNameIsAllowedDuringOnboarding() {
+        val settings = loaded()
+        settings.setPlayerName("   ")
+        settings.setOnboardingComplete(true)
+        assertEquals("", settings.playerName.value, "the name is optional; Home shows a default")
+    }
+
+    @Test
+    fun remindersScheduleFollowsTheToggle() {
         val map = MapStore()
-        val settings = RecordingStore(map)
-        settings.bindAccount(ana)
-        settings.setTextScale(1.4f)
+        val settings = RecordingStore(map).also { it.load() }
+        settings.setRemindersEnabled(true)
+        settings.setRemindersEnabled(true)
+        assertEquals(2, settings.permissionRequests)
+        assertEquals(listOf(false, true), settings.schedules, "unchanged values don't reschedule")
+
+        val restarted = RecordingStore(map).also { it.load() }
+        assertTrue(restarted.remindersEnabled.value)
+        assertEquals(listOf(true), restarted.schedules)
+    }
+
+    @Test
+    fun resetAllClearsEverythingAndReturnsToOnboarding() {
+        val map = MapStore()
+        val settings = RecordingStore(map).also { it.load() }
+        settings.setPlayerName("Ana")
+        settings.setOnboardingComplete(true)
+        settings.setRemindersEnabled(true)
         settings.setHighContrastMode(true)
 
-        settings.lastSignedIn.value = ana
-        settings.bindAccount(null)
-        assertEquals(1.4f, settings.textScale.value, "large text stays on for the sign-in screen")
-        assertTrue(settings.highContrastMode.value)
-        assertEquals("Player", settings.playerName.value, "profile details are never shown signed out")
+        settings.resetAll()
 
-        // Signed out, changes aren't written to anyone's settings.
-        val before = map.values.toMap()
-        settings.setTextScale(0.9f)
-        assertEquals(before, map.values.toMap())
-
-        settings.lastSignedIn.value = null
-        settings.bindAccount(null)
-        assertEquals(1.0f, settings.textScale.value, "no accounts: defaults")
-    }
-
-    @Test
-    fun remindersArePerAccountAndTheScheduleFollowsTheLastAccount() {
-        val settings = RecordingStore(MapStore())
-        settings.bindAccount(ana)
-        settings.setRemindersEnabled(true)
-        assertEquals(1, settings.permissionRequests)
-
-        settings.lastSignedIn.value = ana
-        settings.bindAccount(ben)
+        assertFalse(settings.onboardingComplete.value)
+        assertEquals("Player", settings.playerName.value)
+        assertFalse(settings.highContrastMode.value)
         assertFalse(settings.remindersEnabled.value)
-        settings.lastSignedIn.value = ben
-        settings.bindAccount(null)
-        settings.bindAccount(ana)
-        assertTrue(settings.remindersEnabled.value)
-        // Initial off, Ana on, Ben (off), Ana again (on); unchanged rebinds don't reschedule.
-        assertEquals(listOf(false, true, false, true), settings.schedules)
-        assertEquals(1, settings.permissionRequests, "permission is only requested on the toggle")
+        assertEquals(false, settings.schedules.last(), "reminders are switched off")
+        assertFalse(loaded(map).onboardingComplete.value, "still reset after a restart")
     }
 
     @Test
-    fun legacyDeviceSettingsMoveOnlyToTheOriginalAccount() {
+    fun upgradeFromAccountsBuildKeepsTheSignedInPlayersSettings() {
+        val map = MapStore(
+            mutableMapOf(
+                "account.ana@club.com.player_name" to "Ana",
+                "account.ana@club.com.skill_level" to "Advanced",
+                "account.ana@club.com.equipment_budget" to "Premium",
+                "account.ana@club.com.onboarding_complete" to true,
+                "account.ana@club.com.audio_enabled" to false,
+                "account.ana@club.com.dark_mode" to true,
+                "account.ana@club.com.text_scale_factor" to 1.3f,
+                "account.ana@club.com.reminders_enabled" to true,
+                "account.ana@club.com.migrated_from_device" to true
+            )
+        )
+        val settings = loaded(map)
+        assertEquals("Ana", settings.playerName.value)
+        assertEquals("Advanced", settings.skillLevel.value)
+        assertEquals("Premium", settings.equipmentBudget.value)
+        assertTrue(settings.onboardingComplete.value, "no onboarding or sign-in after upgrading")
+        assertFalse(settings.audioEnabled.value)
+        assertTrue(settings.darkModeEnabled.value)
+        assertEquals(1.3f, settings.textScale.value)
+        assertTrue(settings.remindersEnabled.value)
+        assertTrue(map.keys.none { it.startsWith("account.") }, "per-account keys removed")
+
+        // Migration runs once: later edits aren't overwritten on the next launch.
+        settings.setPlayerName("Ana L.")
+        assertEquals("Ana L.", loaded(map).playerName.value)
+    }
+
+    @Test
+    fun upgradeWithSeveralAccountsKeepsAnOnboardedOne() {
+        val map = MapStore(
+            mutableMapOf(
+                "account.zoe@club.com.player_name" to "Zoe",
+                "account.zoe@club.com.onboarding_complete" to true,
+                "account.ben@club.com.player_name" to "Ben",
+                "account.ben@club.com.onboarding_complete" to false,
+                "account.cat@club.com.player_name" to "Cat",
+                "account.cat@club.com.onboarding_complete" to true
+            )
+        )
+        val settings = loaded(map)
+        assertEquals("Cat", settings.playerName.value, "first onboarded account, alphabetically")
+        assertTrue(settings.onboardingComplete.value)
+        assertTrue(map.keys.none { it.startsWith("account.") })
+    }
+
+    @Test
+    fun upgradeFromEarlierNoAccountsBuildPrefersItsLocalProfile() {
+        val map = MapStore(
+            mutableMapOf(
+                "account.ana@club.com.player_name" to "Ana",
+                "account.ana@club.com.onboarding_complete" to true,
+                "account.local.player_name" to "Me",
+                "account.local.onboarding_complete" to true,
+                "account.local.high_contrast_mode" to true
+            )
+        )
+        val settings = loaded(map)
+        assertEquals("Me", settings.playerName.value)
+        assertTrue(settings.highContrastMode.value)
+        assertTrue(settings.onboardingComplete.value)
+    }
+
+    @Test
+    fun upgradeFromBuildBeforeAccountsKeepsDeviceSettings() {
         val map = MapStore(
             mutableMapOf(
                 "player_name" to "Ana",
@@ -158,51 +181,21 @@ class SettingsStoreTest {
                 "audio_enabled" to false,
                 "dark_mode" to true,
                 "text_scale" to 1.2f,
+                "high_contrast_enabled" to true,
                 "practice_reminders_enabled" to true
             )
         )
-        val settings = store(map, legacyOwner = ana)
-
-        settings.bindAccount(ben)
-        assertEquals("Player", settings.playerName.value, "a newer account never inherits old settings")
-        assertFalse(settings.onboardingComplete.value)
-        assertFalse(settings.darkModeEnabled.value)
-        assertFalse(settings.remindersEnabled.value)
-
-        settings.bindAccount(ana)
+        val settings = loaded(map)
         assertEquals("Ana", settings.playerName.value)
         assertEquals("Intermediate", settings.skillLevel.value)
         assertEquals("Balanced", settings.equipmentBudget.value)
         assertFalse(settings.audioEnabled.value)
         assertTrue(settings.onboardingComplete.value, "old builds treated a saved skill level as onboarded")
-        assertFalse(map.hasKey("player_name"), "old device-wide copy removed")
         assertTrue(settings.darkModeEnabled.value)
-        assertEquals(1.2f, settings.textScale.value, "oldest legacy key name still migrates")
+        assertEquals(1.2f, settings.textScale.value, "oldest key name still migrates")
+        assertTrue(settings.highContrastMode.value)
         assertTrue(settings.remindersEnabled.value)
-        assertTrue(map.keys.none { !it.startsWith("account.") }, "no device-wide settings remain")
-
-        // Migration runs once: later edits aren't overwritten on the next sign-in.
-        settings.setPlayerName("Ana L.")
-        settings.bindAccount(ana)
-        assertEquals("Ana L.", settings.playerName.value)
-    }
-
-    @Test
-    fun deletingAnAccountRemovesOnlyItsSettings() {
-        val map = MapStore()
-        val settings = store(map)
-        settings.bindAccount(ana)
-        settings.setPlayerName("Ana")
-        settings.setOnboardingComplete(true)
-        settings.bindAccount(ben)
-        settings.setPlayerName("Ben")
-
-        settings.deleteAccountSettings(ana)
-
-        assertTrue(map.keys.none { it.startsWith("account.$ana.") })
-        assertEquals("Ben", settings.playerName.value)
-        settings.bindAccount(ana)
-        assertEquals("Player", settings.playerName.value)
-        assertFalse(settings.onboardingComplete.value, "a re-created account onboards again")
+        assertFalse(map.hasKey("text_scale"), "old key names removed")
+        assertFalse(map.hasKey("practice_reminders_enabled"))
     }
 }
