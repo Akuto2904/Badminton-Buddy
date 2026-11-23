@@ -181,6 +181,10 @@ fun App(youtubeApiKey: String = "") {
                                     HOME_TAB -> HomeDashboardScreen(
                                         playerName = playerName.ifBlank { "Player" },
                                         onOpenFootwork = { selectedTabIndex = FOOTWORK_TAB },
+                                        onQuickStartDrill = {
+                                            footworkViewModel.startQuickDrill()
+                                            selectedTabIndex = FOOTWORK_TAB
+                                        },
                                         onOpenTechnique = { selectedTabIndex = TECHNIQUE_TAB },
                                         onOpenScorekeeping = { destination = SCOREKEEPING_DESTINATION },
                                         onOpenMatchHistory = {

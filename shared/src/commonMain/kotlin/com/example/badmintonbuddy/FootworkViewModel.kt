@@ -33,6 +33,18 @@ data class DrillConfig(
     val fakeVarianceMs: Long = 100L
 )
 
+/**
+ * Default drill for the Home "Quick Start Drill" button: one set of 20 reps to all six corners at a
+ * steady 2-second pace, with no fake cues or timing variance, so it needs no setup.
+ */
+val QUICK_START_DRILL = DrillConfig(
+    goalMode = DrillGoalMode.REPS,
+    targetReps = 20,
+    totalSets = 1,
+    intervalSeconds = 2.0f,
+    selectedDirections = CourtDirection.ALL
+)
+
 data class DrillSessionState(
     val isDrillActive: Boolean = false,
     val isResting: Boolean = false,
@@ -108,6 +120,13 @@ class FootworkViewModel : ViewModel() {
         } else {
             startDrill()
         }
+    }
+
+    /** One-tap Home shortcut: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
+    fun startQuickDrill() {
+        if (uiState.session.isDrillActive) return
+        uiState = uiState.copy(config = QUICK_START_DRILL)
+        startDrill()
     }
 
     private fun startDrill() {
