@@ -4,17 +4,17 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 130 test functions run on the Android host (118 common + 12 Android host), 0 failures |
+| `:shared:allTests` | Passed: 113 test functions run on the Android host (103 common + 10 Android host), 0 failures |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
-| Landscape inspection | Passed for the scrollable welcome/login screen; device orientation was restored afterward |
+| Landscape inspection | Passed for the scrollable welcome screen; device orientation was restored afterward |
 
 `commonTest` runs on the Android host, and also on the iOS simulator when built on macOS:
 
 | Test file | Tests | Covers |
 |---|---|---|
-| `SharedCommonTest` | 10 | Rep-limit boundaries, non-rep goals, set/rest transitions, movement and fake-cue variance clamping, YouTube HTML entity decoding, signed-out session on startup, accelerometer pulse detection (still phone ignored, bursts debounced) |
+| `SharedCommonTest` | 9 | Rep-limit boundaries, non-rep goals, set/rest transitions, movement and fake-cue variance clamping, YouTube HTML entity decoding, accelerometer pulse detection (still phone ignored, bursts debounced) |
 | `RecentActivityTest` | 2 | Drills and matches merged newest-first (empty matches skipped, limit respected), concise match/drill summaries that omit unrecorded stats |
 | `MatchHistoryTest` | 10 | Custom target clamping/parsing, deuce and cap with a custom target, continuing a completed match for one more set, level series and repeated continuation, no-op on unfinished matches, restoring saved and interrupted matches, set-score encoding, head-to-head grouping (side order, case, doubles partner order, level and in-progress counts), Back from match detail |
 | `TrainingSessionsTest` | 7 | Moves-per-minute edge cases (zero movement, zero/short duration, no sensor), rate and duration formatting, per-direction speed encode/decode (tolerates bad data), detailed and legacy row mapping, no-sensor sessions, Back from session detail |
@@ -23,21 +23,21 @@
 | `MovementSpeedTest` | 7 | Speed from integrated acceleration, zero-reset when still, sensor gaps skipped and maximum clamped, gravity removal, peaks credited to cued directions (fakes ignored), slow moves excluded, speed formatting |
 | `WarmUpRoutinesTest` | 6 | Both routines complete (timer, cues, focus), unique exercise IDs, countdown stops at zero, pause/resume, auto-advance to next exercise, time formatting |
 | `PracticeClipRulesTest` | 7 | Title/tag cleaning, newest-first ordering, UTC date formatting, encrypted chunk-size maths (with and without the wrapped-key header), per-chunk position/final-chunk binding, Back from a clip returns to the clip list |
-| `BiometricLoginPolicyTest` | 3 | Biometric button shown only for an existing, opted-in account on enrolled hardware (hidden on Create Account, without an account, or on unsupported/un-enrolled devices); enabling needs a signed-in user; Settings text keeps the password fallback |
 | `TechniqueGuidesTest` | 2 | Every Technique category has a bundled offline guide with a summary, steps and common mistakes; lookup ignores case/whitespace and rejects unknown categories |
 | `TutorialLoadPolicyTest` | 5 | With no API key, a failed fetch or an empty result and nothing cached, no videos are served (no bundled fallback list) and the internet-required notice is shown; cached videos are still listed with a "saved tutorials" notice; every category has a written guide for the no-video state; the Home Quick Start drill is a simple one-set, all-corner rep drill with no fake cues or variance |
 | `EquipmentAdviceTest` | 12 | Budget labels match saved values (with fallback), chosen budget listed first, every tier has picks or a note at every level, advice scoped to one skill level, grips apply to all budgets, bookmark ID format unchanged, focused view shows only the selected tier and never mixes levels or categories, Shoes and Shuttles are selectable categories with a distinct pick for every tier and skill level, shoe/shuttle guidance covers the essentials (non-marking soles, ankle support, durable nylon for beginners) |
 | `ReadAloudTest` | 7 | Read Aloud/Stop Reading toggle, finished and stale callbacks, release stops and shuts down once and blocks further speech, unsupported devices and blank text never speak, text cleaned for speech (ranges, bullets, tied scores), long text split into engine-sized chunks without losing words, spoken text matches what each screen shows |
-| `LocalAuthManagerTest` | 12 | Multiple accounts created and switched, duplicate email refused, biometric opt-in per account, password change needs sign-in and the current password, deleting an account removes only that account (and erases its history before its credentials), deleting the last account, legacy single-account record migrated, current email follows the signed-in account, only the original account inherits pre-account history, session listeners run before the UI sees the new account |
-| `SettingsStoreTest` | 7 | Profile, onboarding and display settings per account, signed-out defaults persist nothing, sign-in screen uses the last signed-in account's display settings, reminders per account (schedule follows the last account), legacy device settings move only to the original account, deleting an account removes only its settings |
-| `PracticeClipOwnershipTest` | 4 | Each account sees only its own clips, legacy clips go only to the original account, edits and deletions affect only the owner's clips |
+| `SettingsStoreTest` | 9 | Fresh-install defaults need onboarding, settings persist across restarts (later launches skip onboarding), the player name is optional, the reminder schedule follows the toggle, Reset clears everything and returns to onboarding; upgrades keep one profile's settings: a single old account, an onboarded one when there were several, the earlier no-accounts build's profile, or device-wide settings from before accounts (including old key names) |
+| `PracticeClipIndexTest` | 3 | Edits change only a clip's title and tag, an index from a build with accounts lists every clip (and drops the old owner field when rewritten), an unreadable index decodes as empty |
 
-The 12 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memory driver. They:
+The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memory driver. They:
 - save a match after its first set, update the same record as it finishes, continue it with an extra set, remove it when undone to zero sets, and re-create it if deleted;
 - insert, read, aggregate and clear drill history;
 - save a detailed session with movement metrics and read it back as a session detail;
 - save a no-sensor session without speed figures;
-- keep drill history, bookmarks, presets and cached tutorials separate per account (deleting one account's history leaves others untouched), give pre-account history only to the original account, and rebuild the old device-wide bookmarks table so its bookmarks go to the original account;
+- upgrade a version-8 database whose rows belong to two accounts, pre-account rows (`''`) and the earlier no-accounts build (`'local'`): after `8.sqm` every drill, match, preset, bookmark and cached tutorial is visible, duplicate bookmarks are merged, the newest tutorial cache per category is kept, and the upgraded rows can still be edited;
+- round-trip bookmarks, presets and the tutorial cache, and erase every table for "Reset all app data";
+- rebuild the old device-wide bookmarks table (`6.sqm`) and keep its bookmark and preset visible;
 - migrate a real version-3 table to the current schema, confirming old sessions survive as summary-only rows and the match history table is created. JDBC is a JVM driver, so those database tests cannot run from the multiplatform `commonTest` source set. There are no iOS-only tests (the template's placeholder test was removed).
 
 Not covered by automated tests: Keystore encryption and decryption, camera capture, and video playback. These need a real device and are in the manual checklist below.
@@ -46,11 +46,11 @@ Not covered by automated tests: Keystore encryption and decryption, camera captu
 
 These checks are a checklist for the presentation device; they have not all been run.
 
-**Accounts and security**
-- [ ] Create an account, sign out, sign in again, and restart the app. Confirm it returns to the sign-in screen after restart (sessions are in-memory only by design) and that the same credentials sign in successfully.
-- [ ] Create a second account, switch between them from the sign-in screen, change one account's password, then delete it: the other account and its data remain.
-- [ ] On Sign-In, Sign-Up and Change Password, tap the eye icon: the password shows and hides, and TalkBack reads "Show password" / "Hide password".
-- [ ] Check the Android auth record is ciphertext in app-private preferences and that the password itself is never stored. On iOS, confirm the record is in Keychain.
+**Startup, upgrade and app data**
+- [ ] Fresh install: the first launch asks for a name (optional; Continue works with it blank) and skill level, then opens Home. Close and reopen the app: it opens Home directly. Back on Home exits the app.
+- [ ] Install over an older build that had accounts (with some drills, matches, presets, bookmarks, form videos and settings): the app opens Home without any sign-in, and the history, matches, presets, bookmarks, form videos, name, skill level and display settings are all still there.
+- [ ] Settings → Reset all app data → Cancel: nothing changes. Reset again and confirm: the app returns to onboarding, and afterwards Training History, Match History, Saved items and Form Videos are empty and the settings are back to their defaults.
+- [ ] Profile and Settings show no sign-in, Sign out, password, biometric or account labels.
 
 **Footwork and sensors**
 - [ ] Rotate while a drill is active. Confirm the active target, court map, start/stop control, and scroll area remain reachable; check that no content sits behind the system bars.
@@ -60,11 +60,6 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] Turn audio cues off and verify a drill remains visual and haptic without audio.
 - [ ] Finish a drill, restart the app, and confirm progress remains in Training History.
 - [ ] In Training History, tap a session: the detail screen shows date/time, mode and goal, active time (excluding rest and pauses), zones, fake cues, movements, moves per minute, and average/top speed with the per-direction table. Back returns to Training History. A session saved before this update shows "Not recorded" for the new fields. Install over an older build to confirm the database upgrades without losing history.
-
-**Biometric sign-in (device with a fingerprint or face unlock enrolled)**
-- [ ] Sign in with your password, open Settings and turn on "Sign in with fingerprint or face". The system prompt confirms it's you; cancelling leaves the switch off.
-- [ ] Restart the app: it opens signed out. "Sign in with Biometrics" appears under "Log in" and signs you in. Tap "Use password" in the prompt and confirm password sign-in still works.
-- [ ] On "Create an account", or on a device with no enrolled biometrics, the biometric button is hidden and the Settings switch is disabled with an explanation.
 
 **Saved items and reminders**
 - [ ] Save a drill preset and technique/equipment favourites, restart, then load/remove them from Profile.
@@ -132,10 +127,10 @@ Record short sessions (3–5 people) here before submission: who tested (role on
 - HTML entities in YouTube titles/descriptions are decoded before display and caching (covered by a common test).
 - The variance label no longer uses JVM-only `String.format`, and repository dispatchers use the multiplatform dispatcher. This fixed iOS simulator compilation.
 - The bottom navigation uses a full-width Material 3 `NavigationBar`; the Footwork screen's CTA remains in a Scaffold bottom bar so list content receives its insets.
-- The welcome/auth form uses a scrollable layout and safe drawing insets. A landscape emulator inspection confirmed the form remains scrollable and the system insets are respected.
+- The welcome screen uses a scrollable layout and safe drawing insets. A landscape emulator inspection confirmed the form remains scrollable and the system insets are respected.
 - **Practice clips loaded very slowly (found in device testing).** Every 256 KB chunk was decrypted by the hardware-backed Keystore key, which is slow and costs a secure-hardware call each time. Only one decrypted chunk was kept, so the player decrypted the same chunks again as it jumped between the MP4 index and the video data. Fixed with envelope encryption: a random software AES-256 key per clip, wrapped by the Keystore key, so there is one Keystore call per clip. Also added a 12-chunk (~3 MB) cache, opened the clip off the main thread, and added a loading spinner. Clips saved in the old format still play.
 - High-contrast mode had no colours set for highlighted cards and selected chips, so Material's default purple showed through (found in a code review against the accessibility criteria). Dark containers with yellow/white text are now set.
-- **Recording a clip failed with "Couldn't start recording: Can only use lower 16 bits for requestCode" (found in device testing).** `MainActivity` extends `FragmentActivity` (needed for `BiometricPrompt`), and `androidx.biometric` 1.1.0 only pulled in `androidx.fragment` 1.2.5. That version's `startActivityForResult` rejects request codes over 16 bits, but the camera launcher (`rememberLauncherForActivityResult(CaptureVideo())`) uses larger ones. Fixed by adding an explicit `androidx.fragment` 1.8.9 dependency (1.3.0+ routes these through the Activity Result API); no recording code changed.
+- **Recording a clip failed with "Couldn't start recording: Can only use lower 16 bits for requestCode" (found in device testing).** `MainActivity` then extended `FragmentActivity`, and the `androidx.fragment` 1.2.5 it pulled in has a `startActivityForResult` that rejects request codes over 16 bits, but the camera launcher (`rememberLauncherForActivityResult(CaptureVideo())`) uses larger ones. Fixed by adding an explicit `androidx.fragment` 1.8.9 dependency (1.3.0+ routes these through the Activity Result API). `MainActivity` is now a plain `ComponentActivity`, which does not go through that fragment code at all; the explicit fragment dependency is kept anyway.
 
 Issues headed off during implementation (design decisions rather than observed failures):
 
@@ -148,11 +143,11 @@ Issues headed off during implementation (design decisions rather than observed f
 
 ## Technical challenges to explain
 
-1. **Kotlin Multiplatform platform APIs:** shared UI and drill logic call `expect/actual` adapters for native audio, SQLDelight drivers, daily reminder scheduling, secure credential storage, the accelerometer, and clip storage/camera/playback. Android stores the local auth record encrypted with an AES-GCM key held by Android Keystore; iOS stores the record in Keychain.
+1. **Kotlin Multiplatform platform APIs:** shared UI and drill logic call `expect/actual` adapters for native audio, SQLDelight drivers, daily reminder scheduling, the accelerometer, and clip storage/camera/playback (with Android Keystore keys for clip encryption).
 2. **The drill loop and UI updates:** coroutines in `FootworkViewModel` choose targets, enforce rep/set boundaries, and apply bounded timing variance. Compose observes the resulting state; the view model owns the timers and rest transitions.
 3. **Offline tutorials and API quotas:** successful YouTube searches are saved per category in SQLDelight. A fresh cache is reused for 24 hours to avoid repeated searches; stale cached videos remain listed if refresh fails. With no API key or connection and nothing cached, no videos are shown (there is no hardcoded fallback list): the screen shows an internet-required notice and the written technique guide.
 4. **Encrypted video playback:** encrypting a whole video in one AES-GCM operation would force decrypting everything before playing and prevent seeking. Clips are instead encrypted in independent 256 KB chunks, each bound to its position, and a custom `MediaDataSource` decrypts only the chunk the player asks for, in memory. The first version used the Keystore key for every chunk and was far too slow. Switching to envelope encryption (a per-clip software key wrapped by the Keystore key) plus a small chunk cache fixed this without storing unencrypted video.
 
-## Authentication and storage scope
+## Storage scope
 
-Authentication is device-local, with no cloud sync, email verification, or password recovery. `LocalAuthManager` / `LocalAuthRepository` support multiple email/password accounts on one device: users can switch between saved accounts, change their password, and delete their account (which erases only that account's history, bookmarks, presets, form videos and settings). Passwords are never persisted; a salted PBKDF2-HMAC-SHA256 verifier is derived off the main thread and saved inside the protected platform vault. Practice clips are encrypted in 256 KB AES-256-GCM chunks with a random per-clip software key, and that key is wrapped by the Android Keystore master key (envelope encryption). The local SQLDelight training database remains app-private SQLite and is not encrypted.
+There are no accounts or sign-in, and no cloud sync. Everything belongs to one profile on the device. After upgrading from a build with accounts, all existing data is kept and visible (migration `8.sqm` for the database, plus a one-time settings migration), and the old encrypted account record is deleted. "Reset all app data" erases everything and returns to onboarding. Practice clips are encrypted in 256 KB AES-256-GCM chunks with a random per-clip software key, and that key is wrapped by the Android Keystore master key (envelope encryption). The local SQLDelight training database remains app-private SQLite and is not encrypted.

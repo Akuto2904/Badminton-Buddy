@@ -1,6 +1,6 @@
 # BadmintonBuddy
 
-A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It runs footwork drills with audio, visual and haptic cues, plays technique tutorials from YouTube, guides warm-ups and cool-downs, records private form videos, gives skill-level equipment advice, and keeps training history, presets and bookmarks. Accounts are local to the device.
+A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It runs footwork drills with audio, visual and haptic cues, plays technique tutorials from YouTube, guides warm-ups and cool-downs, records private form videos, gives skill-level equipment advice, and keeps training history, presets and bookmarks. There is no account or sign-in: everything is stored on the device.
 
 ## Features
 
@@ -15,16 +15,17 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | Warm-Up & Stretches | Dynamic pre-match warm-up and post-session cool-down, with focus areas, form cues and a per-exercise countdown that can auto-advance hands-free. |
 | My Form Videos | Record clips with the system camera; they are stored encrypted in app-private storage and played back in-app. Clips can be renamed, tagged (e.g. Smash, Serve) and deleted. |
 | Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
-| Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), and accessibility settings. |
+| Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), accessibility settings, and **Reset all app data** (behind a confirmation dialog). |
+| Onboarding | The first launch asks for a player name (optional) and skill level, then opens Home. Later launches open Home directly. |
 
 ## Architecture
 
 - **`shared`**: almost all of the app. This is the Compose UI, view models (`FootworkViewModel`, `WarmUpViewModel`, `PracticeClipsViewModel`), and the repositories.
-  - `commonMain`: shared UI and logic, with `expect` declarations for platform APIs (audio, text-to-speech, database driver, reminders, secure credential vault, movement sensor, practice-clip storage/camera/player).
+  - `commonMain`: shared UI and logic, with `expect` declarations for platform APIs (audio, text-to-speech, database driver, reminders, movement sensor, practice-clip storage/camera/player).
   - `androidMain` / `iosMain`: the `actual` implementations.
 - **`androidApp`**: Android entry point. It reads `YOUTUBE_API_KEY` into `BuildConfig` and passes it to `App()`. Its manifest declares the `FileProvider` used for camera capture.
 - **`iosApp`**: Xcode/SwiftUI entry point that hosts the shared Compose UI.
-- **SQLDelight**: the app-private SQLite database for drill history, saved presets/bookmarks and cached YouTube results. The schema is at version 8. Migrations `5.sqm`–`7.sqm` made data per account: drill and match history, presets and bookmarks gained an `ownerEmail` column (existing rows are claimed by the device's original account on its next sign-in), and the tutorial cache was recreated per account. Migration `4.sqm` added the `MatchRecord` table (match history, one row per match/series; continuing a match updates the same row). Migration `3.sqm` added per-session details (active time, goal, zones, fake cues, movements, moves per minute, average/top/per-direction speed).
+- **SQLDelight**: the app-private SQLite database for drill history, saved presets/bookmarks and cached YouTube results. The schema is at version 9. Migration `8.sqm` moves every row to one fixed local owner (`'local'`): an older build that had per-account data (`5.sqm`–`7.sqm` added an `ownerEmail` column) keeps all of its history, matches, presets, bookmarks and cached tutorials, visible without signing in. The column is kept so old databases upgrade in place, but queries no longer filter on it. Where two old owners had the same bookmark, or both cached a tutorial category, the newest copy is kept. Migration `4.sqm` added the `MatchRecord` table (match history, one row per match/series; continuing a match updates the same row). Migration `3.sqm` added per-session details (active time, goal, zones, fake cues, movements, moves per minute, average/top/per-direction speed).
   - Every new column has a default, so existing installs upgrade in place. The tutorial cache is the exception: it starts empty after `7.sqm` and refills on the next online visit.
   - Older sessions show as summary-only (`detailVersion = 0`).
   - Tapping a session in Training History opens its full breakdown, and Back returns to the list.
@@ -35,8 +36,8 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
   - **Per-direction stats:** `MovementSpeedTracker` gives each true cue a measurement window and records that window's peak speed against the cued direction. Fake cues aren't credited to any direction. The completion dialog shows average and top speed, with an expandable per-direction table (moves, average, top).
   - **Fallback:** the sensor is optional. Without an accelerometer, on iOS, or in host tests it is a no-op, and drills behave exactly as before.
 - **Camera (Android)**: `ActivityResultContracts.CaptureVideo` writes to a temporary file in `cacheDir/clip_capture/`, shared with the camera app only through a non-exported `FileProvider`. The file is encrypted into private storage and the temporary copy is deleted.
-- **Auth**: `LocalAuthManager` / `LocalAuthRepository` support multiple local accounts on one device. Each is stored as a salted PBKDF2-HMAC-SHA256 verifier in the platform vault; the sign-in screen lists saved accounts to switch between, and signed-in users can change their password or delete their account (which erases only that account's history, bookmarks, presets, form videos and settings). History, clips and settings are kept separate per account. The signed-in session lives only in memory, so restarting the app always goes back to the sign-in screen.
-- **Navigation**: a bottom navigation bar with four tabs (Home, Technique, Footwork, Profile), plus sub-screens. Equipment, Rules, Scorekeeping, Match History, Warm-Up, Form Videos, Settings, Training History and individual session/match details open from Home. System Back is handled by `NavigationBackHandler` in `App.kt`:
+- **Single on-device profile**: there are no accounts. `SettingsRepository` stores one set of settings. On the first launch after upgrading from a build that had accounts, it keeps one profile's settings (a single account's, or an onboarded one if there were several) and removes the old per-account keys. Form videos are all listed, and the old encrypted account record is deleted at startup (`removeLegacyAccountRecord`). **Reset all app data** in Settings erases history, matches, presets, bookmarks, the tutorial cache, form videos and settings, then returns to onboarding.
+- **Navigation**: startup shows onboarding on the first launch (or after a reset) and Home otherwise. A bottom navigation bar with four tabs (Home, Technique, Footwork, Profile), plus sub-screens. Equipment, Rules, Scorekeeping, Match History, Warm-Up, Form Videos, Settings, Training History and individual session/match details open from Home. System Back is handled by `NavigationBackHandler` in `App.kt`:
   - from a clip → the clip list;
   - from an equipment guide → Equipment;
   - from any other sub-screen → its tab;
@@ -47,18 +48,16 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 
 ## Security and privacy
 
-- **Credentials**: passwords are never stored. The PBKDF2 verifier is encrypted with AES-256-GCM using a non-exportable Android Keystore key (Keychain on iOS).
+- **No personal account data**: the app collects no email address or password. The player name is optional.
 - **Practice clips**: stored only in `filesDir/practice_clips/`, never in the gallery or shared storage. Each file is encrypted in 256 KB AES-256-GCM chunks with a random per-clip key, and only that key is encrypted with a Keystore key (envelope encryption). This keeps playback fast, while the file still can't be decrypted without the device's Keystore. The per-clip key is held in app memory while a clip is being saved or played. Each chunk is bound to its position, so a tampered or cut-short file fails to play. Playback decrypts in memory, so no unencrypted copy is written to disk. The clip list (titles, tags, dates) is encrypted too.
-- **Backups**: `android:allowBackup="false"`. Keystore keys are tied to the device and are not backed up, so the account and clips do not survive an uninstall or move to another device.
+- **Backups**: `android:allowBackup="false"`. Keystore keys are tied to the device and are not backed up, so form videos do not survive an uninstall or move to another device.
 - **Not encrypted**: the SQLDelight training database (drill history, presets, bookmarks, video cache) is app-private SQLite but not encrypted. Settings such as player name and skill level are stored in plain app-private preferences.
-- **Biometric sign-in (optional, Android)**: after a password sign-in, the user can turn on fingerprint/face sign-in in Settings (confirmed with AndroidX `BiometricPrompt`, strong biometrics only). The opt-in flag is stored in the same Keystore-encrypted vault record as the account. The app still starts signed out; the biometric button appears only for an existing, opted-in account on an enrolled device, and password sign-in is always available. iOS reports biometrics as unavailable. `MainActivity` is a `FragmentActivity`, as `BiometricPrompt` requires.
-- **Permissions**: internet, network state (to detect offline mode for tutorials), biometric, notifications (asked at runtime), and boot-completed (to restore reminders). There is no `CAMERA` permission, because recording is done by the system camera app.
+- **Permissions**: internet, network state (to detect offline mode for tutorials), notifications (asked at runtime), and boot-completed (to restore reminders). There is no `CAMERA` permission, because recording is done by the system camera app.
 
 ## Accessibility
 
 - Settings for high-contrast mode, dark mode, and text scaling (up to 2×).
 - Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
-- Password fields on Sign-In, Sign-Up and Change Password have a show/hide toggle ("Show password" / "Hide password").
 - A one-tap Quick Start Drill on Home for users who don't want to configure a drill.
 - Drills work without audio (visual and haptic cues), and Warm-Up timers can run hands-free.
 - Built-in text-to-speech: a "Read Aloud" / "Stop Reading" button on text-heavy views (the Equipment Guide recommendation, Badminton Rules, and the offline Technique written guides), via the `expect/actual` `TextToSpeechSpeaker` adapter (Android `TextToSpeech`; on iOS it is currently a no-op and the button is hidden). Playback stops automatically when you leave the screen, when the app goes to the background, or when the equipment selection changes.
@@ -86,7 +85,7 @@ See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual d
 ## Known limitations and platform scope
 
 - **Android is the primary target.** On iOS, practice-clip recording/playback and the accelerometer are stubs that explain they are unavailable. The rest of the app is shared.
-- **Accounts are device-local**: no cloud sync, email verification or password recovery. Reinstalling the app removes the account and clips.
+- **Data is device-only**: there is no cloud sync or backup. Reinstalling the app removes history, settings and form videos.
 - **Recording depends on the device's camera app.** Devices without a camera or camera app show a message instead of the Record button working.
 - **Video search depends on the YouTube API key and its daily quota.** Cached results are listed offline; otherwise the written guides are the offline content.
 - **iOS is compile-verified, not runtime-tested.** iOS source compilation is verified through the KMP `commonMain`/`iosMain` target configuration (`:shared:allTests` compiles and runs the common tests for the iOS simulator); runtime execution of the app was tested on Android.
@@ -95,7 +94,7 @@ See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual d
 
 ## Design deviations from initial proposal
 
-- **Device-local authentication instead of Firebase/Supabase.** Accounts use PBKDF2 verifiers protected by the Android Keystore (Keychain on iOS). This keeps sign-in working on courts with poor signal, removes backend latency and cost, and follows strict GDPR data minimisation: no personal data leaves the device.
+- **No accounts instead of Firebase/Supabase sign-in.** The app opens straight into training with a single on-device profile. It works on courts with poor signal, has no backend latency or cost, and follows strict GDPR data minimisation: no email or password is collected and no personal data leaves the device.
 - **Kotlin Multiplatform + Compose Multiplatform instead of Expo/React Native.** Domain logic (drill rules, scoring, speed estimation) is shared and type-safe, and `expect/actual` gives direct native access to Android Keystore, `SensorManager` and `MediaDataSource` for encrypted clip playback, without a JavaScript bridge.
 - **Streamlined navigation and added modules.** A 4-tab bottom bar (Home, Technique, Footwork, Profile) replaces the proposed layout, and the scope grew to include Warm-Up/Cool-Down, encrypted Form Videos, BWF "Start Match" scorekeeping, Badminton Rules, and text-to-speech Read Aloud.
 
