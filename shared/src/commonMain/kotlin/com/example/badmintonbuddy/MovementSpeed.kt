@@ -126,7 +126,7 @@ data class MovementSpeedSummary(
  * Attributes speed to drill cues: each true cue opens a window, and that window's peak speed is
  * recorded as one move toward the cued direction when the next cue (or rest/end) closes it.
  */
-class MovementSpeedTracker(private val minMoveSpeedMs: Float = 0.3f) {
+class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS) {
     private val peaks = mutableMapOf<CourtDirection, MutableList<Float>>()
     private var windowDirection: CourtDirection? = null
     private var windowPeak = 0f
@@ -169,6 +169,11 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = 0.3f) {
         peaks.clear()
         windowDirection = null
         windowPeak = 0f
+    }
+
+    companion object {
+        /** A cue window whose peak stays below this is a wait/stationary window, not a move. */
+        const val MIN_MOVE_SPEED_MS = 0.3f
     }
 }
 

@@ -41,7 +41,14 @@ object SessionMetrics {
             val avg = parts[2].toIntOrNull() ?: return@mapNotNull null
             val top = parts[3].toIntOrNull() ?: return@mapNotNull null
             DirectionSpeed(direction, moves, avg / 10f, top / 10f)
-        }
+        }.filter { it.moves > 0 && it.averageMs > 0f }
+
+    /**
+     * A stored speed only counts as a measurement when it is at least a real move's peak; null, NaN, 0
+     * or below-threshold values (sensor off / nothing measured) become null so they show as no average.
+     */
+    fun measuredSpeed(value: Double?): Float? =
+        value?.toFloat()?.takeIf { !it.isNaN() && it >= MovementSpeedTracker.MIN_MOVE_SPEED_MS }
 
     private fun toTenths(value: Float): Int = (value * 10f + 0.5f).toInt().coerceAtLeast(0)
 }
@@ -105,8 +112,8 @@ data class TrainingSessionDetail(
                     SessionMetrics.movesPerMinute(row.movementPulses.toInt(), row.activeSeconds, sensor)
                 } else null,
                 measuredMoves = row.measuredMoves.toInt(),
-                averageSpeedMs = row.averageSpeedMs?.toFloat(),
-                topSpeedMs = row.topSpeedMs?.toFloat(),
+                averageSpeedMs = SessionMetrics.measuredSpeed(row.averageSpeedMs),
+                topSpeedMs = SessionMetrics.measuredSpeed(row.topSpeedMs),
                 perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds)
             )
         }

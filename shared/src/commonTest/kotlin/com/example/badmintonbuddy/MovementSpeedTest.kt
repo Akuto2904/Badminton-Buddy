@@ -111,6 +111,43 @@ class MovementSpeedTest {
     }
 
     @Test
+    fun stationaryAndBelowThresholdWindowsDoNotChangeTheAverage() {
+        val tracker = MovementSpeedTracker()
+        tracker.onCue(CourtDirection.FRONT_LEFT)
+        listOf(0f, 0f, 2f, 0f).forEach(tracker::onSpeed) // pauses inside a move don't lower its peak
+        tracker.onCue(CourtDirection.FRONT_RIGHT)
+        tracker.onSpeed(0f) // waited the whole cue: peak 0
+        tracker.onCue(CourtDirection.BACK_LEFT)
+        tracker.onSpeed(0.2f) // below threshold
+        tracker.onCue(CourtDirection.BACK_RIGHT)
+        tracker.onSpeed(4f)
+        tracker.closeWindow()
+
+        val summary = tracker.summary()
+        assertEquals(2, summary.moves)
+        assertNear(3f, summary.averageMs)
+        assertEquals(
+            listOf(CourtDirection.FRONT_LEFT, CourtDirection.BACK_RIGHT),
+            summary.perDirection.map { it.direction },
+            "directions with only zero/below-threshold windows get no row"
+        )
+    }
+
+    @Test
+    fun allZeroSessionReportsNoAverage() {
+        val tracker = MovementSpeedTracker()
+        CourtDirection.entries.forEach { direction ->
+            tracker.onCue(direction)
+            repeat(10) { tracker.onSpeed(0f) }
+        }
+        tracker.closeWindow()
+        val summary = tracker.summary()
+        assertFalse(summary.hasData)
+        assertEquals(0, summary.moves)
+        assertTrue(summary.perDirection.isEmpty())
+    }
+
+    @Test
     fun speedFormatsToOneDecimal() {
         assertEquals("2.4 m/s", formatSpeed(2.36f))
         assertEquals("0.0 m/s", formatSpeed(-1f))

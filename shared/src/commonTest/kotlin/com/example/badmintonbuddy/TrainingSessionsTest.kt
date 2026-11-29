@@ -112,6 +112,26 @@ class TrainingSessionsTest {
     }
 
     @Test
+    fun zeroOrBelowThresholdStoredAverageShowsAsNoAverage() {
+        listOf(0.0, 0.1, Double.NaN).forEach { stored ->
+            val detail = TrainingSessionDetail.from(row(averageSpeedMs = stored, topSpeedMs = stored, directionSpeeds = ""))
+            assertNull(detail.averageSpeedMs, "stored $stored")
+            assertNull(detail.topSpeedMs, "stored $stored")
+            assertFalse(RecentActivity.drillStats(detail).contains("avg"), "stored $stored")
+        }
+        assertEquals(0.3f, SessionMetrics.measuredSpeed(0.3))
+        assertNull(SessionMetrics.measuredSpeed(null))
+    }
+
+    @Test
+    fun zeroDirectionRowsAreDropped() {
+        assertEquals(
+            listOf(DirectionSpeed(CourtDirection.BACK_LEFT, 2, 1.5f, 2.0f)),
+            SessionMetrics.decodeDirectionSpeeds("FRONT_LEFT:0:0:0;MIDDLE_LEFT:3:0:0;BACK_LEFT:2:15:20")
+        )
+    }
+
+    @Test
     fun backFromSessionDetailReturnsToTrainingHistory() {
         assertEquals(TRAINING_HISTORY_DESTINATION, backDestinationFor(trainingSessionDestination(42)))
         assertNull(backDestinationFor(TRAINING_HISTORY_DESTINATION))

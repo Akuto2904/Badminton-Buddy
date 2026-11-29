@@ -469,7 +469,7 @@ private fun SavedTrainingHistoryCard(
                 )
                 drillHistory.forEach { entry ->
                     val roundedPace = ((entry.paceSeconds * 10).toInt() / 10.0)
-                    val speed = entry.averageSpeedMs?.let { " • avg ${formatSpeed(it.toFloat())}" }.orEmpty()
+                    val speed = SessionMetrics.measuredSpeed(entry.averageSpeedMs)?.let { " • avg ${formatSpeed(it)}" }.orEmpty()
                     OutlinedCard(
                         onClick = { onOpenSession(entry.id) },
                         modifier = Modifier.fillMaxWidth()
