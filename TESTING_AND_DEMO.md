@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 167 test functions run on the Android host (157 common + 10 Android host), 0 failures |
+| `:shared:allTests` | Passed: 174 test functions run on the Android host (164 common + 10 Android host), 0 failures |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
@@ -30,7 +30,7 @@
 | `SettingsStoreTest` | 9 | Fresh-install defaults need onboarding, settings persist across restarts (later launches skip onboarding), the player name is optional, the reminder schedule follows the toggle, Reset clears everything and returns to onboarding; upgrades keep one profile's settings: a single old account, an onboarded one when there were several, the earlier no-accounts build's profile, or device-wide settings from before accounts (including old key names) |
 | `PracticeClipUploadTest` | 7 | Upload title from file name (extension, path and whitespace removed, fallback), 500 MB limit, empty and unknown sizes, low-storage refusal, encrypted size maths, Recorded/Uploaded labels (old index entries default to Recorded), edits keep the source |
 | `VoiceScoreCommandsTest` | 16 | Every add/remove/undo/switch-server/score/stop phrase in singles and doubles, custom and multi-word names, either doubles partner, default "Player 1"/"P1" labels, names that look like filler words, near-miss names within the edit distance (and too-far ones), command words never fuzzy-matched as names, ambiguous and empty input (no side, both sides, name on both teams, near miss to both), first parsable alternative wins |
-| `VoiceScoringTest` | 24 | Voice commands match taps exactly through deuce, the 30-point cap and doubles rotation; set and match wins announced; point commands ignored after the match; remove and undo; switch server and read score; spoken confirmation pauses the mic and resumes it; speech setting; unparsed speech changes nothing and shows what was heard; second alternative used; single-command mode; stop listening; match end turns voice off; listener give-up message; unavailable device; release ignores late callbacks; retry policy (silence restarts, backoff then stop, hopeless errors stop at once); Android error-code mapping; help phrases use current names and all parse |
+| `VoiceScoringTest` | 31 | Voice commands match taps exactly through deuce, the 30-point cap and doubles rotation; set and match wins announced; point commands ignored after the match; remove and undo; switch server and read score; the spoken confirmation keeps the microphone open, and results while speaking or within the 1.5 s grace period are dropped while later ones are applied; speech setting; unparsed speech changes nothing and shows what was heard, empty segments show nothing; second alternative used; single-command mode; stop listening; a finished set or match keeps listening (point commands refused, "undo" and "what's the score" work, next match scores); switching on over a finished match; background stops and foreground resumes; a spoken confirmation is cut off by backgrounding; the switch survives leaving and returning; a revoked permission on return switches off; listener give-up message; unavailable device; release ignores late callbacks; retry policy (silence restarts, transient errors recover forever with a capped backoff, a single command gives up, network failures stop, hopeless errors stop at once); Android error-code mapping; help phrases use current names and all parse |
 | `PracticeClipIndexTest` | 3 | Edits change only a clip's title and tag, an index from a build with accounts lists every clip (and drops the old owner field when rewritten), an unreadable index decodes as empty |
 
 The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memory driver. They:
@@ -129,12 +129,28 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] Say something unrelated ("nice shot"): "Didn't catch that: …" appears and the score doesn't change. Say "point to A and B": nothing changes.
 - [ ] Doubles with four names: say each partner's name ("Sam scores") and "point to team B"; check the court diagram rotates exactly as with taps. Give both teams a player with the same name and confirm that name changes nothing.
 - [ ] Deuce to 30: score 29–29 by voice, then "point to A": the set ends 30–29 and the confirmation says so. Say "switch server" and "what's the score".
-- [ ] With "Speak the new score" on, the score is read aloud and the button shows "Speaking the score…"; the spoken words never trigger another point. Turn the setting off: confirmations are silent, but "what's the score" still answers aloud.
+- [ ] With "Speak the new score" on, the score is read aloud while the button keeps showing "Listening…"; the spoken words never trigger another point. Turn the setting off: confirmations are silent, but "what's the score" still answers aloud.
 - [ ] Tap the mic with voice scoring off: it listens for one command, then stops.
 - [ ] Turn on aeroplane mode and repeat a few commands. On phones with on-device recognition they still work; otherwise a clear message explains that a network connection or offline speech pack is needed.
-- [ ] With voice scoring on, press Home, then come back: it is off with a message. Repeat by turning the screen off. Leaving Scorekeeping also turns it off. Check the status bar microphone indicator disappears each time.
-- [ ] Finish a match by voice and by tap: voice scoring turns off. A point command (via the mic button) on a finished match says the match is over and changes nothing.
-- [ ] TalkBack: the mic button reads "Voice scoring, off" / "Voice scoring, listening", and each confirmation is announced. "What to say" opens a sheet listing phrases with the current names.
+- [ ] Finish a match by voice and by tap: voice scoring stays on. A point command says the match is over and changes nothing; "undo" and "what's the score" still work, and after New match points score again.
+- [ ] TalkBack: the mic button reads "Voice scoring, off" / "Voice scoring, listening", each confirmation is announced, and nothing is announced between commands (no restarts or "stopped" messages). "What to say" opens a sheet listing phrases with the current names.
+
+**Voice scoring: continuous listening (Android phone)**
+- [ ] Switch voice scoring on, then stay silent for 2 minutes: no beeps, still "Listening…", and the screen stays on past its normal timeout.
+- [ ] Score several points in a row ("point to A", "point to B", …): no beeps between commands.
+- [ ] With "Speak the new score" on, the spoken confirmation never scores itself or shows "Didn't catch that" with the app's own words.
+- [ ] Finish a set, then the match: still listening.
+- [ ] Rotate the phone: still on and listening.
+- [ ] Switch off: listening stops (the status-bar microphone indicator goes) and the screen can sleep again.
+- [ ] Leave the screen (Back, or Home in the app), then come back to Start Match: listening resumes by itself.
+- [ ] Background the app (Home button or screen off): listening stops. Return: it resumes.
+- [ ] The phone's sound is never left muted: after all of the above, media, notification and ring volumes are unmuted.
+
+Device run (2026-11-29, Pixel 7, Android 17 / API 37, Google on-device recogniser), checked over adb with the system audio log and window flags:
+- Path: **segmented session** fed by the app's own microphone stream (`EXTRA_SEGMENTED_SESSION = EXTRA_AUDIO_SOURCE`). The other segmented types (`EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS`, `…COMPLETE_SILENCE_LENGTH_MILLIS`) ended after 12–36 s of silence with the recogniser's start/stop sound each time, so they aren't used.
+- Passed: 2 minutes 7 s of silence in one session, with no restarts, no recogniser sounds, "Listening…" steady, and `KEEP_SCREEN_ON` holding the screen past its 60 s timeout. Commands spoken from the phone's speaker by a separate TTS ("point to player one/two", "switch server", "undo") were scored. The app's own confirmations echoed back 1.1–1.2 s after speech ended and were dropped by the 1.5 s grace period. Rotation kept the same session. Home stopped the microphone and returning resumed it. Back then reopening Start Match resumed listening. Switching off stopped it and cleared `KEEP_SCREEN_ON`. Media and notification streams were unmuted afterwards.
+- Found and fixed during the run: (1) muting the media stream did nothing, because the recogniser's sounds play on the notification stream; and a reinstall in the middle of a 0.6 s mute left media muted. Now the segmented path never mutes, the fallback mutes only the notification stream, and a saved flag unmutes on the next launch after a kill. (2) `KeepScreenOn()` left `FLAG_KEEP_SCREEN_ON` stuck after the app had been in the background, so it now sets and clears the window flag directly. (3) A 500 ms echo window was too short; it is now 1.5 s.
+- Fallback (forced for testing): sessions timed out every ~5.6 s despite the long-silence extras. Start sounds were muted, but stop sounds start ~0.3 s before the app hears about the timeout, so they are only partly muted. Speech played from the phone's own speaker wasn't recognised in this mode (the recogniser cancels the device's playback), so fallback recognition still needs a real voice on an Android 12 or older phone.
 
 **Navigation and accessibility**
 - [ ] Press system Back from each sub-screen (Warm-Up, Form Videos list, a clip, an equipment guide, a technique category, Settings). From a clip it returns to the clip list; elsewhere it returns to the tab. From the Technique, Footwork or Profile tab, Back returns to Home. Only Back on Home exits the app.
