@@ -77,6 +77,10 @@ open class SettingsStore internal constructor(
     private val _textScale = MutableStateFlow(DEFAULT_TEXT_SCALE)
     val textScale: StateFlow<Float> = _textScale.asStateFlow()
 
+    /** Voice scoring: speak the new score after each command (default on). */
+    private val _voiceConfirmationsSpoken = MutableStateFlow(true)
+    val voiceConfirmationsSpoken: StateFlow<Boolean> = _voiceConfirmationsSpoken.asStateFlow()
+
     /** Reads every setting from storage (migrating older layouts first) and applies the reminder schedule. */
     fun load() {
         migrateToSingleProfile()
@@ -88,6 +92,7 @@ open class SettingsStore internal constructor(
         _darkModeEnabled.value = store.getBoolean(KEY_DARK_MODE) ?: false
         _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
+        _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
         applyReminderSchedule(reminders)
@@ -151,6 +156,11 @@ open class SettingsStore internal constructor(
         val clamped = scale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         store.putFloat(KEY_TEXT_SCALE, clamped)
         _textScale.value = clamped
+    }
+
+    fun setVoiceConfirmationsSpoken(enabled: Boolean) {
+        store.putBoolean(KEY_VOICE_CONFIRMATIONS, enabled)
+        _voiceConfirmationsSpoken.value = enabled
     }
 
     /** Turns the device's daily reminder schedule on or off; overridden by the app-wide instance. */
@@ -229,6 +239,7 @@ open class SettingsStore internal constructor(
         private const val KEY_HIGH_CONTRAST = "high_contrast_mode"
         private const val KEY_TEXT_SCALE = "text_scale_factor"
         private const val KEY_SINGLE_PROFILE = "single_profile_settings"
+        private const val KEY_VOICE_CONFIRMATIONS = "voice_spoken_confirmations"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)
