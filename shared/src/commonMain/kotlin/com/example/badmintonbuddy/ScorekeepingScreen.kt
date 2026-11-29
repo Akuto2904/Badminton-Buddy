@@ -67,7 +67,7 @@ fun ScorekeepingScreen(
     val config = score.config
     val names = viewModel.names
     val type = config.matchType
-    var showCourt by rememberSaveable { mutableStateOf(false) }
+    var showCourt by rememberSaveable { mutableStateOf(true) }
     var editingNames by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
