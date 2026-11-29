@@ -34,13 +34,38 @@ class MovementSpeedTest {
 
     @Test
     fun estimatorSkipsSensorGapsAndClampsToHumanMaximum() {
-        val estimator = MovementSpeedEstimator(leakPerSecond = 0f, maxSpeedMs = 8f)
+        val estimator = MovementSpeedEstimator(leakPerSecond = 0f)
         estimator.onSample(0f, 0f, 0f, 0L)
         estimator.onSample(50f, 0f, 0f, 5_000L) // 5 s gap: ignored
         assertEquals(0f, estimator.speed())
         var t = 5_000L
-        repeat(50) { t += 20; estimator.onSample(50f, 0f, 0f, t) }
-        assertNear(8f, estimator.speed(), 0.001f)
+        repeat(50) { t += 20; estimator.onSample(50f, 0f, 0f, t) } // would reach 50 m/s
+        assertNear(20f, estimator.speed(), 0.001f)
+    }
+
+    @Test
+    fun defaultCapIsTwentyMetresPerSecond() {
+        assertEquals(20f, MovementSpeedEstimator.DEFAULT_MAX_SPEED_MS)
+    }
+
+    @Test
+    fun estimatorNoLongerClampsAtEightMetresPerSecond() {
+        val estimator = MovementSpeedEstimator(leakPerSecond = 0f)
+        var t = 0L
+        estimator.onSample(0f, 0f, 0f, t)
+        // 50 m/s² for 0.24 s ≈ 12 m/s: above the old 8 m/s cap, below the new 20 m/s cap
+        repeat(12) { t += 20; estimator.onSample(50f, 0f, 0f, t) }
+        assertNear(12f, estimator.speed())
+        assertTrue(estimator.speed() > 8f)
+    }
+
+    @Test
+    fun trackerKeepsPeaksAboveEightMetresPerSecond() {
+        val tracker = MovementSpeedTracker()
+        tracker.onCue(CourtDirection.BACK_LEFT)
+        tracker.onSpeed(15f)
+        tracker.closeWindow()
+        assertEquals(15f, tracker.summary().topMs)
     }
 
     @Test

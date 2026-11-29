@@ -16,7 +16,7 @@ class MovementSpeedEstimator(
     private val stillThresholdMs2: Float = 0.6f,
     private val stillMillis: Long = 200L,
     private val leakPerSecond: Float = 1.2f,
-    private val maxSpeedMs: Float = 8f,
+    private val maxSpeedMs: Float = DEFAULT_MAX_SPEED_MS,
     private val maxGapMillis: Long = 100L,
 ) {
     private var vx = 0f
@@ -58,6 +58,11 @@ class MovementSpeedEstimator(
     }
 
     fun speed(): Float = sqrt(vx * vx + vy * vy + vz * vz)
+
+    companion object {
+        /** Upper bound on any speed estimate; above this the reading is treated as sensor error. */
+        const val DEFAULT_MAX_SPEED_MS = 20f
+    }
 
     fun reset() {
         vx = 0f; vy = 0f; vz = 0f
