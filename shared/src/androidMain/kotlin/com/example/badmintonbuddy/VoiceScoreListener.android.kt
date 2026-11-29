@@ -2,6 +2,7 @@ package com.example.badmintonbuddy
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -9,22 +10,31 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 
 /**
  * Voice scoring on Android with [SpeechRecognizer].
  *
- * - Prefers the on-device recogniser (Android 12+, when available) and asks for offline recognition,
- *   so audio stays on the phone where the device supports it. Falls back to the standard recogniser.
- * - A recogniser stops after each phrase, so continuous listening restarts it after every result and
- *   after silence/no-match; other errors are retried with a backoff and then given up ([VoiceRetryPolicy]).
- * - Audio is only streamed to the recogniser for recognition; nothing is recorded or saved by the app.
+ * Continuous listening uses one of two paths:
+ * - **Segmented session** (Android 13+, when the recogniser supports it): one long session that
+ *   reports each phrase through `onSegmentResults` and stays open through silence, so the system's
+ *   start/stop sound plays only when voice scoring is switched on or off. If the recogniser ends the
+ *   session by itself it is restarted quietly; if it ignores segmented mode, the listener switches to
+ *   the fallback for the rest of its life.
+ * - **Quiet restarts** (Android 12 and below, or no segmented support): one session per phrase,
+ *   restarted after each result and after silence. It asks for long silence timeouts and mutes the
+ *   stream the recogniser's beep plays on for a moment around each restart ([BeepMuter]).
+ *
+ * Recoverable errors restart silently ([VoiceRetryPolicy]); only non-recoverable ones reach
+ * [VoiceListenerCallbacks.onStopped]. Prefers the on-device recogniser and offline recognition.
+ * Audio is only streamed to the recogniser; nothing is recorded or saved by the app.
  *
  * Every call must come from the main thread; recogniser callbacks also arrive there.
  */
 actual class VoiceScoreListener actual constructor(
     private val callbacks: VoiceListenerCallbacks
 ) : VoiceInput {
-    private val main = Handler(Looper.getMainLooper())
+    private val restarts = Handler(Looper.getMainLooper())
     private val policy = VoiceRetryPolicy()
     private var recognizer: SpeechRecognizer? = null
     private var active = false
@@ -34,7 +44,16 @@ actual class VoiceScoreListener actual constructor(
     private var preferOnDevice = true
     private var usingOnDevice = false
 
+    /** Cleared once this device's recogniser turns out to ignore or reject segmented sessions. */
+    private var segmentedSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    private var sessionSegmented = false
+    private var sessionReady = false
+    private var segmentsThisSession = 0
+    private var segmentedStartFailures = 0
+    private var loggedPath: String? = null
+
     private val context: Context? get() = AndroidAppContext.applicationContext
+    private val muter: BeepMuter? by lazy { context?.let(::BeepMuter) }
 
     override val unavailableReason: String?
         get() {
@@ -46,20 +65,27 @@ actual class VoiceScoreListener actual constructor(
     override fun start(continuous: Boolean) {
         checkMainThread()
         if (destroyed) return
+        if (active && continuous && this.continuous) return // already listening: don't restart (and beep)
         this.continuous = continuous
         active = true
         policy.reset()
-        main.removeCallbacksAndMessages(null)
-        startRecognizer()
+        restarts.removeCallbacksAndMessages(null)
+        startSession()
     }
 
     override fun stop() {
         checkMainThread()
         val wasActive = active
         active = false
-        main.removeCallbacksAndMessages(null)
-        recognizer?.cancel()
-        if (wasActive) callbacks.onListeningChanged(false)
+        restarts.removeCallbacksAndMessages(null)
+        val current = recognizer ?: return
+        if (wasActive && continuous) muter?.muteFor(STOP_MUTE_MILLIS)
+        runCatching { current.cancel() }
+    }
+
+    override fun setAppSpeaking(speaking: Boolean) {
+        checkMainThread()
+        muter?.appSpeaking = speaking
     }
 
     override fun destroy() {
@@ -68,19 +94,30 @@ actual class VoiceScoreListener actual constructor(
         stop()
         destroyed = true
         releaseRecognizer()
+        muter?.unmuteNow()
     }
 
-    private fun startRecognizer() {
+    private fun startSession() {
         if (!active || destroyed) return
         val ctx = context ?: return giveUp(VoiceRetryPolicy.NO_RECOGNIZER_MESSAGE)
         val current = recognizer ?: createRecognizer(ctx)?.also { recognizer = it }
             ?: return giveUp(VoiceRetryPolicy.NO_RECOGNIZER_MESSAGE)
+        sessionSegmented = continuous && segmentedSupported
+        sessionReady = false
+        segmentsThisSession = 0
+        logPath()
+        // Only continuous listening is muted: a single command keeps the system's usual sounds.
+        if (continuous) muter?.muteFor(START_MUTE_MAX_MILLIS)
+        var started = false
         try {
-            current.startListening(recognizerIntent(ctx))
+            current.startListening(recognizerIntent(ctx, sessionSegmented))
+            started = true
         } catch (e: SecurityException) {
             giveUp(VoiceRetryPolicy.NO_PERMISSION_MESSAGE)
         } catch (e: Exception) {
             handleError(VoiceErrorKind.CLIENT)
+        } finally {
+            if (!started) muter?.unmuteNow()
         }
     }
 
@@ -100,67 +137,117 @@ actual class VoiceScoreListener actual constructor(
     private fun onDeviceAvailable(ctx: Context): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx)
 
-    private fun recognizerIntent(ctx: Context) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    private fun recognizerIntent(ctx: Context, segmented: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
         putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
+        if (segmented && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // The session lasts at least this long, reporting each phrase as a segment.
+            putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, SEGMENTED_SESSION_MILLIS)
+        } else if (continuous) {
+            // Fewer restarts in quiet spells, where the recogniser honours these (many don't).
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, FALLBACK_MINIMUM_LENGTH_MILLIS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, FALLBACK_SILENCE_MILLIS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, FALLBACK_SILENCE_MILLIS)
+        }
     }
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            if (active) callbacks.onListeningChanged(true)
+            if (!active) return
+            sessionReady = true
+            if (sessionSegmented) segmentedStartFailures = 0
+            // The start sound has played (or is playing): unmute shortly.
+            muter?.shortenMute(UNMUTE_AFTER_READY_MILLIS)
+        }
+
+        override fun onEndOfSpeech() {
+            // Fallback: the session is about to end with its stop sound, then restart.
+            if (active && continuous && !sessionSegmented) muter?.muteFor(START_MUTE_MAX_MILLIS)
+        }
+
+        override fun onSegmentResults(segmentResults: Bundle) {
+            if (!active) return
+            segmentsThisSession++
+            policy.reset()
+            callbacks.onResults(transcripts(segmentResults))
+        }
+
+        override fun onEndOfSegmentedSession() {
+            if (!active) return
+            // We didn't stop it: the recogniser ended the session (e.g. its own time limit). Reopen it.
+            Log.i(TAG, "Segmented session ended by the recogniser after $segmentsThisSession segment(s); restarting")
+            restartAfter(VoiceRetryPolicy.QUIET_RESTART_MILLIS)
         }
 
         override fun onResults(results: Bundle?) {
             if (!active) return
-            callbacks.onListeningChanged(false)
+            if (sessionSegmented && segmentsThisSession == 0) {
+                // A whole-session result instead of segments: this recogniser ignores segmented mode.
+                segmentedSupported = false
+                Log.i(TAG, "Recogniser ignored the segmented session; using quiet restarts")
+            }
             policy.reset()
-            val transcripts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             if (!continuous) active = false
-            callbacks.onResults(transcripts)
-            // The callback may have stopped us (e.g. to speak a confirmation); only restart if still on.
-            if (active && continuous) main.postDelayed(::startRecognizer, VoiceRetryPolicy.QUIET_RESTART_MILLIS)
+            callbacks.onResults(transcripts(results))
+            // The callback may have stopped us (e.g. "stop listening"); only restart if still on.
+            if (active && continuous) restartAfter(VoiceRetryPolicy.QUIET_RESTART_MILLIS)
         }
 
         override fun onError(error: Int) {
             if (!active) return
-            callbacks.onListeningChanged(false)
-            handleError(VoiceErrorKind.fromAndroidCode(error))
+            val kind = VoiceErrorKind.fromAndroidCode(error)
+            Log.i(TAG, "Recogniser error $error ($kind), segmented=$sessionSegmented, ready=$sessionReady")
+            if (sessionSegmented && !sessionReady && kind != VoiceErrorKind.NO_PERMISSION &&
+                ++segmentedStartFailures >= SEGMENTED_START_ATTEMPTS
+            ) {
+                // The segmented session never got going: assume it isn't supported here.
+                segmentedSupported = false
+                Log.i(TAG, "Segmented sessions keep failing to start; using quiet restarts")
+            }
+            handleError(kind)
         }
 
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = Unit
         override fun onPartialResults(partialResults: Bundle?) = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
+
+    private fun transcripts(bundle: Bundle?): List<String> =
+        bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
 
     private fun handleError(kind: VoiceErrorKind) {
         if (kind == VoiceErrorKind.LANGUAGE_UNAVAILABLE && usingOnDevice) {
             // The on-device model doesn't cover this language: switch to the standard recogniser once.
             preferOnDevice = false
             releaseRecognizer()
-            main.post(::startRecognizer)
+            restartAfter(0)
             return
         }
         when (val decision = policy.onError(kind, continuous)) {
             is VoiceRetryPolicy.Decision.Retry -> {
                 // A recogniser that reported a client/busy/server error is often stuck; start a fresh one.
                 if (kind != VoiceErrorKind.NO_MATCH && kind != VoiceErrorKind.SPEECH_TIMEOUT) releaseRecognizer()
-                main.postDelayed(::startRecognizer, decision.delayMillis)
+                restartAfter(decision.delayMillis)
             }
             is VoiceRetryPolicy.Decision.Stop -> giveUp(decision.message)
         }
     }
 
+    private fun restartAfter(delayMillis: Long) {
+        restarts.postDelayed(::startSession, delayMillis)
+    }
+
     private fun giveUp(message: String) {
         active = false
-        main.removeCallbacksAndMessages(null)
+        restarts.removeCallbacksAndMessages(null)
         releaseRecognizer()
-        callbacks.onListeningChanged(false)
+        muter?.unmuteNow()
         callbacks.onStopped(message)
     }
 
@@ -169,7 +256,102 @@ actual class VoiceScoreListener actual constructor(
         recognizer = null
     }
 
+    private fun logPath() {
+        val path = when {
+            !continuous -> "single command"
+            sessionSegmented -> "segmented session"
+            else -> "quiet restarts"
+        } + if (usingOnDevice) " (on-device recogniser)" else " (standard recogniser)"
+        if (path != loggedPath) {
+            loggedPath = path
+            Log.i(TAG, "Voice scoring path: $path, API ${Build.VERSION.SDK_INT}")
+        }
+    }
+
     private fun checkMainThread() {
         check(Looper.myLooper() == Looper.getMainLooper()) { "VoiceScoreListener must be used on the main thread." }
+    }
+
+    private companion object {
+        const val TAG = "VoiceScore"
+        /** Long enough for any match; the session is restarted quietly if the recogniser ends it sooner. */
+        const val SEGMENTED_SESSION_MILLIS = 4 * 60 * 60 * 1000L
+        const val SEGMENTED_START_ATTEMPTS = 2
+        const val FALLBACK_MINIMUM_LENGTH_MILLIS = 15_000L
+        const val FALLBACK_SILENCE_MILLIS = 2_000L
+        /** Longest the beep stream stays muted waiting for the recogniser to become ready. */
+        const val START_MUTE_MAX_MILLIS = 2_000L
+        const val UNMUTE_AFTER_READY_MILLIS = 400L
+        const val STOP_MUTE_MILLIS = 600L
+    }
+}
+
+/**
+ * Mutes the one stream the recogniser's start/stop sound plays on, briefly, and always unmutes:
+ * after a short timeout, on [unmuteNow] (stop/destroy), when the app starts speaking, and before an
+ * uncaught exception crashes the app. It never touches a stream the user had already muted, and
+ * never mutes while the app is speaking a confirmation.
+ */
+private class BeepMuter(context: Context) {
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val handler = Handler(Looper.getMainLooper())
+    private var mutedByUs = false
+
+    /** While true, nothing is muted (and any current mute is lifted). */
+    var appSpeaking = false
+        set(value) {
+            field = value
+            if (value) unmuteNow()
+        }
+
+    /** Mutes the beep stream for [millis], extending any current mute. */
+    fun muteFor(millis: Long) {
+        val audio = audio ?: return
+        if (appSpeaking) return
+        if (!mutedByUs) {
+            val alreadyMuted = runCatching { audio.isStreamMute(BEEP_STREAM) }.getOrDefault(true)
+            if (alreadyMuted) return
+            installCrashGuard()
+            mutedByUs = runCatching { audio.adjustStreamVolume(BEEP_STREAM, AudioManager.ADJUST_MUTE, 0) }.isSuccess
+            if (!mutedByUs) return
+            synchronized(mutedNow) { mutedNow += this }
+        }
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed(::unmuteNow, millis)
+    }
+
+    /** If muted, unmutes after [millis] instead of later. */
+    fun shortenMute(millis: Long) {
+        if (!mutedByUs) return
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed(::unmuteNow, millis)
+    }
+
+    fun unmuteNow() {
+        handler.removeCallbacksAndMessages(null)
+        if (!mutedByUs) return
+        mutedByUs = false
+        synchronized(mutedNow) { mutedNow -= this }
+        runCatching { audio?.adjustStreamVolume(BEEP_STREAM, AudioManager.ADJUST_UNMUTE, 0) }
+    }
+
+    private fun installCrashGuard() {
+        if (crashGuardInstalled) return
+        crashGuardInstalled = true
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+            // Called on the crashing thread, so unmute directly rather than through the main handler.
+            val muted = synchronized(mutedNow) { mutedNow.toList().also { mutedNow.clear() } }
+            muted.forEach { runCatching { it.audio?.adjustStreamVolume(BEEP_STREAM, AudioManager.ADJUST_UNMUTE, 0) } }
+            previous?.uncaughtException(thread, error)
+        }
+    }
+
+    companion object {
+        /** The stream the recogniser's earcons play on (checked on a Pixel; see TESTING_AND_DEMO). */
+        const val BEEP_STREAM = AudioManager.STREAM_MUSIC
+        private var crashGuardInstalled = false
+        /** Muters holding a mute right now, for the crash guard. */
+        private val mutedNow = mutableSetOf<BeepMuter>()
     }
 }

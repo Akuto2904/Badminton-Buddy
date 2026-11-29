@@ -14,10 +14,10 @@ interface VoiceListenerCallbacks {
     /** Alternative transcripts for one phrase, best first. */
     fun onResults(transcripts: List<String>)
 
-    /** True while the microphone is open and the recogniser is waiting for or hearing speech. */
-    fun onListeningChanged(listening: Boolean)
-
-    /** The listener has stopped for good (gave up, or a single command heard nothing); [message] is user-facing. */
+    /**
+     * The listener has stopped for good (a non-recoverable error, or a single command heard nothing);
+     * [message] is user-facing. Recoverable errors never get here: the listener recovers silently.
+     */
     fun onStopped(message: String)
 }
 
@@ -27,13 +27,16 @@ interface VoiceInput {
     val unavailableReason: String?
 
     /**
-     * Starts listening. With [continuous], it restarts after every phrase and after recoverable errors
-     * until [stop]; otherwise it stops after one phrase.
+     * Starts listening. With [continuous], it keeps listening (one long session where supported,
+     * otherwise quiet restarts) until [stop]; otherwise it stops after one phrase.
      */
     fun start(continuous: Boolean)
 
     /** Stops listening (and any pending restart). Safe to call when already stopped. */
     fun stop()
+
+    /** True while the app speaks a confirmation: the listener must not mute any sound then. */
+    fun setAppSpeaking(speaking: Boolean) = Unit
 
     /** Releases the recogniser; the listener must not be used afterwards. */
     fun destroy()
@@ -83,21 +86,27 @@ enum class VoiceErrorKind {
 }
 
 /**
- * Decides what to do after a recogniser error. Silence and unmatched speech are normal between
- * rallies, so continuous listening just restarts. Other errors are retried with a growing delay, and
- * listening stops with a clear message once they repeat (or at once when retrying can't help).
+ * Decides what to do after a recogniser error.
+ *
+ * - Silence and unmatched speech are normal between rallies: continuous listening restarts at once.
+ * - Busy, client (e.g. after a stop), audio and other transient errors are retried silently with a
+ *   growing delay (capped), however often they happen; voice scoring stays on.
+ * - Only errors retrying can't fix stop it: microphone permission revoked, no recogniser, or a
+ *   recogniser that keeps needing a network (no offline model) [maxNetworkFailures] times in a row.
  */
-class VoiceRetryPolicy(private val maxConsecutiveFailures: Int = 3) {
+class VoiceRetryPolicy(private val maxNetworkFailures: Int = 3) {
     sealed interface Decision {
         data class Retry(val delayMillis: Long) : Decision
         data class Stop(val message: String) : Decision
     }
 
     private var failures = 0
+    private var networkFailures = 0
 
-    /** Call when a phrase is recognised (or listening restarts by choice): failures no longer count as consecutive. */
+    /** Call when a phrase is recognised: failures no longer count as consecutive. */
     fun reset() {
         failures = 0
+        networkFailures = 0
     }
 
     fun onError(kind: VoiceErrorKind, continuous: Boolean): Decision {
@@ -109,22 +118,21 @@ class VoiceRetryPolicy(private val maxConsecutiveFailures: Int = 3) {
             else -> Unit
         }
         failures++
-        if (failures >= maxConsecutiveFailures) {
-            return Decision.Stop(
-                when (kind) {
-                    VoiceErrorKind.NETWORK, VoiceErrorKind.SERVER, VoiceErrorKind.LANGUAGE_UNAVAILABLE -> NO_OFFLINE_MODEL_MESSAGE
-                    VoiceErrorKind.AUDIO -> "The microphone isn't working right now, so voice scoring stopped."
-                    else -> "Speech recognition keeps failing on this device, so voice scoring stopped. Try again in a moment."
-                }
-            )
-        }
-        return Decision.Retry(BACKOFF_MILLIS shl (failures - 1)) // 500 ms, 1 s, 2 s …
+        val needsNetwork = kind == VoiceErrorKind.NETWORK || kind == VoiceErrorKind.SERVER ||
+            kind == VoiceErrorKind.LANGUAGE_UNAVAILABLE
+        if (needsNetwork && ++networkFailures >= maxNetworkFailures) return Decision.Stop(NO_OFFLINE_MODEL_MESSAGE)
+        // A single command gives up after a few tries; continuous listening never does for these.
+        if (!continuous && failures >= maxNetworkFailures) return Decision.Stop(TRY_AGAIN_MESSAGE)
+        val delay = BACKOFF_MILLIS shl (failures - 1).coerceAtMost(4) // 500 ms, 1 s, 2 s, 4 s, then 5 s
+        return Decision.Retry(delay.coerceAtMost(MAX_BACKOFF_MILLIS))
     }
 
     companion object {
         const val QUIET_RESTART_MILLIS = 250L
         const val BACKOFF_MILLIS = 500L
+        const val MAX_BACKOFF_MILLIS = 5_000L
         const val NOTHING_HEARD = "Didn't hear a command. Tap the mic and try again."
+        const val TRY_AGAIN_MESSAGE = "Speech recognition isn't responding right now. Tap the mic and try again."
         const val NO_PERMISSION_MESSAGE =
             "Microphone access is off. Allow it for Badminton Buddy in Settings to use voice scoring."
         const val NO_RECOGNIZER_MESSAGE = "This device has no speech recognition service, so voice scoring isn't available."
@@ -147,7 +155,9 @@ data class VoiceOutcome(
 )
 
 object VoiceScoring {
-    const val MATCH_OVER = "The match is over, so no point was changed. Tap Continue match to play another set."
+    const val MATCH_OVER =
+        "The match is over, so no point was changed. Tap Continue match or New match to keep scoring — " +
+            "voice scoring is still listening."
 
     /**
      * Applies [command] through the scoreboard's normal actions (the same calls the buttons make), so
@@ -289,26 +299,40 @@ object VoiceScoring {
 data class VoiceFeedback(val id: Int, val message: String, val undoable: Boolean, val isError: Boolean = false)
 
 /**
- * Runs voice scoring for one Scorekeeping screen: starts/stops the recogniser, parses what it hears,
- * applies commands to [scoreboard] and confirms them. While a confirmation is being spoken the
- * recogniser is paused, so the app never hears (and scores) its own voice; it resumes afterwards.
+ * Runs voice scoring for one visit to the Scorekeeping screen: parses what the recogniser hears,
+ * applies commands to [scoreboard] and confirms them.
+ *
+ * - The Voice scoring switch ([enabled]) is stored in [ScorekeepingViewModel.voiceScoringOn], so it
+ *   survives rotation and leaving and returning to the screen. While it's on and the screen is in the
+ *   foreground, listening never stops on its own: not after silence, nor when a set or match ends.
+ * - [onBackground] stops the microphone (the app never listens in the background); [onForeground]
+ *   resumes it if the switch is still on.
+ * - Spoken confirmations don't close the microphone. Instead, results that arrive while the app is
+ *   speaking, and for [ECHO_GRACE_MILLIS] after it finishes, are dropped, so the app never scores
+ *   from its own voice.
  */
 class VoiceScoringController(
     private val scoreboard: ScorekeepingViewModel,
     listenerFactory: (VoiceListenerCallbacks) -> VoiceInput,
     private val speech: SpeechEngine,
-    private val speakConfirmations: () -> Boolean
+    private val speakConfirmations: () -> Boolean,
+    private val clock: () -> Long = ::currentTimeMillis
 ) : VoiceListenerCallbacks {
-    enum class Mode { OFF, CONTINUOUS, SINGLE }
+    /** The Voice scoring switch. */
+    val enabled: Boolean get() = scoreboard.voiceScoringOn
 
-    var mode by mutableStateOf(Mode.OFF)
+    /** Listening for a single command from the mic button (only while the switch is off). */
+    var singleCommand by mutableStateOf(false)
         private set
 
-    /** The microphone is open right now. */
-    var listening by mutableStateOf(false)
+    /** The screen is visible, so the microphone may be used. */
+    var foreground by mutableStateOf(false)
         private set
 
-    /** A confirmation is being spoken (listening is paused). */
+    /** The microphone is in use: steady while voice scoring is on, through any quiet restarts. */
+    val listening: Boolean get() = !released && foreground && (enabled || singleCommand)
+
+    /** A confirmation is being spoken (the microphone stays open; what it hears is ignored). */
     var speaking by mutableStateOf(false)
         private set
 
@@ -319,72 +343,97 @@ class VoiceScoringController(
     private var nextFeedbackId = 0
     private var released = false
     private var speechGeneration = 0
+    private var ignoreResultsUntil = 0L
 
     val unavailableReason: String? get() = listener.unavailableReason
 
-    /** Voice scoring on: listen for commands until turned off. */
-    fun startContinuous() {
-        if (!canStart()) return
-        mode = Mode.CONTINUOUS
-        if (!speaking) listener.start(continuous = true)
+    /** Turns the Voice scoring switch on or off. Turning on starts listening if the screen is visible. */
+    fun setEnabled(on: Boolean) {
+        if (released) return
+        if (on) {
+            unavailableReason?.let { return show(it, undoable = false, isError = true) }
+            singleCommand = false
+            scoreboard.voiceScoringOn = true
+            if (foreground) listener.start(continuous = true)
+        } else {
+            val wasOn = enabled
+            scoreboard.voiceScoringOn = false
+            singleCommand = false
+            stopSpeaking()
+            listener.stop()
+            if (wasOn) show("Voice scoring off.", undoable = false)
+        }
     }
 
-    /** Listen for one command, then stop. */
+    /** Listen for one command, then stop (the mic button while the switch is off). */
     fun listenOnce() {
-        if (!canStart()) return
-        mode = Mode.SINGLE
+        if (released || enabled || !foreground) return
+        unavailableReason?.let { return show(it, undoable = false, isError = true) }
+        singleCommand = true
         stopSpeaking()
         listener.start(continuous = false)
     }
 
-    /** Stops listening; [message] (if any) replaces the current confirmation. */
-    fun turnOff(message: String? = null) {
-        mode = Mode.OFF
-        listening = false
-        stopSpeaking()
-        if (!released) listener.stop()
-        message?.let { show(it, undoable = false) }
+    /** Stops a single-command listen without changing the switch. */
+    fun cancelSingleCommand() {
+        if (!singleCommand) return
+        singleCommand = false
+        listener.stop()
     }
 
-    private fun canStart(): Boolean {
-        if (released) return false
-        unavailableReason?.let {
-            show(it, undoable = false, isError = true)
-            return false
+    /**
+     * The screen became visible. Resumes listening if the switch is on and [micAllowed]; if the
+     * microphone permission was revoked meanwhile, the switch goes off with an explanation.
+     */
+    fun onForeground(micAllowed: Boolean) {
+        if (released) return
+        foreground = true
+        if (!enabled) return
+        if (!micAllowed) {
+            scoreboard.voiceScoringOn = false
+            show(VoiceRetryPolicy.NO_PERMISSION_MESSAGE, undoable = false, isError = true)
+            return
         }
-        if (scoreboard.score.finished) {
-            show("The match is over. Tap Continue match or New match to score again.", undoable = false, isError = true)
-            return false
-        }
-        return true
+        listener.start(continuous = true)
     }
+
+    /** The app went to the background or the screen turned off: stop the microphone, keep the switch. */
+    fun onBackground() {
+        if (released) return
+        foreground = false
+        singleCommand = false
+        stopSpeaking()
+        listener.stop()
+    }
+
+    /** True while results must be ignored because they may be the app hearing its own confirmation. */
+    private fun ignoringOwnVoice(): Boolean = speaking || clock() < ignoreResultsUntil
 
     override fun onResults(transcripts: List<String>) {
-        if (released || mode == Mode.OFF) return
-        if (mode == Mode.SINGLE) mode = Mode.OFF
+        if (released || !listening) return
+        if (ignoringOwnVoice()) return
         val heard = transcripts.firstOrNull { it.isNotBlank() }?.trim()
+        if (heard == null && enabled) return // an empty segment: nothing was said
+        singleCommand = false
         val command = parseScoreCommand(transcripts, scoreboard.names, scoreboard.score.config.matchType)
         if (command == null) {
             show(if (heard == null) "Didn't catch that." else "Didn't catch that: “$heard”", undoable = false, isError = true)
             return
         }
         val outcome = VoiceScoring.apply(scoreboard, command)
-        val matchEnded = scoreboard.score.finished && mode == Mode.CONTINUOUS
-        val message = if (matchEnded) "${outcome.message} Voice scoring is off." else outcome.message
-        show(message, outcome.undoable)
-        if (outcome.stopListening || matchEnded) turnOffKeepingFeedback()
+        if (outcome.stopListening) {
+            setEnabled(false)
+            return
+        }
+        show(outcome.message, outcome.undoable)
         val wantsSpeech = command == VoiceCommand.ReadScore || speakConfirmations()
         outcome.speech?.takeIf { wantsSpeech }?.let(::speak)
     }
 
-    override fun onListeningChanged(listening: Boolean) {
-        this.listening = listening && !released
-    }
-
     override fun onStopped(message: String) {
         if (released) return
-        mode = Mode.OFF
-        listening = false
+        if (message != VoiceRetryPolicy.NOTHING_HEARD) scoreboard.voiceScoringOn = false
+        singleCommand = false
         show(message, undoable = false, isError = message != VoiceRetryPolicy.NOTHING_HEARD)
     }
 
@@ -399,11 +448,13 @@ class VoiceScoringController(
         feedback = null
     }
 
-    /** Stops everything and frees the recogniser and speech engine. Safe to call more than once. */
+    /**
+     * The screen is gone: stops everything and frees the recogniser and speech engine. The switch
+     * keeps its value, so listening resumes when the user comes back. Safe to call more than once.
+     */
     fun release() {
         if (released) return
-        mode = Mode.OFF
-        listening = false
+        singleCommand = false
         speaking = false
         speechGeneration++
         released = true
@@ -412,36 +463,38 @@ class VoiceScoringController(
         speech.shutdown()
     }
 
-    private fun turnOffKeepingFeedback() {
-        mode = Mode.OFF
-        listening = false
-        listener.stop()
-    }
-
     private fun speak(text: String) {
         if (released || !speech.isSupported) return
         val chunks = ReadAloudText.chunks(ReadAloudText.clean(text))
         if (chunks.isEmpty()) return
-        // Close the microphone first so the confirmation can't be heard as a command.
-        listener.stop()
-        listening = false
         speaking = true
+        listener.setAppSpeaking(true)
         val generation = ++speechGeneration
         speech.speak(chunks) {
             if (generation != speechGeneration || released) return@speak
-            speaking = false
-            if (mode == Mode.CONTINUOUS) listener.start(continuous = true)
+            finishSpeaking()
         }
     }
 
     private fun stopSpeaking() {
         if (!speaking) return
         speechGeneration++
-        speaking = false
         speech.stop()
+        finishSpeaking()
+    }
+
+    private fun finishSpeaking() {
+        speaking = false
+        ignoreResultsUntil = clock() + ECHO_GRACE_MILLIS
+        listener.setAppSpeaking(false)
     }
 
     private fun show(message: String, undoable: Boolean, isError: Boolean = false) {
         feedback = VoiceFeedback(nextFeedbackId++, message, undoable, isError)
+    }
+
+    companion object {
+        /** How long after a spoken confirmation ends its echo may still arrive as a result. */
+        const val ECHO_GRACE_MILLIS = 500L
     }
 }

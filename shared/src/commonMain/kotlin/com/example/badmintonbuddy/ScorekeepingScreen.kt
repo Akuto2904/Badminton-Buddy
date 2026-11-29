@@ -69,8 +69,8 @@ fun ScorekeepingScreen(
     val type = config.matchType
     var showCourt by rememberSaveable { mutableStateOf(true) }
     var editingNames by rememberSaveable { mutableStateOf(false) }
-    val voice = rememberVoiceScoringController(viewModel)
     val micPermission = rememberMicPermission()
+    val voice = rememberVoiceScoringController(viewModel, micPermission)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

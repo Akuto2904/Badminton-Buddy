@@ -165,16 +165,32 @@ class VoiceScoringTest {
     }
 
     @Test
-    fun repeatedFailuresBackOffThenStop() {
+    fun transientErrorsRecoverSilentlyForeverWithACappedBackoff() {
+        val policy = VoiceRetryPolicy()
+        val delays = (1..12).map { i ->
+            val kind = listOf(VoiceErrorKind.BUSY, VoiceErrorKind.CLIENT, VoiceErrorKind.AUDIO, VoiceErrorKind.OTHER)[i % 4]
+            assertIs<VoiceRetryPolicy.Decision.Retry>(policy.onError(kind, continuous = true), "continuous listening never gives up on $kind").delayMillis
+        }
+        assertEquals(listOf(500L, 1000L, 2000L, 4000L), delays.take(4))
+        assertTrue(delays.drop(4).all { it == VoiceRetryPolicy.MAX_BACKOFF_MILLIS })
+        // A single command does give up, with a message.
+        val single = VoiceRetryPolicy()
+        single.onError(VoiceErrorKind.BUSY, false)
+        single.onError(VoiceErrorKind.BUSY, false)
+        assertEquals(VoiceRetryPolicy.Decision.Stop(VoiceRetryPolicy.TRY_AGAIN_MESSAGE), single.onError(VoiceErrorKind.BUSY, false))
+    }
+
+    @Test
+    fun aRecogniserThatKeepsNeedingANetworkStops() {
         val policy = VoiceRetryPolicy()
         assertEquals(VoiceRetryPolicy.Decision.Retry(500), policy.onError(VoiceErrorKind.NETWORK, true))
         assertEquals(VoiceRetryPolicy.Decision.Retry(1000), policy.onError(VoiceErrorKind.NETWORK, true))
         assertEquals(VoiceRetryPolicy.Decision.Stop(VoiceRetryPolicy.NO_OFFLINE_MODEL_MESSAGE), policy.onError(VoiceErrorKind.NETWORK, true))
         val recovered = VoiceRetryPolicy()
-        recovered.onError(VoiceErrorKind.BUSY, true)
-        recovered.onError(VoiceErrorKind.BUSY, true)
+        recovered.onError(VoiceErrorKind.NETWORK, true)
+        recovered.onError(VoiceErrorKind.NETWORK, true)
         recovered.reset() // a phrase was recognised in between
-        assertIs<VoiceRetryPolicy.Decision.Retry>(recovered.onError(VoiceErrorKind.BUSY, true))
+        assertIs<VoiceRetryPolicy.Decision.Retry>(recovered.onError(VoiceErrorKind.NETWORK, true))
     }
 
     @Test
@@ -189,6 +205,7 @@ class VoiceScoringTest {
         assertEquals(VoiceErrorKind.NETWORK, VoiceErrorKind.fromAndroidCode(2))
         assertEquals(VoiceErrorKind.SPEECH_TIMEOUT, VoiceErrorKind.fromAndroidCode(6))
         assertEquals(VoiceErrorKind.NO_MATCH, VoiceErrorKind.fromAndroidCode(7))
+        assertEquals(VoiceErrorKind.BUSY, VoiceErrorKind.fromAndroidCode(8))
         assertEquals(VoiceErrorKind.NO_PERMISSION, VoiceErrorKind.fromAndroidCode(9))
         assertEquals(VoiceErrorKind.LANGUAGE_UNAVAILABLE, VoiceErrorKind.fromAndroidCode(13))
         assertEquals(VoiceErrorKind.OTHER, VoiceErrorKind.fromAndroidCode(99))
@@ -201,6 +218,7 @@ class VoiceScoringTest {
         var listening = false
         override fun start(continuous: Boolean) { calls += if (continuous) "start-continuous" else "start-once"; listening = true }
         override fun stop() { calls += "stop"; listening = false }
+        override fun setAppSpeaking(speaking: Boolean) { calls += if (speaking) "app-speaking" else "app-quiet" }
         override fun destroy() { calls += "destroy"; listening = false }
     }
 
@@ -214,34 +232,63 @@ class VoiceScoringTest {
         override fun shutdown() { shutDown = true }
     }
 
-    private class Rig(speak: Boolean = true, unavailable: String? = null) {
-        val board = ScorekeepingViewModel(repositoryProvider = { null }).apply { setName(0, "Dillon"); setName(2, "Priya") }
+    private class Rig(speak: Boolean = true, unavailable: String? = null, val board: ScorekeepingViewModel = newBoard()) {
         val input = FakeInput(unavailable)
         val speech = FakeSpeech()
         var speakSetting = speak
-        val controller = VoiceScoringController(board, { input }, speech) { speakSetting }
+        var now = 1_000L
+        val controller = VoiceScoringController(board, { input }, speech, { speakSetting }, clock = { now })
+
+        /** The screen is visible with the microphone allowed, as after ON_START. */
+        fun visible(): Rig = apply { controller.onForeground(micAllowed = true) }
+
+        companion object {
+            fun newBoard() = ScorekeepingViewModel(repositoryProvider = { null }).apply { setName(0, "Dillon"); setName(2, "Priya") }
+        }
     }
 
     @Test
-    fun spokenConfirmationPausesListeningThenResumes() {
-        val rig = Rig()
-        rig.controller.startContinuous()
-        assertEquals(listOf("start-continuous"), rig.input.calls)
+    fun spokenConfirmationKeepsTheMicrophoneOpen() {
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("point to Dillon"))
         assertEquals(1, rig.board.score.pointsA)
-        assertFalse(rig.input.listening, "mic closed while the confirmation is spoken")
         assertTrue(rig.controller.speaking)
+        assertTrue(rig.input.listening, "the session stays open while the confirmation is spoken")
+        assertTrue(rig.controller.listening)
         assertEquals("Point to Dillon. Dillon 1, Priya 0. Dillon to serve.", rig.speech.spoken.single())
         rig.speech.finish!!.invoke()
         assertFalse(rig.controller.speaking)
-        assertTrue(rig.input.listening, "listening resumes after speaking")
-        assertEquals(listOf("start-continuous", "stop", "start-continuous"), rig.input.calls)
+        assertEquals(listOf("start-continuous", "app-speaking", "app-quiet"), rig.input.calls, "never stopped or restarted")
+    }
+
+    @Test
+    fun resultsWhileSpeakingAndInTheGracePeriodAreDroppedThenApplied() {
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
+        rig.controller.onResults(listOf("point to Dillon"))
+        assertEquals(1, rig.board.score.pointsA)
+        // The app hears its own confirmation while speaking: ignored.
+        rig.controller.onResults(listOf("point to Dillon Dillon 1 Priya 0 Dillon to serve"))
+        rig.controller.onResults(listOf("undo"))
+        assertEquals(1, rig.board.score.pointsA)
+        rig.now = 5_000L
+        rig.speech.finish!!.invoke()
+        // Still inside the grace period after speech ends: ignored.
+        rig.now = 5_000L + VoiceScoringController.ECHO_GRACE_MILLIS - 1
+        rig.controller.onResults(listOf("point to Dillon"))
+        assertEquals(1, rig.board.score.pointsA)
+        assertEquals("Point to Dillon — 1–0", rig.controller.feedback?.message, "dropped results don't replace the confirmation")
+        // After the grace period: applied.
+        rig.now = 5_000L + VoiceScoringController.ECHO_GRACE_MILLIS
+        rig.controller.onResults(listOf("point to Priya"))
+        assertEquals(1, rig.board.score.pointsB)
     }
 
     @Test
     fun noSpeechWhenTheSettingIsOffExceptForReadScore() {
-        val rig = Rig(speak = false)
-        rig.controller.startContinuous()
+        val rig = Rig(speak = false).visible()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("point to Priya"))
         assertTrue(rig.speech.spoken.isEmpty())
         assertEquals("Point to Priya — 1–0", rig.controller.feedback?.message)
@@ -251,90 +298,180 @@ class VoiceScoringTest {
 
     @Test
     fun unparsedSpeechShowsWhatWasHeardAndChangesNothing() {
-        val rig = Rig()
-        rig.controller.startContinuous()
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
         val before = rig.board.score
         rig.controller.onResults(listOf("nice shot", "mice shot"))
         assertEquals(before, rig.board.score)
         assertEquals("Didn't catch that: “nice shot”", rig.controller.feedback?.message)
         assertTrue(rig.controller.feedback!!.isError)
         assertTrue(rig.speech.spoken.isEmpty())
+        // An empty segment (silence) in continuous listening shows nothing.
+        rig.controller.dismissFeedback()
+        rig.controller.onResults(listOf(""))
+        rig.controller.onResults(emptyList())
+        assertNull(rig.controller.feedback)
     }
 
     @Test
     fun secondAlternativeIsUsedWhenTheFirstDoesNotParse() {
-        val rig = Rig(speak = false)
-        rig.controller.startContinuous()
+        val rig = Rig(speak = false).visible()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("pointy pre are", "point to Priya"))
         assertEquals(1, rig.board.score.pointsB)
     }
 
     @Test
     fun singleCommandModeStopsAfterOnePhrase() {
-        val rig = Rig(speak = false)
+        val rig = Rig(speak = false).visible()
         rig.controller.listenOnce()
-        assertEquals(VoiceScoringController.Mode.SINGLE, rig.controller.mode)
+        assertTrue(rig.controller.singleCommand)
+        assertEquals(listOf("start-once"), rig.input.calls)
         rig.controller.onResults(listOf("point A"))
-        assertEquals(VoiceScoringController.Mode.OFF, rig.controller.mode)
+        assertFalse(rig.controller.singleCommand)
+        assertFalse(rig.controller.enabled)
         rig.controller.onResults(listOf("point A"))
         assertEquals(1, rig.board.score.pointsA, "results after the single command are ignored")
     }
 
     @Test
     fun confirmationUndoAndStopListening() {
-        val rig = Rig(speak = false)
-        rig.controller.startContinuous()
+        val rig = Rig(speak = false).visible()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("Dillon scores"))
         assertTrue(rig.controller.feedback!!.undoable)
         rig.controller.undoLast()
         assertEquals(0, rig.board.score.pointsA)
         rig.controller.onResults(listOf("stop listening"))
-        assertEquals(VoiceScoringController.Mode.OFF, rig.controller.mode)
+        assertFalse(rig.controller.enabled)
+        assertFalse(rig.board.voiceScoringOn)
+        assertEquals("Voice scoring off.", rig.controller.feedback?.message)
         assertEquals("stop", rig.input.calls.last())
     }
 
     @Test
-    fun matchEndTurnsVoiceScoringOff() {
-        val rig = Rig(speak = false)
+    fun finishingASetOrTheMatchKeepsListening() {
+        val rig = Rig(speak = false).visible()
         rig.board.setBestOf(1)
         repeat(20) { rig.board.addPoint(Side.A) }
-        rig.controller.startContinuous()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("point Dillon"))
         assertTrue(rig.board.score.finished)
-        assertEquals(VoiceScoringController.Mode.OFF, rig.controller.mode)
-        assertTrue(rig.controller.feedback!!.message.endsWith("Voice scoring is off."))
-        rig.controller.startContinuous()
-        assertEquals(VoiceScoringController.Mode.OFF, rig.controller.mode, "can't start on a finished match")
+        assertTrue(rig.controller.enabled, "a finished match doesn't switch voice scoring off")
+        assertTrue(rig.input.listening)
+        val finished = rig.board.score
+        // Point commands are ignored with a message…
+        rig.controller.onResults(listOf("point Priya"))
+        assertEquals(finished, rig.board.score)
+        assertEquals(VoiceScoring.MATCH_OVER, rig.controller.feedback?.message)
+        // …but the score can still be read, and undo steps back into the match.
+        rig.controller.onResults(listOf("what's the score"))
+        assertEquals("Dillon won the match 1–0", rig.controller.feedback?.message)
+        rig.speech.finish!!.invoke() // the score is always read aloud; wait out the echo grace period
+        rig.now += VoiceScoringController.ECHO_GRACE_MILLIS
+        rig.controller.onResults(listOf("undo"))
+        assertFalse(rig.board.score.finished)
+        assertEquals(20, rig.board.score.pointsA)
+        // Listening carries on into the next match.
+        rig.board.newMatch()
+        rig.controller.onResults(listOf("point Priya"))
+        assertEquals(1, rig.board.score.pointsB)
+        assertEquals(listOf("start-continuous"), rig.input.calls.filter { it.startsWith("st") })
+    }
+
+    @Test
+    fun switchingOnOverAFinishedMatchIsAllowed() {
+        val rig = Rig(speak = false).visible()
+        rig.board.setBestOf(1)
+        repeat(21) { rig.board.addPoint(Side.A) }
+        rig.controller.setEnabled(true)
+        assertTrue(rig.controller.enabled)
+        assertEquals(listOf("start-continuous"), rig.input.calls)
+    }
+
+    @Test
+    fun backgroundStopsTheMicrophoneAndForegroundResumesIt() {
+        val rig = Rig(speak = false).visible()
+        rig.controller.setEnabled(true)
+        rig.controller.onBackground()
+        assertFalse(rig.input.listening)
+        assertFalse(rig.controller.listening)
+        assertTrue(rig.controller.enabled, "the switch stays on")
+        rig.controller.onResults(listOf("point A"))
+        assertEquals(0, rig.board.score.pointsA, "nothing is applied while in the background")
+        rig.controller.onForeground(micAllowed = true)
+        assertTrue(rig.input.listening)
+        assertEquals(listOf("start-continuous", "stop", "start-continuous"), rig.input.calls)
+    }
+
+    @Test
+    fun backgroundCutsOffASpokenConfirmation() {
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
+        rig.controller.onResults(listOf("point A"))
+        assertTrue(rig.controller.speaking)
+        rig.controller.onBackground()
+        assertFalse(rig.controller.speaking)
+        assertNull(rig.speech.finish, "speech stopped")
+        assertEquals(listOf("start-continuous", "app-speaking", "app-quiet", "stop"), rig.input.calls)
+    }
+
+    @Test
+    fun theSwitchSurvivesLeavingAndReturningToTheScreen() {
+        val board = Rig.newBoard()
+        val first = Rig(speak = false, board = board).visible()
+        first.controller.setEnabled(true)
+        first.controller.release() // left the screen
+        assertEquals(listOf("start-continuous", "destroy"), first.input.calls)
+        assertTrue(board.voiceScoringOn)
+        val second = Rig(speak = false, board = board)
+        assertTrue(second.controller.enabled)
+        assertTrue(second.input.calls.isEmpty(), "nothing starts until the screen is visible")
+        second.visible()
+        assertEquals(listOf("start-continuous"), second.input.calls, "listening resumes on return")
+    }
+
+    @Test
+    fun resumingWithTheMicrophoneRevokedSwitchesOff() {
+        val board = Rig.newBoard().apply { voiceScoringOn = true }
+        val rig = Rig(board = board)
+        rig.controller.onForeground(micAllowed = false)
+        assertFalse(rig.controller.enabled)
+        assertTrue(rig.input.calls.isEmpty())
+        assertEquals(VoiceRetryPolicy.NO_PERMISSION_MESSAGE, rig.controller.feedback?.message)
     }
 
     @Test
     fun listenerGivingUpIsShownAndTurnsOff() {
-        val rig = Rig()
-        rig.controller.startContinuous()
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
         rig.controller.onStopped(VoiceRetryPolicy.NO_OFFLINE_MODEL_MESSAGE)
-        assertEquals(VoiceScoringController.Mode.OFF, rig.controller.mode)
+        assertFalse(rig.controller.enabled)
         assertEquals(VoiceRetryPolicy.NO_OFFLINE_MODEL_MESSAGE, rig.controller.feedback?.message)
+        assertTrue(rig.controller.feedback!!.isError)
     }
 
     @Test
     fun unavailableDeviceNeverStarts() {
-        val rig = Rig(unavailable = "Voice scoring is available on Android")
-        rig.controller.startContinuous()
+        val rig = Rig(unavailable = "Voice scoring is available on Android").visible()
+        rig.controller.setEnabled(true)
         rig.controller.listenOnce()
         assertTrue(rig.input.calls.isEmpty())
+        assertFalse(rig.controller.enabled)
         assertEquals("Voice scoring is available on Android", rig.controller.feedback?.message)
     }
 
     @Test
     fun releaseStopsEverythingAndIgnoresLateCallbacks() {
-        val rig = Rig()
-        rig.controller.startContinuous()
+        val rig = Rig().visible()
+        rig.controller.setEnabled(true)
         rig.controller.onResults(listOf("point A"))
         val pendingFinish = rig.speech.finish
         rig.controller.release()
         assertEquals("destroy", rig.input.calls.last())
         assertTrue(rig.speech.shutDown)
         pendingFinish?.invoke()
+        rig.now += 10_000
         rig.controller.onResults(listOf("point A"))
         assertEquals(1, rig.board.score.pointsA)
         assertEquals("destroy", rig.input.calls.last(), "nothing restarts after release")

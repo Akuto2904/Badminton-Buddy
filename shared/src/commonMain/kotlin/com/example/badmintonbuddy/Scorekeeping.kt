@@ -345,6 +345,12 @@ class ScorekeepingViewModel(
         update(if (addSet) ScoreRules.continueMatch(loaded) else loaded, newToken, save = false)
     }
 
+    /**
+     * The Scorekeeping screen's Voice scoring switch. Kept here rather than in the screen so it survives
+     * rotation and leaving and returning to Scorekeeping during this app session; never saved to disk.
+     */
+    var voiceScoringOn by mutableStateOf(false)
+
     /** Names are setup, not score: kept out of the undo history, but saved to an existing record. */
     var names by mutableStateOf(PlayerNames())
         private set

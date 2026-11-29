@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.AlertDialog
@@ -33,11 +32,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,15 +51,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
- * One controller per visit to Scorekeeping. Listening stops when the screen leaves composition (Back,
- * navigation) and whenever the app is no longer visible (background, screen off), so the app never
- * listens in the background.
+ * One controller per visit to Scorekeeping, tied to the screen's lifetime: the app stopping (Home,
+ * background, screen off) stops the microphone and starting again resumes it if the Voice scoring
+ * switch is still on; leaving the screen (Back, a tab, another screen) releases the recogniser. The
+ * switch itself lives in the view model, so it's still on when the user comes back.
  */
 @Composable
-fun rememberVoiceScoringController(scoreboard: ScorekeepingViewModel): VoiceScoringController {
+fun rememberVoiceScoringController(scoreboard: ScorekeepingViewModel, permission: MicPermission): VoiceScoringController {
     val controller = remember(scoreboard) {
         VoiceScoringController(
             scoreboard = scoreboard,
@@ -69,17 +70,21 @@ fun rememberVoiceScoringController(scoreboard: ScorekeepingViewModel): VoiceScor
             speakConfirmations = { SettingsRepository.voiceConfirmationsSpoken.value }
         )
     }
-    DisposableEffect(controller) { onDispose { controller.release() } }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (controller.mode != VoiceScoringController.Mode.OFF) {
-            controller.turnOff("Voice scoring stopped because the app went to the background or the screen turned off.")
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentPermission by rememberUpdatedState(permission)
+    DisposableEffect(controller, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> controller.onForeground(micAllowed = currentPermission.isGranted())
+                Lifecycle.Event.ON_STOP -> controller.onBackground()
+                else -> Unit
+            }
         }
-    }
-    // A match won by a tap (or loaded already finished) also ends voice scoring.
-    val finished = scoreboard.score.finished
-    LaunchedEffect(controller, finished) {
-        if (finished && controller.mode != VoiceScoringController.Mode.OFF) {
-            controller.turnOff("Match over — voice scoring is off.")
+        // Delivers ON_START at once if the screen is already visible.
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            controller.release()
         }
     }
     return controller
@@ -100,13 +105,12 @@ fun VoiceScoringSection(
     // What to start once the microphone is allowed: continuous voice scoring or a single command.
     var pendingContinuous by rememberSaveable { mutableStateOf<Boolean?>(null) }
 
-    val mode = controller.mode
-    val continuousOn = mode == VoiceScoringController.Mode.CONTINUOUS
+    val continuousOn = controller.enabled
     // Checked once per visit: it queries the system for a recognition service.
     val unavailable = remember(controller) { controller.unavailableReason }
 
     fun begin(continuous: Boolean) {
-        if (continuous) controller.startContinuous() else controller.listenOnce()
+        if (continuous) controller.setEnabled(true) else controller.listenOnce()
     }
 
     fun withMicrophone(continuous: Boolean) {
@@ -128,7 +132,7 @@ fun VoiceScoringSection(
                 modifier = Modifier.switchRow(
                     value = continuousOn,
                     enabled = unavailable == null,
-                    onValueChange = { on -> if (on) withMicrophone(continuous = true) else controller.turnOff("Voice scoring off.") }
+                    onValueChange = { on -> if (on) withMicrophone(continuous = true) else controller.setEnabled(false) }
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -150,10 +154,10 @@ fun VoiceScoringSection(
                     MicButton(
                         controller = controller,
                         onClick = {
-                            when (mode) {
-                                VoiceScoringController.Mode.OFF -> withMicrophone(continuous = false)
-                                VoiceScoringController.Mode.SINGLE -> controller.turnOff()
-                                VoiceScoringController.Mode.CONTINUOUS -> controller.turnOff("Voice scoring off.")
+                            when {
+                                controller.enabled -> controller.setEnabled(false)
+                                controller.singleCommand -> controller.cancelSingleCommand()
+                                else -> withMicrophone(continuous = false)
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -247,25 +251,22 @@ fun VoiceScoringSection(
     }
 }
 
-/** Large mic toggle whose state is shown by icon and text, not colour alone, and announced to TalkBack. */
+/**
+ * Large mic toggle whose state is shown by icon and text, not colour alone. It reflects the switch,
+ * not the recogniser's internal sessions, so quiet restarts never make it flicker or re-announce.
+ */
 @Composable
 private fun MicButton(controller: VoiceScoringController, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val mode = controller.mode
     val (label, state) = when {
-        controller.speaking -> "Speaking the score…" to "on, paused while speaking"
-        controller.listening -> "Listening…" to "listening"
-        mode == VoiceScoringController.Mode.CONTINUOUS -> "Voice scoring on" to "on, starting"
-        mode == VoiceScoringController.Mode.SINGLE -> "Getting ready…" to "starting"
+        controller.enabled && controller.foreground -> "Listening…" to "listening"
+        controller.enabled -> "Voice scoring on" to "on"
+        controller.singleCommand -> "Listening for one command…" to "listening for one command"
         else -> "Tap to say a command" to "off"
     }
-    val active = mode != VoiceScoringController.Mode.OFF
+    val active = controller.enabled || controller.singleCommand
     val content: @Composable () -> Unit = {
         Icon(
-            when {
-                controller.speaking -> Icons.AutoMirrored.Filled.VolumeUp
-                active -> Icons.Default.Mic
-                else -> Icons.Default.MicOff
-            },
+            if (active) Icons.Default.Mic else Icons.Default.MicOff,
             contentDescription = null,
             modifier = Modifier.size(32.dp)
         )
