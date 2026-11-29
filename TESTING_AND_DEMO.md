@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 127 test functions run on the Android host (117 common + 10 Android host), 0 failures |
+| `:shared:allTests` | Passed: 167 test functions run on the Android host (157 common + 10 Android host), 0 failures |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
@@ -29,6 +29,8 @@
 | `ReadAloudTest` | 7 | Read Aloud/Stop Reading toggle, finished and stale callbacks, release stops and shuts down once and blocks further speech, unsupported devices and blank text never speak, text cleaned for speech (ranges, bullets, tied scores), long text split into engine-sized chunks without losing words, spoken text matches what each screen shows |
 | `SettingsStoreTest` | 9 | Fresh-install defaults need onboarding, settings persist across restarts (later launches skip onboarding), the player name is optional, the reminder schedule follows the toggle, Reset clears everything and returns to onboarding; upgrades keep one profile's settings: a single old account, an onboarded one when there were several, the earlier no-accounts build's profile, or device-wide settings from before accounts (including old key names) |
 | `PracticeClipUploadTest` | 7 | Upload title from file name (extension, path and whitespace removed, fallback), 500 MB limit, empty and unknown sizes, low-storage refusal, encrypted size maths, Recorded/Uploaded labels (old index entries default to Recorded), edits keep the source |
+| `VoiceScoreCommandsTest` | 17 | Every add/remove/undo/switch-server/score/stop phrase in singles and doubles, custom and multi-word names, either doubles partner, default "Player 1"/"P1" labels, names that look like filler words, near-miss names within the edit distance (and too-far ones), command words never fuzzy-matched as names, ambiguous and empty input (no side, both sides, name on both teams, near miss to both), first parsable alternative wins |
+| `VoiceScoringTest` | 23 | Voice commands match taps exactly through deuce, the 30-point cap and doubles rotation; set and match wins announced; point commands ignored after the match; remove and undo; switch server and read score; spoken confirmation pauses the mic and resumes it; speech setting; unparsed speech changes nothing and shows what was heard; second alternative used; single-command mode; stop listening; match end turns voice off; listener give-up message; unavailable device; release ignores late callbacks; retry policy (silence restarts, backoff then stop, hopeless errors stop at once); Android error-code mapping; help phrases use current names and all parse |
 | `PracticeClipIndexTest` | 3 | Edits change only a clip's title and tag, an index from a build with accounts lists every clip (and drops the old owner field when rewritten), an unreadable index decodes as empty |
 
 The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memory driver. They:
@@ -41,7 +43,7 @@ The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memor
 - rebuild the old device-wide bookmarks table (`6.sqm`) and keep its bookmark and preset visible;
 - migrate a real version-3 table to the current schema, confirming old sessions survive as summary-only rows and the match history table is created. JDBC is a JVM driver, so those database tests cannot run from the multiplatform `commonTest` source set. There are no iOS-only tests (the template's placeholder test was removed).
 
-Not covered by automated tests: Keystore encryption and decryption, camera capture, the Photo Picker upload, and video playback. These need a real device and are in the manual checklist below.
+Not covered by automated tests: Keystore encryption and decryption, camera capture, the Photo Picker upload, video playback, and live speech recognition and the microphone permission (the parser, command handling and retry policy are unit-tested with fakes). These need a real device and are in the manual checklist below.
 
 ## Manual device checks for the demo
 
@@ -118,6 +120,21 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] Open Rules, Scorekeeping and Equipment from Home, and confirm Back returns to Home. From an equipment guide, Back returns to Equipment.
 - [ ] Home layout: there is no Technique card (Technique is on the bottom bar) and no "Practice reminders & settings" button at the bottom. Settings opens from the gear icon at the top.
 - [ ] Rules: the court-lines section states that a shuttle touching any part of a boundary line on landing is "In".
+
+**Voice scoring (Android phone)**
+- [ ] Open Scorekeeping and turn on "Voice scoring": an explanation appears first (audio only used to recognise commands, never recorded or saved). Tap Continue, then **Deny**: a message explains how to allow the microphone in Settings, "Open settings" opens the app's settings page, the switch stays off, and the + / − buttons, Undo and Switch server still work.
+- [ ] Allow the microphone (from Settings or by turning the switch on again): the mic button shows the mic icon and "Listening…".
+- [ ] Singles with names Dillon and Priya: say "point to Dillon", "Priya scores", "point B", "A point". Each one updates the score and shows e.g. "Point to Dillon — 1–0" with an Undo button.
+- [ ] Say "remove point from Priya" and "take a point off A", then "undo": each changes the score as the − and Undo buttons would. Tap the confirmation's Undo too.
+- [ ] Say something unrelated ("nice shot"): "Didn't catch that: …" appears and the score doesn't change. Say "point to A and B": nothing changes.
+- [ ] Doubles with four names: say each partner's name ("Sam scores") and "point to team B"; check the court diagram rotates exactly as with taps. Give both teams a player with the same name and confirm that name changes nothing.
+- [ ] Deuce to 30: score 29–29 by voice, then "point to A": the set ends 30–29 and the confirmation says so. Say "switch server" and "what's the score".
+- [ ] With "Speak the new score" on, the score is read aloud and the button shows "Speaking the score…"; the spoken words never trigger another point. Turn the setting off: confirmations are silent, but "what's the score" still answers aloud.
+- [ ] Tap the mic with voice scoring off: it listens for one command, then stops.
+- [ ] Turn on aeroplane mode and repeat a few commands. On phones with on-device recognition they still work; otherwise a clear message explains that a network connection or offline speech pack is needed.
+- [ ] With voice scoring on, press Home, then come back: it is off with a message. Repeat by turning the screen off. Leaving Scorekeeping also turns it off. Check the status bar microphone indicator disappears each time.
+- [ ] Finish a match by voice and by tap: voice scoring turns off. A point command (via the mic button) on a finished match says the match is over and changes nothing.
+- [ ] TalkBack: the mic button reads "Voice scoring, off" / "Voice scoring, listening", and each confirmation is announced. "What to say" opens a sheet listing phrases with the current names.
 
 **Navigation and accessibility**
 - [ ] Press system Back from each sub-screen (Warm-Up, Form Videos list, a clip, an equipment guide, a technique category, Settings). From a clip it returns to the clip list; elsewhere it returns to the tab. From the Technique, Footwork or Profile tab, Back returns to Home. Only Back on Home exits the app.
