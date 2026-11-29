@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 113 test functions run on the Android host (103 common + 10 Android host), 0 failures |
+| `:shared:allTests` | Passed: 127 test functions run on the Android host (117 common + 10 Android host), 0 failures |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
@@ -17,10 +17,10 @@
 | `SharedCommonTest` | 9 | Rep-limit boundaries, non-rep goals, set/rest transitions, movement and fake-cue variance clamping, YouTube HTML entity decoding, accelerometer pulse detection (still phone ignored, bursts debounced) |
 | `RecentActivityTest` | 2 | Drills and matches merged newest-first (empty matches skipped, limit respected), concise match/drill summaries that omit unrecorded stats |
 | `MatchHistoryTest` | 10 | Custom target clamping/parsing, deuce and cap with a custom target, continuing a completed match for one more set, level series and repeated continuation, no-op on unfinished matches, restoring saved and interrupted matches, set-score encoding, head-to-head grouping (side order, case, doubles partner order, level and in-progress counts), Back from match detail |
-| `TrainingSessionsTest` | 7 | Moves-per-minute edge cases (zero movement, zero/short duration, no sensor), rate and duration formatting, per-direction speed encode/decode (tolerates bad data), detailed and legacy row mapping, no-sensor sessions, Back from session detail |
+| `TrainingSessionsTest` | 9 | Moves-per-minute edge cases (zero movement, zero/short duration, no sensor), rate and duration formatting, per-direction speed encode/decode (tolerates bad data, drops zero rows), detailed and legacy row mapping, no-sensor sessions, a stored 0/below-threshold/NaN average shows as no average, Back from session detail |
 | `ScorekeepingTest` | 14 | Point increment/decrement (never below zero), set win at target with 2-point lead, deuce and 30-point cap, first-to-target mode, best-of-3/best-of-1 match end, score locked after match, serve side parity, reset set, caps per target, singles even/odd service court, doubles serving-side swap, doubles service-over positions, new-game line-up reset and manual overrides, player name defaults and custom names |
 | `DailyTrainingTest` | 3 | Same pick all day, all three options appear across days, local-date calculation respects the timezone offset |
-| `MovementSpeedTest` | 7 | Speed from integrated acceleration, zero-reset when still, sensor gaps skipped and maximum clamped, gravity removal, peaks credited to cued directions (fakes ignored), slow moves excluded, speed formatting |
+| `MovementSpeedTest` | 12 | Speed from integrated acceleration, zero-reset when still, sensor gaps skipped and clamped at the 20 m/s cap, a 12 m/s move no longer clamped at the old 8 m/s, gravity removal, peaks credited to cued directions (fakes ignored), slow moves excluded, zero/below-threshold windows don't change the average, an all-zero session has no average, speed formatting |
 | `WarmUpRoutinesTest` | 6 | Both routines complete (timer, cues, focus), unique exercise IDs, countdown stops at zero, pause/resume, auto-advance to next exercise, time formatting |
 | `PracticeClipRulesTest` | 7 | Title/tag cleaning, newest-first ordering, UTC date formatting, encrypted chunk-size maths (with and without the wrapped-key header), per-chunk position/final-chunk binding, Back from a clip returns to the clip list |
 | `TechniqueGuidesTest` | 2 | Every Technique category has a bundled offline guide with a summary, steps and common mistakes; lookup ignores case/whitespace and rejects unknown categories |
@@ -28,6 +28,7 @@
 | `EquipmentAdviceTest` | 12 | Budget labels match saved values (with fallback), chosen budget listed first, every tier has picks or a note at every level, advice scoped to one skill level, grips apply to all budgets, bookmark ID format unchanged, focused view shows only the selected tier and never mixes levels or categories, Shoes and Shuttles are selectable categories with a distinct pick for every tier and skill level, shoe/shuttle guidance covers the essentials (non-marking soles, ankle support, durable nylon for beginners) |
 | `ReadAloudTest` | 7 | Read Aloud/Stop Reading toggle, finished and stale callbacks, release stops and shuts down once and blocks further speech, unsupported devices and blank text never speak, text cleaned for speech (ranges, bullets, tied scores), long text split into engine-sized chunks without losing words, spoken text matches what each screen shows |
 | `SettingsStoreTest` | 9 | Fresh-install defaults need onboarding, settings persist across restarts (later launches skip onboarding), the player name is optional, the reminder schedule follows the toggle, Reset clears everything and returns to onboarding; upgrades keep one profile's settings: a single old account, an onboarded one when there were several, the earlier no-accounts build's profile, or device-wide settings from before accounts (including old key names) |
+| `PracticeClipUploadTest` | 7 | Upload title from file name (extension, path and whitespace removed, fallback), 500 MB limit, empty and unknown sizes, low-storage refusal, encrypted size maths, Recorded/Uploaded labels (old index entries default to Recorded), edits keep the source |
 | `PracticeClipIndexTest` | 3 | Edits change only a clip's title and tag, an index from a build with accounts lists every clip (and drops the old owner field when rewritten), an unreadable index decodes as empty |
 
 The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memory driver. They:
@@ -40,7 +41,7 @@ The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memor
 - rebuild the old device-wide bookmarks table (`6.sqm`) and keep its bookmark and preset visible;
 - migrate a real version-3 table to the current schema, confirming old sessions survive as summary-only rows and the match history table is created. JDBC is a JVM driver, so those database tests cannot run from the multiplatform `commonTest` source set. There are no iOS-only tests (the template's placeholder test was removed).
 
-Not covered by automated tests: Keystore encryption and decryption, camera capture, and video playback. These need a real device and are in the manual checklist below.
+Not covered by automated tests: Keystore encryption and decryption, camera capture, the Photo Picker upload, and video playback. These need a real device and are in the manual checklist below.
 
 ## Manual device checks for the demo
 
@@ -54,6 +55,8 @@ These checks are a checklist for the presentation device; they have not all been
 
 **Footwork and sensors**
 - [ ] Rotate while a drill is active. Confirm the active target, court map, start/stop control, and scroll area remain reachable; check that no content sits behind the system bars.
+- [ ] Do a fast lunge or sprint during a drill: the top speed can now read above 8 m/s (the cap is 20 m/s).
+- [ ] Run a drill and stand still for a few cues in the middle: the completion average matches the moves you made and isn't pulled down by the still cues. A drill where you never move shows no speed figures (not 0.0 m/s) in the dialog, Training History and Home.
 - [ ] Run a drill on a phone and move: the pulse dot and move count update, and "Speed now (est.)" rises during each lunge and drops back to 0.0 when you stand still. During rest the speed readout is hidden.
 - [ ] Finish a rep-goal drill: the dialog appears one interval after the final cue (so the last move is measured). It shows average and top speed, and "View speed by direction" lists each direction used, with moves, average and top speed. With fake cues on, totals only count true cues.
 - [ ] On an emulator or device without an accelerometer, confirm the drill runs normally and the completion dialog has no speed section.
@@ -78,6 +81,14 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] Delete the clip: it disappears from the list and the app returns to the list.
 - [ ] Open the camera and press Back without recording: "Recording cancelled" appears and no empty clip is saved.
 - [ ] Confirm no clip appears in the phone's Gallery/Photos app.
+
+**My Form Videos (upload)**
+- [ ] Tap "Upload a video": the system Photo Picker opens showing videos only, and no storage permission prompt appears.
+- [ ] Press Back in the picker: nothing happens (no message, no clip).
+- [ ] Pick a gallery video: the button shows "Saving…" while it imports, then "Imported … securely" appears. The clip is titled after the file name (no extension) and its subtitle starts with "Uploaded"; recorded clips say "Recorded".
+- [ ] Open the uploaded clip: it plays, Pause/Play works, and seeking forwards and backwards works.
+- [ ] Delete the uploaded clip, then open the Gallery/Photos app: the original video is still there, plays, and is unchanged.
+- [ ] Try a video over 500 MB: it is refused with a message and no clip is added.
 
 **Warm-Up & Stretches**
 - [ ] Start a timer, pause, resume and stop it. With auto-start on, let one exercise finish and confirm the next starts on its own.
