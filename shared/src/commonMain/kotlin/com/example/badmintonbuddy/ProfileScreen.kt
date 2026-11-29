@@ -361,12 +361,12 @@ private fun SettingSwitchRow(
     enabled: Boolean = true
 ) {
     androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth(),
+        Modifier.switchRow(value = checked, enabled = enabled, onValueChange = onCheckedChange),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked, onCheckedChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

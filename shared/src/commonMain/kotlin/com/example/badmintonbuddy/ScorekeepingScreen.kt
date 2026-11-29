@@ -127,9 +127,12 @@ fun ScorekeepingScreen(
         }
 
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.switchRow(value = showCourt, onValueChange = { showCourt = it }),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text("Show court positions", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(checked = showCourt, onCheckedChange = { showCourt = it })
+                Switch(checked = showCourt, onCheckedChange = null)
             }
         }
         if (showCourt && !score.finished) {
@@ -220,7 +223,10 @@ fun ScorekeepingScreen(
                     }
                     CustomTargetStepper(target = config.targetPoints, onTargetChange = viewModel::setTargetPoints)
                     HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.switchRow(value = config.winByTwo, onValueChange = viewModel::setWinByTwo),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text("Win by 2 points", style = MaterialTheme.typography.bodyLarge)
                             Text(
@@ -230,7 +236,7 @@ fun ScorekeepingScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(checked = config.winByTwo, onCheckedChange = viewModel::setWinByTwo)
+                        Switch(checked = config.winByTwo, onCheckedChange = null)
                     }
                 }
             }

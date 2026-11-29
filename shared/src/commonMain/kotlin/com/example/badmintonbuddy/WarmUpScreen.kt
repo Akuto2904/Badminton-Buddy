@@ -68,9 +68,12 @@ fun WarmUpScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.switchRow(value = viewModel.autoAdvance, onValueChange = { viewModel.toggleAutoAdvance() }),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text("Auto-start next exercise", modifier = Modifier.weight(1f))
-                    Switch(checked = viewModel.autoAdvance, onCheckedChange = { viewModel.toggleAutoAdvance() })
+                    Switch(checked = viewModel.autoAdvance, onCheckedChange = null)
                 }
             }
         }

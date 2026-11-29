@@ -649,7 +649,7 @@ private fun ChangeIntervalCard(
 
             // --- MOVEMENT VARIANCE SETTINGS ---
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.switchRow(value = varianceEnabled, onValueChange = onVarianceToggle),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -667,7 +667,7 @@ private fun ChangeIntervalCard(
                 }
                 Switch(
                     checked = varianceEnabled,
-                    onCheckedChange = onVarianceToggle
+                    onCheckedChange = null
                 )
             }
 
@@ -1369,7 +1369,11 @@ private fun DeceptiveCuesCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.switchRow(
+                    value = config.fakeCuesEnabled,
+                    enabled = !isDrillActive,
+                    onValueChange = onFakeToggle
+                ),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1399,7 +1403,7 @@ private fun DeceptiveCuesCard(
 
                 Switch(
                     checked = config.fakeCuesEnabled,
-                    onCheckedChange = onFakeToggle,
+                    onCheckedChange = null,
                     enabled = !isDrillActive
                 )
             }
@@ -1467,7 +1471,11 @@ private fun DeceptiveCuesCard(
 
                     // --- FAKE VARIANCE SETTINGS ---
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.switchRow(
+                            value = config.fakeVarianceEnabled,
+                            enabled = !isDrillActive,
+                            onValueChange = onFakeVarianceToggle
+                        ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1478,7 +1486,7 @@ private fun DeceptiveCuesCard(
                         )
                         Switch(
                             checked = config.fakeVarianceEnabled,
-                            onCheckedChange = onFakeVarianceToggle,
+                            onCheckedChange = null,
                             enabled = !isDrillActive
                         )
                     }
