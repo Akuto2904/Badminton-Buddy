@@ -143,6 +143,11 @@ fun VoiceScoringSection(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        "The screen stays on while voice scoring is on.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
                 Switch(checked = continuousOn, onCheckedChange = null, enabled = unavailable == null)
             }

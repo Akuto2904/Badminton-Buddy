@@ -71,6 +71,8 @@ fun ScorekeepingScreen(
     var editingNames by rememberSaveable { mutableStateOf(false) }
     val micPermission = rememberMicPermission()
     val voice = rememberVoiceScoringController(viewModel, micPermission)
+    // Released as soon as the switch goes off or the screen leaves composition.
+    if (voice.enabled) KeepScreenOn()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
