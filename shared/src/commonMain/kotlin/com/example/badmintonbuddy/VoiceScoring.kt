@@ -494,7 +494,11 @@ class VoiceScoringController(
     }
 
     companion object {
-        /** How long after a spoken confirmation ends its echo may still arrive as a result. */
-        const val ECHO_GRACE_MILLIS = 500L
+        /**
+         * How long after a spoken confirmation ends its echo may still arrive as a result. A recogniser
+         * only finalises a phrase once it has heard silence after it: on a Pixel 7 the confirmation's
+         * echo arrived 1.1–1.2 s after speech ended, so 500 ms wasn't enough.
+         */
+        const val ECHO_GRACE_MILLIS = 1_500L
     }
 }
