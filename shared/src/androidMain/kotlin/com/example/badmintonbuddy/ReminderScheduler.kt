@@ -32,6 +32,8 @@ object AndroidAppContext {
         permissionLauncher: ActivityResultLauncher<String>
     ) {
         applicationContext = activity.applicationContext
+        // Voice scoring mutes its beep stream briefly; undo that if the last process died mid-mute.
+        BeepMuter.recoverLeftoverMute(activity.applicationContext)
         this.activity = activity
         this.permissionLauncher = permissionLauncher
     }
