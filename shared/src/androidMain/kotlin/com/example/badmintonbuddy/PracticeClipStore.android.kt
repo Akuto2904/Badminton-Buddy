@@ -1,11 +1,14 @@
 package com.example.badmintonbuddy
 
+import android.content.ContentResolver
 import android.media.MediaDataSource
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -106,6 +109,73 @@ actual object PracticeClipStore {
         }
     }
 
+    /**
+     * Encrypts a video the user picked (a content:// [uri]) straight from its input stream into private
+     * storage. No plaintext copy is written: bytes go stream → memory chunk → AES-GCM → `.clip.part`.
+     * The original video is only read, never modified. Throws [ClipImportException] with a user message.
+     */
+    internal suspend fun importUpload(uri: Uri): PracticeClip = withContext(Dispatchers.IO) {
+        val context = AndroidAppContext.applicationContext
+            ?: throw ClipImportException("App storage is not ready yet. Try again in a moment.")
+        val resolver = context.contentResolver
+        val (fileName, declaredSize) = queryNameAndSize(resolver, uri)
+        val clipDir = dir()
+        PracticeClipRules.uploadProblem(declaredSize, clipDir.usableSpace)?.let { throw ClipImportException(it) }
+
+        val id = UUID.randomUUID().toString()
+        val partial = File(clipDir, "$id.clip.part")
+        try {
+            val input = try {
+                resolver.openInputStream(uri)
+            } catch (e: Exception) {
+                throw ClipImportException(PracticeClipRules.UNREADABLE_VIDEO_MESSAGE, e)
+            } ?: throw ClipImportException(PracticeClipRules.UNREADABLE_VIDEO_MESSAGE)
+            val written = try {
+                input.use { ClipCrypto.encryptStream(it, partial, PracticeClipRules.MAX_UPLOAD_BYTES) }
+            } catch (e: ClipImportException) {
+                throw e
+            } catch (e: IOException) {
+                val outOfSpace = clipDir.usableSpace < PracticeClipRules.STORAGE_MARGIN_BYTES
+                throw ClipImportException(
+                    if (outOfSpace) PracticeClipRules.NO_STORAGE_MESSAGE else PracticeClipRules.UNREADABLE_VIDEO_MESSAGE, e
+                )
+            }
+            val target = File(clipDir, "$id.clip")
+            if (!partial.renameTo(target)) throw ClipImportException("Could not finalise the encrypted clip.")
+            mutex.withLock {
+                val existing = readIndex()
+                val clip = PracticeClip(
+                    id = id,
+                    title = PracticeClipRules.titleFromFileName(fileName, PracticeClipRules.defaultTitle(existing.size)),
+                    createdAtMillis = System.currentTimeMillis(),
+                    sizeBytes = written,
+                    source = ClipSource.UPLOADED
+                )
+                try {
+                    writeIndex(existing + clip)
+                } catch (e: Exception) {
+                    target.delete()
+                    throw ClipImportException("Couldn't save the clip details.", e)
+                }
+                clip
+            }
+        } finally {
+            partial.delete()
+        }
+    }
+
+    /** Display name and size from the provider; either may be missing. */
+    private fun queryNameAndSize(resolver: ContentResolver, uri: Uri): Pair<String?, Long?> = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null to null
+            val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+            val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
+            val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null
+            name to size?.takeIf { it >= 0 }
+        }
+    }.getOrNull() ?: (null to null)
+
     private fun readIndex(): List<PracticeClip> {
         val file = File(dir(), INDEX_FILE)
         if (!file.isFile) return emptyList()
@@ -159,6 +229,17 @@ internal object ClipCrypto {
     }
 
     fun encryptFile(source: File, length: Long, target: File) {
+        val written = source.inputStream().use { encryptStream(it, target, Long.MAX_VALUE) }
+        if (written != length) throw IOException("The recording changed while it was being saved.")
+    }
+
+    /**
+     * Encrypts [input] into [target] as a v2 clip (per-clip key wrapped by the Keystore key, 256 KB
+     * AES-256-GCM chunks). The stream length needn't be known: one chunk of look-ahead tells us which
+     * chunk is last for its AAD. Throws [ClipImportException] if the stream is empty or exceeds [maxBytes].
+     * Returns the number of plaintext bytes encrypted.
+     */
+    fun encryptStream(input: InputStream, target: File, maxBytes: Long): Long {
         val rawKey = ByteArray(ClipChunkLayout.DATA_KEY_SIZE).also(random::nextBytes)
         val dataKey = SecretKeySpec(rawKey, "AES")
         val wrapped = encryptBlob(rawKey)
@@ -166,24 +247,50 @@ internal object ClipCrypto {
         check(wrapped.size == ClipChunkLayout.WRAPPED_KEY_SIZE) { "Unexpected wrapped key size." }
 
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        val chunks = (length + ClipChunkLayout.PLAIN_CHUNK - 1) / ClipChunkLayout.PLAIN_CHUNK
-        val buffer = ByteArray(ClipChunkLayout.PLAIN_CHUNK)
+        var current = ByteArray(ClipChunkLayout.PLAIN_CHUNK)
+        var next = ByteArray(ClipChunkLayout.PLAIN_CHUNK)
         val iv = ByteArray(ClipChunkLayout.IV_SIZE)
-        DataInputStream(source.inputStream().buffered(1 shl 16)).use { input ->
+        try {
+            var currentSize = readChunk(input, current)
+            if (currentSize == 0) throw ClipImportException(PracticeClipRules.EMPTY_VIDEO_MESSAGE)
+            var total = 0L
+            var index = 0L
             target.outputStream().buffered(1 shl 16).use { out ->
                 out.write(MAGIC_V2)
                 out.write(wrapped)
-                for (index in 0 until chunks) {
-                    val size = minOf(ClipChunkLayout.PLAIN_CHUNK.toLong(), length - index * ClipChunkLayout.PLAIN_CHUNK).toInt()
-                    input.readFully(buffer, 0, size)
+                while (true) {
+                    total += currentSize
+                    if (total > maxBytes) throw ClipImportException(PracticeClipRules.tooLargeMessage(null))
+                    val nextSize = if (currentSize == ClipChunkLayout.PLAIN_CHUNK) readChunk(input, next) else 0
+                    val isLast = nextSize == 0
                     random.nextBytes(iv)
                     cipher.init(Cipher.ENCRYPT_MODE, dataKey, GCMParameterSpec(TAG_BITS, iv))
-                    cipher.updateAAD(ClipChunkLayout.aad(index, index == chunks - 1))
+                    cipher.updateAAD(ClipChunkLayout.aad(index, isLast))
                     out.write(iv)
-                    out.write(cipher.doFinal(buffer, 0, size))
+                    out.write(cipher.doFinal(current, 0, currentSize))
+                    if (isLast) break
+                    current = next.also { next = current }
+                    currentSize = nextSize
+                    index++
                 }
             }
+            return total
+        } finally {
+            // Wipe plaintext video from memory.
+            current.fill(0)
+            next.fill(0)
         }
+    }
+
+    /** Reads until [buffer] is full or the stream ends; returns the bytes read. */
+    private fun readChunk(input: InputStream, buffer: ByteArray): Int {
+        var filled = 0
+        while (filled < buffer.size) {
+            val read = input.read(buffer, filled, buffer.size - filled)
+            if (read < 0) break
+            filled += read
+        }
+        return filled
     }
 
     /** Reads the header and unwraps the clip key (one Keystore operation). */

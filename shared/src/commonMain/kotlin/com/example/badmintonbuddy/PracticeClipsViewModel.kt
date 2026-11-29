@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class PracticeClipsViewModel : ViewModel() {
@@ -44,6 +45,33 @@ class PracticeClipsViewModel : ViewModel() {
             is ClipCaptureResult.Failed -> result.message
         }
         refresh()
+    }
+
+    /** True while a picked video is being encrypted into the app; drives the "Saving…" state. */
+    var uploading by mutableStateOf(false)
+        private set
+
+    /** Runs a picked-video import. In viewModelScope so leaving the screen doesn't abandon it half-way. */
+    fun importUpload(import: suspend () -> PracticeClip) {
+        if (busy) return
+        busy = true
+        uploading = true
+        message = null
+        viewModelScope.launch {
+            try {
+                message = "Imported “${import().title}” securely."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ClipImportException) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Couldn't import the video securely: ${e.message ?: "unknown error"}"
+            } finally {
+                busy = false
+                uploading = false
+            }
+            refresh()
+        }
     }
 
     fun save(id: String, title: String, tag: String) = viewModelScope.launch {

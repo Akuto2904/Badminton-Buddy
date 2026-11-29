@@ -8,6 +8,7 @@ import android.media.MediaPlayer
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -121,6 +122,29 @@ actual fun rememberClipRecorder(onResult: (ClipCaptureResult) -> Unit): ClipReco
             }
         }
     )
+}
+
+/**
+ * System Photo Picker, videos only. It needs no storage permission; where the system picker is missing,
+ * the AndroidX contract falls back to the document picker, which is permission-free too. The picked Uri
+ * is read by [PracticeClipStore.importUpload] on the IO dispatcher.
+ */
+@Composable
+actual fun rememberClipUploader(onPicked: (suspend () -> PracticeClip) -> Unit): ClipRecorder {
+    val latestOnPicked by rememberUpdatedState(onPicked)
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        // Null means the user backed out of the picker: nothing to do.
+        if (uri != null) latestOnPicked { PracticeClipStore.importUpload(uri) }
+    }
+    return remember(launcher) {
+        ClipRecorder(unavailableReason = null) {
+            try {
+                launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            } catch (e: ActivityNotFoundException) {
+                latestOnPicked { throw ClipImportException("No app is available to choose a video.") }
+            }
+        }
+    }
 }
 
 @Composable

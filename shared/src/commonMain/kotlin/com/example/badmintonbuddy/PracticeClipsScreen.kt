@@ -49,6 +49,7 @@ fun PracticeClipsScreen(
     viewModel: PracticeClipsViewModel = practiceClipsViewModel()
 ) {
     val recorder = rememberClipRecorder(viewModel::onCaptureResult)
+    val uploader = rememberClipUploader(viewModel::importUpload)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -62,22 +63,34 @@ fun PracticeClipsScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Record your form", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Record or upload your form", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Clips stay private on this device, encrypted, and never go to your gallery.",
+                        "Clips stay private on this device, encrypted, and never go to your gallery. " +
+                            "Uploading makes an encrypted copy and leaves the original video untouched.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    val reason = recorder.unavailableReason
-                    if (reason != null) {
+                    listOfNotNull(recorder.unavailableReason, uploader.unavailableReason).distinct().forEach { reason ->
                         Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    } else {
-                        Button(
-                            enabled = !viewModel.busy,
-                            onClick = {
-                                viewModel.onRecordingStarted()
-                                recorder.launch()
-                            }
-                        ) { Text(if (viewModel.busy) "Saving…" else "Record a clip") }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (recorder.unavailableReason == null) {
+                            Button(
+                                enabled = !viewModel.busy,
+                                onClick = {
+                                    viewModel.onRecordingStarted()
+                                    recorder.launch()
+                                }
+                            ) { Text(if (viewModel.busy && !viewModel.uploading) "Saving…" else "Record a clip") }
+                        }
+                        if (uploader.unavailableReason == null) {
+                            OutlinedButton(
+                                enabled = !viewModel.busy,
+                                onClick = uploader.launch
+                            ) { Text(if (viewModel.uploading) "Saving…" else "Upload a video") }
+                        }
                     }
                 }
             }
@@ -93,7 +106,7 @@ fun PracticeClipsScreen(
         if (viewModel.clips.isEmpty()) {
             item {
                 Text(
-                    "No clips yet. Record a smash, serve or footwork pattern to review your technique.",
+                    "No clips yet. Record or upload a smash, serve or footwork pattern to review your technique.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -240,6 +253,7 @@ private fun ClipHeader(title: String, onBack: () -> Unit) {
 }
 
 private fun clipSubtitle(clip: PracticeClip): String = buildList {
+    add(clip.source.label)
     add(PracticeClipStore.formatDate(clip.createdAtMillis))
     if (clip.tag.isNotBlank()) add(clip.tag)
     if (clip.sizeBytes > 0) add(PracticeClipRules.formatSize(clip.sizeBytes))

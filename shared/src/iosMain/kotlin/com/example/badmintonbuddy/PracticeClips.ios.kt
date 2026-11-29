@@ -25,6 +25,13 @@ actual fun rememberClipRecorder(onResult: (ClipCaptureResult) -> Unit): ClipReco
 }
 
 @Composable
+actual fun rememberClipUploader(onPicked: (suspend () -> PracticeClip) -> Unit): ClipRecorder = remember {
+    ClipRecorder(unavailableReason = "Upload is available on Android") {
+        onPicked { throw ClipImportException("Upload is available on Android") }
+    }
+}
+
+@Composable
 actual fun EncryptedClipPlayer(clipId: String, modifier: Modifier) {
     Text("Playback is currently available on Android only.", modifier = modifier.padding(16.dp))
 }

@@ -35,8 +35,20 @@ data class PracticeClip(
     val title: String,
     val createdAtMillis: Long,
     val tag: String = "",
-    val sizeBytes: Long = 0
+    val sizeBytes: Long = 0,
+    /** Entries written before uploads existed have no source and were all recorded in-app. */
+    val source: ClipSource = ClipSource.RECORDED
 )
+
+/** How a clip got into the app; shown in the clip list subtitle. */
+@Serializable
+enum class ClipSource(val label: String) {
+    RECORDED("Recorded"),
+    UPLOADED("Uploaded")
+}
+
+/** A clip import that failed for a reason the user should see; [message] is shown as-is. */
+class ClipImportException(override val message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Encrypted, app-private storage for self-recorded practice clips.
@@ -70,6 +82,15 @@ class ClipRecorder(
 @Composable
 expect fun rememberClipRecorder(onResult: (ClipCaptureResult) -> Unit): ClipRecorder
 
+/**
+ * Remembers a launcher that lets the user pick an existing video (Android: the system Photo Picker, no
+ * storage permission). When a video is chosen, [onPicked] receives a suspend import job that encrypts it
+ * into private storage and throws [ClipImportException] with a user-facing message on failure.
+ * Cancelling the picker calls nothing.
+ */
+@Composable
+expect fun rememberClipUploader(onPicked: (suspend () -> PracticeClip) -> Unit): ClipRecorder
+
 /** Plays an encrypted clip, decrypting on the fly in memory. */
 @Composable
 expect fun EncryptedClipPlayer(clipId: String, modifier: Modifier = Modifier)
@@ -86,6 +107,38 @@ object PracticeClipRules {
     fun cleanTag(input: String): String = input.trim().replace(Regex("\\s+"), " ").take(MAX_TAG_LENGTH)
 
     fun defaultTitle(existingCount: Int): String = "Practice clip ${existingCount + 1}"
+
+    /** Largest video that can be uploaded. */
+    const val MAX_UPLOAD_BYTES = 500L * 1024 * 1024
+
+    /** Free space kept spare after an import so the device (and the clip index) never fills up. */
+    const val STORAGE_MARGIN_BYTES = 20L * 1024 * 1024
+
+    const val EMPTY_VIDEO_MESSAGE = "That video is empty (0 bytes), so it wasn't imported."
+    const val UNREADABLE_VIDEO_MESSAGE = "That video couldn't be read. Try another video, or download it to your phone first."
+    const val NO_STORAGE_MESSAGE = "Not enough free storage to import this video. Free up some space and try again."
+
+    /** "IMG_2041.mp4" → "IMG_2041"; any path and the last extension are dropped. */
+    fun titleFromFileName(fileName: String?, fallback: String): String {
+        val base = fileName.orEmpty().substringAfterLast('/').substringAfterLast('\\')
+        val dot = base.lastIndexOf('.')
+        return cleanTitle(if (dot > 0) base.substring(0, dot) else base, fallback)
+    }
+
+    fun tooLargeMessage(sizeBytes: Long?): String =
+        (sizeBytes?.let { "That video is ${formatSize(it)}. " } ?: "That video is too large. ") +
+            "Videos over ${formatSize(MAX_UPLOAD_BYTES)} can't be imported."
+
+    /**
+     * Why an upload of [sizeBytes] (null when the provider doesn't report one) can't go ahead with
+     * [freeBytes] of app storage, or null when it can. Unknown sizes are still capped while copying.
+     */
+    fun uploadProblem(sizeBytes: Long?, freeBytes: Long): String? = when {
+        sizeBytes == 0L -> EMPTY_VIDEO_MESSAGE
+        sizeBytes != null && sizeBytes > MAX_UPLOAD_BYTES -> tooLargeMessage(sizeBytes)
+        freeBytes < ClipChunkLayout.encryptedLength(sizeBytes ?: 0L) + STORAGE_MARGIN_BYTES -> NO_STORAGE_MESSAGE
+        else -> null
+    }
 
     fun sorted(clips: List<PracticeClip>): List<PracticeClip> =
         clips.sortedByDescending { it.createdAtMillis }
@@ -159,6 +212,12 @@ object ClipChunkLayout {
     fun chunkCount(encryptedLength: Long, headerSize: Int = MAGIC_SIZE): Long {
         val body = encryptedLength - headerSize
         return if (body <= 0) 0 else (body + CIPHER_CHUNK - 1) / CIPHER_CHUNK
+    }
+
+    /** Size on disk of a v2 clip holding [plainLength] bytes of video. */
+    fun encryptedLength(plainLength: Long): Long {
+        val plain = plainLength.coerceAtLeast(0)
+        return V2_HEADER_SIZE + (plain + PLAIN_CHUNK - 1) / PLAIN_CHUNK * OVERHEAD + plain
     }
 
     fun chunkIndexFor(plainPosition: Long): Long = plainPosition / PLAIN_CHUNK
