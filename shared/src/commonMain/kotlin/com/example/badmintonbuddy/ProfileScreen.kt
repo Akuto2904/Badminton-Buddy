@@ -503,7 +503,7 @@ private fun SavedTrainingHistoryCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 drillHistory.forEach { entry ->
-                    val roundedPace = ((entry.paceSeconds * 10).toInt() / 10.0)
+                    val roundedPace = formatIntervalSeconds(entry.paceSeconds.toDouble())
                     val speed = SessionMetrics.measuredSpeed(entry.averageSpeedMs)?.let { " • avg ${formatSpeed(it)}" }.orEmpty()
                     OutlinedCard(
                         onClick = { onOpenSession(entry.id) },

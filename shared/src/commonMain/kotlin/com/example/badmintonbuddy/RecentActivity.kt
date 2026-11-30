@@ -36,6 +36,6 @@ sealed interface RecentActivity {
             session.movesPerMinute?.let { SessionMetrics.formatRate(it) },
             session.movementPulses?.takeIf { session.movesPerMinute == null }?.let { "$it moves" },
             session.averageSpeedMs?.let { "avg ${formatSpeed(it)}" }
-        ).joinToString(" • ").ifEmpty { "Pace ${(session.paceSeconds * 10).toInt() / 10.0}s per move" }
+        ).joinToString(" • ").ifEmpty { "Pace ${formatIntervalSeconds(session.paceSeconds.toDouble())} s per move" }
     }
 }

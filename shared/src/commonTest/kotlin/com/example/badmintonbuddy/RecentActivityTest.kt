@@ -46,6 +46,6 @@ class RecentActivityTest {
         assertEquals("2m 05s • 24.0 moves/min • avg 2.4 m/s", RecentActivity.drillStats(detailed))
 
         val legacy = TrainingSessionDetail.from(drill(2, 1, detailed = false))
-        assertEquals("Pace 1.5s per move", RecentActivity.drillStats(legacy))
+        assertEquals("Pace 1.5 s per move", RecentActivity.drillStats(legacy))
     }
 }

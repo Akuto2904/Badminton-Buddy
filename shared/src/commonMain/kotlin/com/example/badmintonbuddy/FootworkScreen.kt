@@ -395,7 +395,7 @@ fun FootworkScreen(
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                         SpeedSummarySection(session.speedSummary)
                     }
-                    Text("Average pace: ${((config.intervalSeconds * 10).toInt() / 10.0)} s per move")
+                    Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
                     if (config.goalMode == DrillGoalMode.TIME) {
                         Text("Time per set: ${formatDuration(config.targetDurationSeconds)}")
                     }
@@ -408,6 +408,42 @@ fun FootworkScreen(
             }
         )
     }
+}
+
+/** "1.2", "2.0": one decimal, rounded (stored values can be 1.2000000476837158). */
+internal fun formatIntervalSeconds(seconds: Double): String {
+    val tenths = kotlin.math.round(seconds * 10).toLong()
+    return "${tenths / 10}.${tenths % 10}"
+}
+
+/**
+ * Plain-language preset summary, e.g. "20 reps × 2 sets • 1.5 s between changes • 4 corners: Front-Left, …".
+ * Unknown goal or direction names (from older data) are skipped rather than shown raw.
+ */
+internal fun drillPresetSummary(
+    goalMode: String,
+    targetReps: Long,
+    targetDurationSeconds: Long,
+    totalSets: Long,
+    intervalSeconds: Double,
+    directionsCsv: String
+): String {
+    val sets = if (totalSets == 1L) "1 set" else "$totalSets sets"
+    val goal = when (runCatching { DrillGoalMode.valueOf(goalMode) }.getOrNull()) {
+        DrillGoalMode.REPS -> "$targetReps reps × $sets"
+        DrillGoalMode.TIME -> "${formatDuration(targetDurationSeconds.toInt())} × $sets"
+        DrillGoalMode.CONTINUOUS -> "Endless"
+        null -> sets
+    }
+    val directions = directionsCsv.split(",")
+        .mapNotNull { token -> runCatching { CourtDirection.valueOf(token.trim()) }.getOrNull() }
+        .distinct()
+    val corners = when {
+        directions.isEmpty() || directions.size == CourtDirection.entries.size -> "All ${CourtDirection.entries.size} corners"
+        directions.size == 1 -> directions.single().displayName
+        else -> "${directions.size} corners: " + directions.joinToString(", ") { it.displayName }
+    }
+    return "$goal • ${formatIntervalSeconds(intervalSeconds)} s between changes • $corners"
 }
 
 @Composable
@@ -423,15 +459,10 @@ private fun SavedDrillPresetsCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Saved drill presets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                OutlinedButton(onClick = onSaveClick, enabled = !isDrillActive) {
-                    Text("Save preset")
-                }
+            // Title and button on separate lines, so neither gets squeezed at large text sizes.
+            Text("Saved drill presets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onSaveClick, enabled = !isDrillActive) {
+                Text("Save current setup as a preset")
             }
             if (presets.isEmpty()) {
                 Text(
@@ -444,7 +475,10 @@ private fun SavedDrillPresetsCard(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(preset.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${preset.goalMode} • ${preset.totalSets} set(s) • ${preset.intervalSeconds}s • ${preset.directionsCsv.replace(",", ", ")}",
+                            drillPresetSummary(
+                                preset.goalMode, preset.targetReps, preset.targetDurationSeconds,
+                                preset.totalSets, preset.intervalSeconds, preset.directionsCsv
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -618,7 +652,8 @@ private fun ChangeIntervalCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // The title takes the leftover width and wraps; the value badge never breaks.
+                Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Speed,
                         contentDescription = null,
@@ -636,7 +671,9 @@ private fun ChangeIntervalCard(
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = "${((intervalSeconds * 10).toInt() / 10.0)} s",
+                        text = "${formatIntervalSeconds(intervalSeconds.toDouble())} s",
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -698,10 +735,13 @@ private fun ChangeIntervalCard(
                     ) {
                         Text(
                             text = "Variance Window:",
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                             style = MaterialTheme.typography.labelMedium
                         )
                         Text(
                             text = "0 to ${formatVarianceSeconds(varianceSeconds)} s",
+                            maxLines = 1,
+                            softWrap = false,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary

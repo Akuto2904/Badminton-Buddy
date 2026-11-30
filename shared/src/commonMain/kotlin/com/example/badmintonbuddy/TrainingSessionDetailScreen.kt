@@ -112,7 +112,7 @@ private fun drillRows(d: TrainingSessionDetail): List<Pair<String, String>> = li
     "Sets completed" to "${d.totalSets}",
     "Reps completed" to "${d.totalReps}",
     "Active time" to (d.activeSeconds?.let(SessionMetrics::formatDuration) ?: NOT_RECORDED),
-    "Cue interval" to "${(d.paceSeconds * 10).toInt() / 10.0} s",
+    "Cue interval" to "${formatIntervalSeconds(d.paceSeconds.toDouble())} s",
     "Zones" to if (d.directions.isNotEmpty()) d.directions.joinToString { it.shortLabel } + " (${d.zonesCount})" else "${d.zonesCount}",
     "Fake cues" to when (d.fakeCuesEnabled) {
         null -> NOT_RECORDED
