@@ -16,6 +16,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | My Form Videos | Record clips with the system camera, or upload an existing video from the phone (Photo Picker, up to 500 MB; the original is left untouched). Clips are stored encrypted in app-private storage and played back in-app; the list shows whether each was Recorded or Uploaded. Clips can be renamed, tagged (e.g. Smash, Serve) and deleted. |
 | Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
 | Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), accessibility settings, and **Reset all app data** (behind a confirmation dialog). |
+| Backup & restore | Settings → **Backup & restore**: save everything to one password-encrypted `.bbbackup` file anywhere the system file picker reaches (Downloads, Google Drive…), optionally with form videos, and restore it on this or a new phone by **Merge** or **Replace**. No account or server. **Export history as CSV** saves `drills.csv` and `matches.csv` for spreadsheets. Android only; iOS shows "Backup is available on Android". |
 | Onboarding | The first launch asks for a player name (optional) and skill level, then opens Home. Later launches open Home directly. |
 
 ## Architecture
@@ -51,11 +52,39 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 
   Only Back on the Home tab exits the app. The bottom bar is hidden while a drill runs full-screen.
 
+## Backup and restore
+
+**Settings → Backup & restore** (Android). Everything goes through the Storage Access Framework (`CreateDocument` / `OpenDocument`), so the user picks where the file goes and no permission is needed.
+
+- **Back up now**: asks for a password (twice, show/hide toggle, warning that it can't be recovered), then a location. The default name is `BadmintonBuddy-backup-YYYY-MM-DD.bbbackup`. "Include form videos" is on by default, and the size estimate reads like "About 240 MB with videos, 1 MB without". The work runs on `Dispatchers.IO` with a step + percentage progress dialog and **Cancel**. A cancelled or failed backup deletes the partial file. "Last backup: <date>" (or "Never") is stored in settings.
+- **Restore from backup**: pick the file, enter the password. The whole file is decrypted and checked first (header, every chunk, ZIP CRCs, JSON, format version), and its videos are re-encrypted into a staging folder. Only then does a preview show the date, counts and size, with:
+  - **Merge**: adds only what isn't already here. Drills match on `completedAtMillis` + goal mode, sets, reps and zones. Matches match on creation time + the four player names (trimmed, case-insensitive). Presets match on name + settings; a same-named preset with different settings becomes "Name (2)". Bookmarks match on section ID, videos on clip ID. Settings stay unless "Also restore settings" is ticked.
+  - **Replace** (confirmed): wipes history, matches, presets and bookmarks, then restores the backup, including its settings. Form videos are replaced only if the backup contains videos; otherwise the phone's videos are kept.
+  - Atomic: all rows are written in **one SQLDelight transaction**. Staged videos are moved into place as its last step. If anything fails, the transaction rolls back, and old videos and the clip index are put back. Screens refresh straight away (SQLDelight flows, settings flows, and a restore event for the clip list).
+  - A backup from an older format imports with defaults for missing fields. A newer one is refused: "Update Badminton Buddy to restore this backup."
+- **Export history as CSV**: one ZIP (`BadmintonBuddy-history-YYYY-MM-DD.zip`) with `drills.csv` and `matches.csv`. It's one file rather than two because two save pickers in a row is clumsy. Readable headers, ISO-8601 local date-times, speeds in m/s to one decimal, RFC 4180 quoting, a UTF-8 BOM, and a `'` prefix on any cell starting with `=`, `+`, `-`, `@`, tab or CR (formula-injection guard).
+
+**File format** (`.bbbackup`):
+
+```
+header (plain, authenticated):  "BBBK" | container version u16 | PBKDF2 iterations u32 | salt length u8 | salt | chunk size u32
+body: AES-256-GCM chunks, each IV(12) + ciphertext + tag(16), AAD = header + chunk index (u64) + is-last (u8)
+plaintext = ZIP (stored entries):
+  manifest.json     format version, app version, DB schema version, creation time, item counts, includesVideos
+  settings.json     player name, skill level, budget, audio cues, reminders, dark mode, high contrast, text scale, spoken voice confirmations
+  data.json         drills (with session details and per-direction speeds), matches, presets, bookmarks; named JSON fields, all with defaults
+  clips/index.json  id, title, tag, date, size, Recorded/Uploaded   (only with videos)
+  clips/<id>.mp4    the video                                       (only with videos)
+```
+
+Code: `BackupModels.kt`, `BackupCrypto.kt`, `BackupZip.kt`, `BackupArchive.kt`, `BackupRestore.kt`, `HistoryCsv.kt`, `BackupUi.kt` (shared); `Backup.android.kt`, `BackupSection.android.kt`, plus the backup functions in `PracticeClipStore.android.kt`; `Backup.ios.kt` (stub).
+
 ## Security and privacy
 
 - **No personal account data**: the app collects no email address or password. The player name is optional.
 - **Practice clips**: stored only in `filesDir/practice_clips/`, never in the gallery or shared storage. Each file is encrypted in 256 KB AES-256-GCM chunks with a random per-clip key, and only that key is encrypted with a Keystore key (envelope encryption). This keeps playback fast, while the file still can't be decrypted without the device's Keystore. The per-clip key is held in app memory while a clip is being saved or played. Each chunk is bound to its position, so a tampered or cut-short file fails to play. Playback decrypts in memory, so no unencrypted copy is written to disk. The clip list (titles, tags, dates) is encrypted too.
-- **Backups**: `android:allowBackup="false"`. Keystore keys are tied to the device and are not backed up, so form videos do not survive an uninstall or move to another device.
+- **System backup is off**: `android:allowBackup="false"` and the data-extraction rules exclude everything, because Keystore keys are tied to the device. Moving to a new phone uses the app's own password-encrypted backup instead (see Backup and restore).
+- **App backups (`.bbbackup`)**: encrypted with a password the user chooses (8+ characters, entered twice), never with the Keystore, so a new phone can open them. The key is PBKDF2-HMAC-SHA256 (600,000 iterations, random 16-byte salt, derived off the main thread with cryptography-kotlin) → AES-256-GCM. The file is written in 256 KB chunks like form videos, each with a random IV and AAD = header + chunk index + is-last flag, so a wrong password, edited byte, reordered or missing chunk, or a truncated file is rejected ("Wrong password or damaged file.") before anything changes. The password is never stored; **a forgotten password means the backup can't be recovered**. Videos are decrypted chunk by chunk straight into the encrypted backup stream, and on restore re-encrypted with the new phone's Keystore-wrapped keys; no plaintext touches disk. Backups don't include the YouTube cache, Keystore material, onboarding state or any leftover account data. CSV exports are plain text by design (no passwords or videos).
 - **Not encrypted**: the SQLDelight training database (drill history, presets, bookmarks, video cache) is app-private SQLite but not encrypted. Settings such as player name and skill level are stored in plain app-private preferences.
 - **Voice scoring**: the microphone is used only while voice scoring is on or after the mic button is tapped, and only while the Scorekeeping screen is visible. Listening stops when you switch it off, leave the screen, or the app goes to the background (including the screen being turned off); it resumes when you come back with the switch still on. The app never listens in the background. Audio goes only to the speech recogniser to recognise score commands and is never recorded or saved by the app. Offline/on-device recognition is requested; on devices without it, the system speech service (usually Google) may process audio online under its own privacy terms.
 - **Permissions**: internet, network state (to detect offline mode for tutorials), notifications (asked at runtime), boot-completed (to restore reminders), and microphone (`RECORD_AUDIO`, asked at runtime only when you turn voice scoring on, after an explanation; denying it leaves tap scoring unchanged). There is no `CAMERA` permission, because recording is done by the system camera app.
@@ -91,7 +120,7 @@ See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual d
 ## Known limitations and platform scope
 
 - **Android is the primary target.** On iOS, practice-clip recording/upload/playback and the accelerometer are stubs that explain they are unavailable. The rest of the app is shared.
-- **Data is device-only**: there is no cloud sync or backup. Reinstalling the app removes history, settings and form videos.
+- **Data is device-only**: there is no cloud sync. Reinstalling the app removes history, settings and form videos unless you restore a `.bbbackup` file (Settings → Backup & restore). Backup is Android-only for now. Backups over 4 GB (plain ZIP limit) are refused; back up without videos instead.
 - **Recording depends on the device's camera app.** Devices without a camera or camera app show a message instead of the Record button working.
 - **Video search depends on the YouTube API key and its daily quota.** Cached results are listed offline; otherwise the written guides are the offline content.
 - **iOS is compile-verified, not runtime-tested.** iOS source compilation is verified through the KMP `commonMain`/`iosMain` target configuration (`:shared:allTests` compiles and runs the common tests for the iOS simulator); runtime execution of the app was tested on Android.

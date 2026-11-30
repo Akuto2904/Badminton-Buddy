@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 174 test functions run on the Android host (164 common + 10 Android host), 0 failures |
+| `:shared:allTests` | Passed: 209 test functions run on the Android host (195 common + 14 Android host), 0 failures. Backup & restore added 35: format/crypto (16), merge/settings (9), CSV (6), host database (4) |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
@@ -151,6 +151,18 @@ Device run (2026-11-29, Pixel 7, Android 17 / API 37, Google on-device recognise
 - Passed: 2 minutes 7 s of silence in one session, with no restarts, no recogniser sounds, "Listening…" steady, and `KEEP_SCREEN_ON` holding the screen past its 60 s timeout. Commands spoken from the phone's speaker by a separate TTS ("point to player one/two", "switch server", "undo") were scored. The app's own confirmations echoed back 1.1–1.2 s after speech ended and were dropped by the 1.5 s grace period. Rotation kept the same session. Home stopped the microphone and returning resumed it. Back then reopening Start Match resumed listening. Switching off stopped it and cleared `KEEP_SCREEN_ON`. Media and notification streams were unmuted afterwards.
 - Found and fixed during the run: (1) muting the media stream did nothing, because the recogniser's sounds play on the notification stream; and a reinstall in the middle of a 0.6 s mute left media muted. Now the segmented path never mutes, the fallback mutes only the notification stream, and a saved flag unmutes on the next launch after a kill. (2) `KeepScreenOn()` left `FLAG_KEEP_SCREEN_ON` stuck after the app had been in the background, so it now sets and clears the window flag directly. (3) A 500 ms echo window was too short; it is now 1.5 s.
 - Fallback (forced for testing): sessions timed out every ~5.6 s despite the long-silence extras. Start sounds were muted, but stop sounds start ~0.3 s before the app hears about the timeout, so they are only partly muted. Speech played from the phone's own speaker wasn't recognised in this mode (the recogniser cancels the device's playback), so fallback recognition still needs a real voice on an Android 12 or older phone.
+
+**Backup & restore (Settings → Backup & restore)**
+- [ ] Back up **with** videos to Downloads, and **without** videos to Google Drive. The size estimate is shown first, progress shows a step and percentage, and "Last backup" updates.
+- [ ] Open a `.bbbackup` file in a hex viewer or text editor: it starts with `BBBK`, and no names, titles or JSON are readable.
+- [ ] Uninstall, reinstall and restore (Replace) from each file: history (with session details and speeds), matches and head-to-head, presets, bookmarks and settings are back, and with the video backup every form video plays with its title, tag, date and Recorded/Uploaded label.
+- [ ] Wrong password: "Wrong password or damaged file." appears in the password dialog and nothing changes.
+- [ ] Cancel mid-export (with videos): the partial file is gone from Downloads/Drive and "Last backup" doesn't change.
+- [ ] Merge the same backup twice: the second time adds 0 of everything (no duplicate drills, matches, presets, bookmarks or videos). A preset renamed on a clash shows as "Name (2)".
+- [ ] Merge without "Also restore settings": name, level and display settings stay as they were. With it ticked, they change.
+- [ ] Replace: the confirmation dialog appears, then only the backup's data remains. Every screen (Training History, Profile, presets, bookmarks, Form Videos, Settings) updates without restarting the app.
+- [ ] Export history as CSV, then open `drills.csv` and `matches.csv` from the ZIP in Google Sheets or Excel: readable headers, ISO local dates, speeds like `2.3`, and a player named `=1+1` shows as text, not a formula.
+- [ ] TalkBack: each row (Back up now, Include form videos, Restore, Export CSV) is read as a single control with its label, and the progress percentage is announced.
 
 **Navigation and accessibility**
 - [ ] Press system Back from each sub-screen (Warm-Up, Form Videos list, a clip, an equipment guide, a technique category, Settings). From a clip it returns to the clip list; elsewhere it returns to the tab. From the Technique, Footwork or Profile tab, Back returns to Home. Only Back on Home exits the app.
