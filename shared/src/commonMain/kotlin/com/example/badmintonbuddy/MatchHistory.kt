@@ -114,7 +114,7 @@ object HeadToHead {
         }
     }
 
-    private fun normalize(name: String) = name.trim().replace(Regex("\\s+"), " ").lowercase()
+    internal fun normalize(name: String) = name.trim().replace(Regex("\\s+"), " ").lowercase()
 
     fun summarize(matches: List<SavedMatch>): List<HeadToHeadRecord> =
         matches.filter { it.sets.isNotEmpty() }

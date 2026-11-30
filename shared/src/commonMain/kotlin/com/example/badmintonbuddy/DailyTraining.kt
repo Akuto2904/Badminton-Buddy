@@ -5,6 +5,9 @@ import kotlin.random.Random
 /** The device's current UTC offset in milliseconds (includes daylight saving). */
 expect fun localUtcOffsetMillis(): Long
 
+/** The device time zone's UTC offset in force at [utcMillis] (so past dates use their own daylight saving). */
+expect fun localUtcOffsetMillisAt(utcMillis: Long): Long
+
 /** Today's recommendation on the Home dashboard. */
 enum class DailyTraining(val title: String, val subtitle: String, val action: String) {
     FOOTWORK("Footwork fundamentals", "Shadow movement • Set your own pace", "Start a footwork drill"),
