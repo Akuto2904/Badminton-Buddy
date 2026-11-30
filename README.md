@@ -186,6 +186,25 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 
 See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual demo checklist and the bugs fixed.
 
+## Continuous integration
+
+[![CI](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml/badge.svg?branch=no-accounts)](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml)
+
+The badge only shows for people with access, because the repository is private.
+
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every push to `no-accounts`, on pull requests, and on demand (**Actions → CI → Run workflow**). A newer push cancels the run already in progress. On `ubuntu-latest` with JDK 17 it:
+
+1. checks that the Gradle wrapper hasn't been tampered with;
+2. runs `./gradlew :shared:testAndroidHostTest`, which covers the common tests and the Android host database tests (iOS targets can't build on Linux, so they are skipped);
+3. builds `./gradlew :androidApp:assembleDebug` with no YouTube API key, so video search shows its "API key not configured" state;
+4. runs `:androidApp:lintDebug`, which is informational only and never fails the run.
+
+No secrets are needed. There is no iOS job: macOS minutes cost 10 times as much on a private repo. The workflow file explains how to add a manual-only macOS job.
+
+**Downloading the APK:** open the run under the **Actions** tab and scroll to **Artifacts**. Download `badminton-buddy-debug-<short-sha>` (kept for 14 days), unzip it and install `Badminton Buddy-debug.apk`.
+
+**When tests fail:** the same run uploads `test-reports-<short-sha>`. Unzip it and open `reports/tests/testAndroidHostTest/index.html`. That page lists failed tests by class, and each one links to its stack trace and output. The failing step's log also names the test. The lint report is uploaded as `lint-report-<short-sha>`.
+
 ## Known limitations and platform scope
 
 - **Android is the primary target.** On iOS, practice-clip recording/upload/playback and the accelerometer are stubs that explain they are unavailable. The rest of the app is shared.

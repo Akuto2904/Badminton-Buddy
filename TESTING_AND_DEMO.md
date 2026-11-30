@@ -56,6 +56,8 @@ Not covered by automated tests: Keystore encryption and decryption, camera captu
 
 ## Manual device checks for the demo
 
+Before testing on device, check the latest CI run is green.
+
 These checks are a checklist for the presentation device; they have not all been run.
 
 **Startup, upgrade and app data**
