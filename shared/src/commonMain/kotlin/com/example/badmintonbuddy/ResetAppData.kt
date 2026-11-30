@@ -19,12 +19,15 @@ import kotlinx.coroutines.launch
 /**
  * Erases everything the app stores on this device: training and match history, drill presets,
  * bookmarks, the tutorial cache, form videos and settings. Settings go last, because clearing them
- * turns onboarding back on, which is what sends the app back to the welcome screen.
+ * turns onboarding back on, which is what sends the app back to the welcome screen. The automatic
+ * backup snapshot is then rewritten (empty), so the next launch doesn't restore what was erased.
  */
 suspend fun resetAllAppData() {
     DatabaseProvider.repository?.deleteAllData()
     PracticeClipStore.deleteAll()
     SettingsRepository.resetAll()
+    // Replace the automatic-backup snapshot now, so a relaunch can't restore the erased data.
+    refreshAutoBackupNow()
 }
 
 /** "Reset all app data" button with a confirmation dialog. */

@@ -11,7 +11,9 @@ import com.example.badmintonbuddy.db.SavedDrillPreset
 import com.example.badmintonbuddy.db.SavedTrainingSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 
 /**
@@ -210,6 +212,22 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    /** True when there is any history, match, preset or bookmark (the tutorial cache doesn't count). */
+    suspend fun hasUserData(): Boolean = withContext(Dispatchers.Default) {
+        queries.countBackedUpRows().executeAsOne() > 0L
+    }
+
+    /**
+     * Emits after every change to a backed-up table (drills, matches, presets, bookmarks), but not
+     * for the current state on collection. Nothing is queried; only table change notifications.
+     */
+    fun observeBackedUpChanges(): Flow<Unit> = merge(
+        queries.selectAllDrills().asFlow().drop(1),
+        queries.selectAllDrillPresets().asFlow().drop(1),
+        queries.selectAllTrainingSections().asFlow().drop(1),
+        database.matchHistoryQueries.selectAllMatches().asFlow().drop(1)
+    ).map { }
+
     /** Every row that goes into a backup (not the tutorial cache), read in one consistent transaction. */
     suspend fun backupSnapshot(): BackupData = withContext(Dispatchers.Default) {
         database.transactionWithResult {
@@ -280,13 +298,18 @@ class DrillHistoryRepository private constructor(
      * presets and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
      * clip store moves staged videos into place there); if it or any row fails, every change rolls
      * back and the exception is rethrown. [afterRow] is a test hook called after each inserted row.
+     * With [requireEmpty] the transaction first checks that there is no user data and throws
+     * [IllegalStateException] (changing nothing) if there is, so an automatic restore never lands on
+     * top of data written in the meantime.
      */
     suspend fun applyRestore(
         plan: RestorePlan,
         afterRow: (Int) -> Unit = {},
+        requireEmpty: Boolean = false,
         beforeCommit: () -> Unit = {}
     ) = withContext(Dispatchers.Default) {
         database.transaction {
+            check(!requireEmpty || queries.countBackedUpRows().executeAsOne() == 0L) { "The database already has data" }
             if (plan.wipeFirst) {
                 queries.deleteAllDrills()
                 queries.deleteAllDrillPresets()

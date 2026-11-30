@@ -1,7 +1,11 @@
 package com.example.badmintonbuddy
 
 import com.russhwolf.settings.Settings
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -102,6 +106,13 @@ open class SettingsStore internal constructor(
         textScale = textScale.value,
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value
     )
+
+    /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
+    fun backedUpChanges(): Flow<Unit> = merge(
+        playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
+        remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
+        voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1)
+    ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
     fun restoreBackupSettings(settings: BackupSettings) {

@@ -200,3 +200,10 @@ SELECT *
 FROM CachedTutorialVideo
 WHERE category = ?
 ORDER BY position ASC;
+
+-- Automatic backup: rows that count as user data (the tutorial cache does not).
+countBackedUpRows:
+SELECT (SELECT COUNT(*) FROM DrillHistory)
+     + (SELECT COUNT(*) FROM SavedDrillPreset)
+     + (SELECT COUNT(*) FROM SavedTrainingSection)
+     + (SELECT COUNT(*) FROM MatchRecord);

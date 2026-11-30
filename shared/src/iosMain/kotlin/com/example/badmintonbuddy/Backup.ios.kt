@@ -9,3 +9,6 @@ import androidx.compose.runtime.Composable
 actual fun BackupRestoreSection() {
     Text("Backup is available on Android", style = MaterialTheme.typography.bodyMedium)
 }
+
+/** iOS has no automatic backup snapshot yet. */
+actual suspend fun refreshAutoBackupNow() {}
