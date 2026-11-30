@@ -1,19 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: allowBackup="false" does not stop device-to-device transfer, so exclude everything.
-     Form videos are bound to this device's Keystore and would be unreadable elsewhere anyway. -->
+<!-- Android 12+ Auto Backup and device-to-device transfer.
+     Only filesDir/auto_backup/ is copied: a consistent snapshot of training data and settings that
+     the app keeps up to date (snapshot.json, settings.json). Because <include> is used, everything
+     else is excluded: the live database (badminton.db and its -wal/-shm files, which could be copied
+     mid-write), all SharedPreferences (settings travel inside the snapshot), practice_clips/ (form
+     videos encrypted with this phone's Keystore key, unreadable elsewhere), caches, the YouTube
+     tutorial cache, and any leftover credential files. Temp files in auto_backup/staging/ are excluded.
+     disableIfNoEncryptionCapabilities: upload only when Google can end-to-end encrypt the backup
+     (the phone has a screen lock). -->
 <data-extraction-rules>
-    <cloud-backup>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
+        <include domain="file" path="auto_backup/" />
+        <exclude domain="file" path="auto_backup/staging/" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" />
-        <exclude domain="file" />
-        <exclude domain="database" />
-        <exclude domain="sharedpref" />
-        <exclude domain="external" />
+        <include domain="file" path="auto_backup/" />
+        <exclude domain="file" path="auto_backup/staging/" />
     </device-transfer>
 </data-extraction-rules>

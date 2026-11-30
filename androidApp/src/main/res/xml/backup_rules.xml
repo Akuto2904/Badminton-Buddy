@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and below (see data_extraction_rules.xml for Android 12+).
+     Only filesDir/auto_backup/ (the snapshot) is backed up; with an <include>, everything else is
+     excluded: the live database and its -wal/-shm files, SharedPreferences, practice_clips/
+     (Keystore-encrypted form videos), caches and any leftover credential files.
+     requireFlags="clientSideEncryption" (Android 9+): only back up when the backup is end-to-end
+     encrypted with the screen lock. Android 7-8 ignore the flag. -->
+<full-backup-content>
+    <include domain="file" path="auto_backup/" requireFlags="clientSideEncryption" />
+    <exclude domain="file" path="auto_backup/staging/" />
+</full-backup-content>

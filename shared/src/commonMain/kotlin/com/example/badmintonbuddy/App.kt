@@ -1,6 +1,11 @@
 package com.example.badmintonbuddy
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -55,6 +60,8 @@ fun App(youtubeApiKey: String = "") {
     val highContrastEnabled by SettingsRepository.highContrastMode.collectAsState()
     val darkModeEnabled by SettingsRepository.darkModeEnabled.collectAsState()
     val textScale by SettingsRepository.textScale.collectAsState()
+    val restoreChecking by AutoRestoreStatus.checking.collectAsState()
+    val restoreMessage by AutoRestoreStatus.message.collectAsState()
 
     val forestLight = lightColorScheme(
         primary = Color(0xFF00634B),
@@ -121,8 +128,22 @@ fun App(youtubeApiKey: String = "") {
             // Screen ViewModels (scoreboard, drill, etc.) live in a store that is cleared when app
             // data is reset, so in-progress state never outlives the data it belongs to.
             CompositionLocalProvider(LocalViewModelStoreOwner provides screenViewModels) {
+                // Shown once, after an automatic restore on a new install.
+                restoreMessage?.let { text ->
+                    AlertDialog(
+                        onDismissRequest = AutoRestoreStatus::dismissMessage,
+                        title = { Text("Welcome back") },
+                        text = { Text(text, style = MaterialTheme.typography.bodyMedium) },
+                        confirmButton = { TextButton(onClick = AutoRestoreStatus::dismissMessage) { Text("OK") } }
+                    )
+                }
                 // First launch (or after a reset): onboarding, then Home. Later launches open Home.
-                if (!onboardingComplete) {
+                if (!onboardingComplete && restoreChecking) {
+                    // A fresh install may be restoring its automatic backup; onboarding waits for that.
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    }
+                } else if (!onboardingComplete) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = MaterialTheme.colorScheme.background

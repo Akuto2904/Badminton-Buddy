@@ -25,8 +25,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AndroidAppContext.attach(this, notificationPermissionLauncher)
         DatabaseProvider.init(createDatabaseDriverFactory(applicationContext))
+        // Restores the automatic backup on a fresh install (off the main thread), then keeps it fresh.
+        AutoBackup.start(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
         setContent { App(youtubeApiKey = BuildConfig.YOUTUBE_API_KEY) }
+    }
+
+    override fun onStop() {
+        AutoBackup.onAppBackgrounded()
+        super.onStop()
     }
 
     override fun onDestroy() {
