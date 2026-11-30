@@ -64,6 +64,26 @@ SELECT *
 FROM DrillHistory
 ORDER BY completedAtMillis DESC;
 
+-- Progress: drills completed at or after a time. The ownerEmail = 'local' term (true for every row,
+-- see 8.sqm) lets SQLite use the DrillHistory_owner (ownerEmail, completedAtMillis) index.
+selectDrillsSince:
+SELECT *
+FROM DrillHistory
+WHERE ownerEmail = 'local' AND completedAtMillis >= :fromMillis
+ORDER BY completedAtMillis DESC;
+
+-- Progress streaks: every drill time (one column, so it stays cheap for long histories).
+selectDrillTimes:
+SELECT completedAtMillis
+FROM DrillHistory;
+
+-- Pace of the most recent drill, for "Train this corner".
+selectLatestPace:
+SELECT paceSeconds
+FROM DrillHistory
+ORDER BY completedAtMillis DESC
+LIMIT 1;
+
 selectDrillById:
 SELECT *
 FROM DrillHistory

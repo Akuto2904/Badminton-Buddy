@@ -198,4 +198,22 @@ class SettingsStoreTest {
         assertFalse(map.hasKey("text_scale"), "old key names removed")
         assertFalse(map.hasKey("practice_reminders_enabled"))
     }
+
+    @Test
+    fun progressRangePersistsAndTravelsInBackups() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertEquals(ProgressRange.LAST_12_WEEKS, settings.progressRange.value)
+        settings.setProgressRange(ProgressRange.ALL_TIME)
+        assertEquals(ProgressRange.ALL_TIME, loaded(map).progressRange.value)
+        assertEquals("ALL_TIME", settings.backupSettings().progressRange)
+
+        val other = loaded()
+        other.restoreBackupSettings(BackupSettings(progressRange = "LAST_4_WEEKS"))
+        assertEquals(ProgressRange.LAST_4_WEEKS, other.progressRange.value)
+        other.restoreBackupSettings(BackupSettings(progressRange = null))
+        assertEquals(ProgressRange.LAST_4_WEEKS, other.progressRange.value, "older backups leave it alone")
+        map.values["progress_range"] = "BOGUS"
+        assertEquals(ProgressRange.LAST_12_WEEKS, loaded(map).progressRange.value)
+    }
 }

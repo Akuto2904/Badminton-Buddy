@@ -45,6 +45,18 @@ SELECT *
 FROM MatchRecord
 ORDER BY updatedAtMillis DESC;
 
+-- Progress: matches last played at or after a time (uses MatchRecord_owner; every row is 'local', see 8.sqm).
+selectMatchesUpdatedSince:
+SELECT *
+FROM MatchRecord
+WHERE ownerEmail = 'local' AND updatedAtMillis >= :fromMillis
+ORDER BY updatedAtMillis DESC;
+
+-- Progress streaks: when each match was started and last played.
+selectMatchTimes:
+SELECT createdAtMillis, updatedAtMillis
+FROM MatchRecord;
+
 selectMatchById:
 SELECT *
 FROM MatchRecord

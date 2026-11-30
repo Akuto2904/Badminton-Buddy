@@ -166,7 +166,8 @@ data class BackupSettings(
     @SerialName("darkMode") val darkModeEnabled: Boolean? = null,
     @SerialName("highContrast") val highContrastMode: Boolean? = null,
     @SerialName("textScale") val textScale: Float? = null,
-    @SerialName("voiceSpokenConfirmations") val voiceConfirmationsSpoken: Boolean? = null
+    @SerialName("voiceSpokenConfirmations") val voiceConfirmationsSpoken: Boolean? = null,
+    @SerialName("progressRange") val progressRange: String? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

@@ -85,6 +85,15 @@ open class SettingsStore internal constructor(
     private val _voiceConfirmationsSpoken = MutableStateFlow(true)
     val voiceConfirmationsSpoken: StateFlow<Boolean> = _voiceConfirmationsSpoken.asStateFlow()
 
+    /** Progress screen range (a [ProgressRange] name). Travels in backups. */
+    private val _progressRange = MutableStateFlow(ProgressRange.DEFAULT)
+    val progressRange: StateFlow<ProgressRange> = _progressRange.asStateFlow()
+
+    fun setProgressRange(range: ProgressRange) {
+        store.putString(KEY_PROGRESS_RANGE, range.name)
+        _progressRange.value = range
+    }
+
     /** When the last backup finished on this phone; null = never. Not included in backups. */
     private val _lastBackupMillis = MutableStateFlow<Long?>(null)
     val lastBackupMillis: StateFlow<Long?> = _lastBackupMillis.asStateFlow()
@@ -104,14 +113,15 @@ open class SettingsStore internal constructor(
         darkModeEnabled = darkModeEnabled.value,
         highContrastMode = highContrastMode.value,
         textScale = textScale.value,
-        voiceConfirmationsSpoken = voiceConfirmationsSpoken.value
+        voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
+        progressRange = progressRange.value.name
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
     fun backedUpChanges(): Flow<Unit> = merge(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
         remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
-        voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1)
+        voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1)
     ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
@@ -124,6 +134,7 @@ open class SettingsStore internal constructor(
         settings.highContrastMode?.let(::setHighContrastMode)
         settings.textScale?.let(::setTextScale)
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
+        settings.progressRange?.let { setProgressRange(ProgressRange.fromName(it)) }
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
     }
 
@@ -139,6 +150,7 @@ open class SettingsStore internal constructor(
         _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
+        _progressRange.value = ProgressRange.fromName(store.getString(KEY_PROGRESS_RANGE))
         _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
@@ -288,6 +300,7 @@ open class SettingsStore internal constructor(
         private const val KEY_SINGLE_PROFILE = "single_profile_settings"
         private const val KEY_VOICE_CONFIRMATIONS = "voice_spoken_confirmations"
         private const val KEY_LAST_BACKUP = "last_backup_millis"
+        private const val KEY_PROGRESS_RANGE = "progress_range"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

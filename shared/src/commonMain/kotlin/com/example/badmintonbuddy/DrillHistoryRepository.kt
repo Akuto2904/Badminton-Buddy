@@ -11,6 +11,8 @@ import com.example.badmintonbuddy.db.SavedDrillPreset
 import com.example.badmintonbuddy.db.SavedTrainingSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -95,6 +97,29 @@ class DrillHistoryRepository private constructor(
             .asFlow()
             .mapToOne(Dispatchers.Default)
             .map { it.totalLifetimeReps ?: 0L }
+
+    /**
+     * Everything the Progress screen needs from [fromMillis] on (0 = all time), plus every drill and
+     * match time for streaks. Re-emits whenever a drill or match is saved, so the screen refreshes
+     * after the player returns from one. Rows are read and mapped off the main thread.
+     */
+    fun observeProgressData(fromMillis: Long): Flow<ProgressData> {
+        val matchQueries = database.matchHistoryQueries
+        return combine(
+            queries.selectDrillsSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
+            matchQueries.selectMatchesUpdatedSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
+            queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
+            matchQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default),
+            queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default)
+        ) { drills, matches, drillTimes, matchTimes, latestPace ->
+            ProgressData(
+                sessions = drills.map(TrainingSessionDetail::from),
+                matches = matches.map(SavedMatch::from),
+                activityMillis = drillTimes + matchTimes.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) },
+                latestPaceSeconds = latestPace?.toFloat()
+            )
+        }.flowOn(Dispatchers.Default)
+    }
 
     suspend fun saveDrillPreset(name: String, config: DrillConfig) {
         val directionsCsv = config.selectedDirections.joinToString(",") { it.name }
@@ -400,6 +425,15 @@ class DrillHistoryRepository private constructor(
         }
     }
 }
+
+data class ProgressData(
+    val sessions: List<TrainingSessionDetail>,
+    val matches: List<SavedMatch>,
+    /** Every drill and match time (all history), for streaks. */
+    val activityMillis: List<Long>,
+    /** Pace of the most recent drill; null with no history. */
+    val latestPaceSeconds: Float?
+)
 
 data class CachedTutorials(
     val videos: List<YouTubeVideoItem>,
