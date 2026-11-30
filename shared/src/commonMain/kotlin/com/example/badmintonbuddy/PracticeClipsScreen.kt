@@ -25,6 +25,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +50,9 @@ fun PracticeClipsScreen(
     onOpenClip: (String) -> Unit,
     viewModel: PracticeClipsViewModel = practiceClipsViewModel()
 ) {
+    // A restore from backup changes the clips behind this (activity-scoped) view model.
+    val restores by AppDataEvents.restores.collectAsState()
+    LaunchedEffect(restores) { if (restores > 0) viewModel.refresh() }
     val recorder = rememberClipRecorder(viewModel::onCaptureResult)
     val uploader = rememberClipUploader(viewModel::importUpload)
 

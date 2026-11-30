@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Person
@@ -325,6 +326,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
                     onValueChange = { SettingsRepository.setTextScale(it) },
                     valueRange = 0.85f..1.4f
                 )
+            }
+        }
+        item {
+            SettingsSection("Backup & restore", { Icon(Icons.Default.Backup, contentDescription = null) }) {
+                BackupRestoreSection()
             }
         }
         item {

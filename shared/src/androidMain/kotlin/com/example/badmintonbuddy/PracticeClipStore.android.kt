@@ -176,6 +176,140 @@ actual object PracticeClipStore {
         }
     }.getOrNull() ?: (null to null)
 
+    // ---------- backup & restore ----------
+
+    private const val STAGING_DIR = "practice_clips_restore"
+    private const val REPLACED_DIR = "practice_clips_replaced"
+
+    private fun appFilesDir(): File =
+        checkNotNull(AndroidAppContext.applicationContext) { "App storage is not ready yet." }.filesDir
+
+    /** Size of a stored clip's video, worked out from the encrypted file's length and header. */
+    internal fun plainSize(id: String): Long {
+        require(isValidId(id))
+        val file = File(dir(), "$id.clip")
+        val magic = ByteArray(ClipChunkLayout.MAGIC_SIZE)
+        RandomAccessFile(file, "r").use { it.readFully(magic) }
+        val headerSize = if (magic.contentEquals(ClipCrypto.MAGIC_V2)) ClipChunkLayout.V2_HEADER_SIZE else ClipChunkLayout.MAGIC_SIZE
+        return ClipChunkLayout.plainLength(file.length(), headerSize)
+    }
+
+    /**
+     * Decrypts a stored clip chunk by chunk straight into [out] (the encrypted backup stream); no
+     * plaintext touches disk and at most one 256 KB chunk is in memory.
+     */
+    internal fun copyPlain(id: String, out: BackupOutput) {
+        require(isValidId(id))
+        RandomAccessFile(File(dir(), "$id.clip"), "r").use { raf ->
+            val clipKey = ClipCrypto.openClipKey(raf)
+            val length = raf.length()
+            val count = ClipChunkLayout.chunkCount(length, clipKey.headerSize)
+            val cipher = ClipCrypto.newCipher()
+            val buffer = ByteArray(ClipChunkLayout.CIPHER_CHUNK)
+            for (index in 0 until count) {
+                val start = ClipChunkLayout.chunkOffset(index, clipKey.headerSize)
+                val size = minOf(ClipChunkLayout.CIPHER_CHUNK.toLong(), length - start).toInt()
+                raf.seek(start)
+                raf.readFully(buffer, 0, size)
+                val data = if (size == buffer.size) buffer else buffer.copyOf(size)
+                val plain = ClipCrypto.decryptChunk(cipher, data, index, index == count - 1, clipKey.key)
+                out.write(plain)
+                plain.fill(0)
+            }
+        }
+    }
+
+    /**
+     * A fresh, empty folder for clips being restored. If a previous restore was interrupted while old
+     * clips were set aside, they are put back first.
+     */
+    internal fun newStagingDir(): File {
+        val replaced = File(appFilesDir(), REPLACED_DIR)
+        replaced.listFiles()?.forEach { file ->
+            val original = File(dir(), file.name)
+            if (!original.exists()) file.renameTo(original)
+        }
+        replaced.deleteRecursively()
+        return File(appFilesDir(), STAGING_DIR).apply { deleteRecursively(); mkdirs() }
+    }
+
+    /** Re-encrypts one restored video into [staging] with this phone's Keystore-wrapped keys. */
+    internal fun stageClip(staging: File, id: String, size: Long, input: InputStream) {
+        if (!isValidId(id)) throw BackupException(BackupMessages.WRONG_PASSWORD_OR_DAMAGED)
+        if (staging.usableSpace < ClipChunkLayout.encryptedLength(size) + PracticeClipRules.STORAGE_MARGIN_BYTES) {
+            throw BackupException("Not enough free storage to restore the form videos. Free up some space and try again.")
+        }
+        val target = File(staging, "$id.clip")
+        val written = try {
+            ClipCrypto.encryptStream(input, target, size)
+        } catch (e: ClipImportException) {
+            throw BackupException(BackupMessages.WRONG_PASSWORD_OR_DAMAGED, e)
+        }
+        if (written != size) throw BackupException(BackupMessages.WRONG_PASSWORD_OR_DAMAGED)
+    }
+
+    /** Holds the clip lock for a whole restore, so nothing else changes the clips half-way. */
+    internal suspend fun <T> withRestoreLock(block: suspend (ClipRestoreScope) -> T): T = withContext(Dispatchers.IO) {
+        mutex.withLock { block(ClipRestoreScope(readIndex().mapTo(HashSet()) { it.id })) }
+    }
+
+    internal class ClipRestoreScope(val currentIds: Set<String>) {
+        fun prepare(staging: File, clips: List<BackupClip>, replace: Boolean) = ClipRestore(staging, clips, replace)
+    }
+
+    /**
+     * Moves staged clips into place. [apply] runs inside the database transaction; on any failure
+     * [undo] puts the old clips, files and index back exactly as they were.
+     */
+    internal class ClipRestore(private val staging: File, private val clips: List<BackupClip>, private val replace: Boolean) {
+        private val replacedDir = File(appFilesDir(), REPLACED_DIR)
+        private val movedIn = mutableListOf<File>()
+        private val setAside = mutableListOf<Pair<File, File>>()
+        private var oldIndex: List<PracticeClip>? = null
+
+        fun apply() {
+            val existing = readIndex()
+            oldIndex = existing
+            if (replace) {
+                replacedDir.mkdirs()
+                dir().listFiles { f -> f.name.endsWith(".clip") }?.forEach { file ->
+                    val aside = File(replacedDir, file.name)
+                    if (!file.renameTo(aside)) throw IOException("Couldn't set aside an old clip.")
+                    setAside += file to aside
+                }
+            }
+            val kept = if (replace) emptyList() else existing
+            val keptIds = kept.mapTo(HashSet()) { it.id }
+            val added = mutableListOf<PracticeClip>()
+            for (clip in clips) {
+                if (clip.id in keptIds) continue
+                val source = File(staging, "${clip.id}.clip")
+                val target = File(dir(), "${clip.id}.clip")
+                // A file not in the index is an orphan (never shown), so it can go.
+                target.delete()
+                if (!source.renameTo(target)) throw IOException("Couldn't move a restored clip into place.")
+                movedIn += target
+                added += clip.toPracticeClip()
+            }
+            writeIndex(kept + added)
+        }
+
+        fun undo() {
+            movedIn.forEach { it.delete() }
+            setAside.forEach { (original, aside) -> aside.renameTo(original) }
+            oldIndex?.let { runCatching { writeIndex(it) } }
+            movedIn.clear(); setAside.clear(); oldIndex = null
+            staging.deleteRecursively()
+            // Only an empty folder goes; anything left is put back by the next newStagingDir().
+            if (replacedDir.list().isNullOrEmpty()) replacedDir.delete()
+        }
+
+        fun finish() {
+            replacedDir.deleteRecursively()
+            staging.deleteRecursively()
+        }
+    }
+
     private fun readIndex(): List<PracticeClip> {
         val file = File(dir(), INDEX_FILE)
         if (!file.isFile) return emptyList()
