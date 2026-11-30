@@ -81,6 +81,41 @@ open class SettingsStore internal constructor(
     private val _voiceConfirmationsSpoken = MutableStateFlow(true)
     val voiceConfirmationsSpoken: StateFlow<Boolean> = _voiceConfirmationsSpoken.asStateFlow()
 
+    /** When the last backup finished on this phone; null = never. Not included in backups. */
+    private val _lastBackupMillis = MutableStateFlow<Long?>(null)
+    val lastBackupMillis: StateFlow<Long?> = _lastBackupMillis.asStateFlow()
+
+    fun setLastBackupMillis(millis: Long) {
+        store.putString(KEY_LAST_BACKUP, millis.toString())
+        _lastBackupMillis.value = millis
+    }
+
+    /** The settings that travel in a backup. */
+    fun backupSettings() = BackupSettings(
+        playerName = playerName.value,
+        skillLevel = skillLevel.value,
+        equipmentBudget = equipmentBudget.value,
+        audioEnabled = audioEnabled.value,
+        remindersEnabled = remindersEnabled.value,
+        darkModeEnabled = darkModeEnabled.value,
+        highContrastMode = highContrastMode.value,
+        textScale = textScale.value,
+        voiceConfirmationsSpoken = voiceConfirmationsSpoken.value
+    )
+
+    /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
+    fun restoreBackupSettings(settings: BackupSettings) {
+        settings.playerName?.let(::setPlayerName)
+        settings.skillLevel?.let(::setSkillLevel)
+        settings.equipmentBudget?.let(::setEquipmentBudget)
+        settings.audioEnabled?.let(::setAudioEnabled)
+        settings.darkModeEnabled?.let(::setDarkModeEnabled)
+        settings.highContrastMode?.let(::setHighContrastMode)
+        settings.textScale?.let(::setTextScale)
+        settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
+        settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
+    }
+
     /** Reads every setting from storage (migrating older layouts first) and applies the reminder schedule. */
     fun load() {
         migrateToSingleProfile()
@@ -93,6 +128,7 @@ open class SettingsStore internal constructor(
         _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
+        _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
         applyReminderSchedule(reminders)
@@ -240,6 +276,7 @@ open class SettingsStore internal constructor(
         private const val KEY_TEXT_SCALE = "text_scale_factor"
         private const val KEY_SINGLE_PROFILE = "single_profile_settings"
         private const val KEY_VOICE_CONFIRMATIONS = "voice_spoken_confirmations"
+        private const val KEY_LAST_BACKUP = "last_backup_millis"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

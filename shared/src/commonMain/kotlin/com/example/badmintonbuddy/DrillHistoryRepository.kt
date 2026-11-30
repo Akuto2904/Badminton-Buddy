@@ -210,6 +210,157 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    /** Every row that goes into a backup (not the tutorial cache), read in one consistent transaction. */
+    suspend fun backupSnapshot(): BackupData = withContext(Dispatchers.Default) {
+        database.transactionWithResult {
+            BackupData(
+                drills = queries.selectAllDrills().executeAsList().map { d ->
+                    BackupDrill(
+                        completedAtMillis = d.completedAtMillis,
+                        goalMode = d.goalMode,
+                        totalSets = d.totalSets,
+                        totalReps = d.totalReps,
+                        paceSeconds = d.paceSeconds,
+                        zonesCount = d.zonesCount,
+                        detailVersion = d.detailVersion,
+                        activeSeconds = d.activeSeconds,
+                        targetReps = d.targetReps,
+                        targetDurationSeconds = d.targetDurationSeconds,
+                        directionsCsv = d.directionsCsv,
+                        fakeCuesEnabled = d.fakeCuesEnabled != 0L,
+                        sensorActive = d.sensorActive != 0L,
+                        movementPulses = d.movementPulses,
+                        measuredMoves = d.measuredMoves,
+                        averageSpeedMs = d.averageSpeedMs,
+                        topSpeedMs = d.topSpeedMs,
+                        directionSpeeds = d.directionSpeeds
+                    )
+                },
+                matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { m ->
+                    BackupMatch(
+                        createdAtMillis = m.createdAtMillis,
+                        updatedAtMillis = m.updatedAtMillis,
+                        matchType = m.matchType,
+                        nameA1 = m.nameA1, nameA2 = m.nameA2, nameB1 = m.nameB1, nameB2 = m.nameB2,
+                        targetPoints = m.targetPoints,
+                        bestOf = m.bestOf,
+                        winByTwo = m.winByTwo != 0L,
+                        setsA = m.setsA,
+                        setsB = m.setsB,
+                        setScores = m.setScores,
+                        status = m.status
+                    )
+                },
+                presets = queries.selectAllDrillPresets().executeAsList().map { p ->
+                    BackupPreset(
+                        name = p.name,
+                        goalMode = p.goalMode,
+                        targetReps = p.targetReps,
+                        targetDurationSeconds = p.targetDurationSeconds,
+                        totalSets = p.totalSets,
+                        intervalSeconds = p.intervalSeconds,
+                        directionsCsv = p.directionsCsv,
+                        fakeCuesEnabled = p.fakeCuesEnabled != 0L,
+                        fakeDurationMs = p.fakeDurationMs,
+                        fakeVarianceEnabled = p.fakeVarianceEnabled != 0L,
+                        fakeVarianceMs = p.fakeVarianceMs,
+                        movementVarianceEnabled = p.movementVarianceEnabled != 0L,
+                        movementVarianceSeconds = p.movementVarianceSeconds
+                    )
+                },
+                bookmarks = queries.selectAllTrainingSections().executeAsList().map { b ->
+                    BackupBookmark(b.sectionId, b.category, b.title, b.subtitle)
+                }
+            )
+        }
+    }
+
+    /**
+     * Writes [plan] in ONE transaction: with [RestorePlan.wipeFirst] the current history, matches,
+     * presets and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
+     * clip store moves staged videos into place there); if it or any row fails, every change rolls
+     * back and the exception is rethrown. [afterRow] is a test hook called after each inserted row.
+     */
+    suspend fun applyRestore(
+        plan: RestorePlan,
+        afterRow: (Int) -> Unit = {},
+        beforeCommit: () -> Unit = {}
+    ) = withContext(Dispatchers.Default) {
+        database.transaction {
+            if (plan.wipeFirst) {
+                queries.deleteAllDrills()
+                queries.deleteAllDrillPresets()
+                queries.deleteAllTrainingSections()
+                database.matchHistoryQueries.deleteAllMatches()
+            }
+            var rows = 0
+            // Oldest first, so autoincrement ids follow the original order.
+            plan.drills.sortedBy { it.completedAtMillis }.forEach { d ->
+                queries.insertDrillWithDetails(
+                    completedAtMillis = d.completedAtMillis,
+                    goalMode = d.goalMode,
+                    totalSets = d.totalSets,
+                    totalReps = d.totalReps,
+                    paceSeconds = d.paceSeconds,
+                    zonesCount = d.zonesCount,
+                    detailVersion = d.detailVersion,
+                    activeSeconds = d.activeSeconds,
+                    targetReps = d.targetReps,
+                    targetDurationSeconds = d.targetDurationSeconds,
+                    directionsCsv = d.directionsCsv,
+                    fakeCuesEnabled = if (d.fakeCuesEnabled) 1L else 0L,
+                    sensorActive = if (d.sensorActive) 1L else 0L,
+                    movementPulses = d.movementPulses,
+                    measuredMoves = d.measuredMoves,
+                    averageSpeedMs = d.averageSpeedMs,
+                    topSpeedMs = d.topSpeedMs,
+                    directionSpeeds = d.directionSpeeds
+                )
+                afterRow(++rows)
+            }
+            plan.matches.sortedBy { it.createdAtMillis }.forEach { m ->
+                database.matchHistoryQueries.insertMatch(
+                    createdAtMillis = m.createdAtMillis,
+                    updatedAtMillis = m.updatedAtMillis,
+                    matchType = m.matchType,
+                    nameA1 = m.nameA1, nameA2 = m.nameA2, nameB1 = m.nameB1, nameB2 = m.nameB2,
+                    targetPoints = m.targetPoints,
+                    bestOf = m.bestOf,
+                    winByTwo = if (m.winByTwo) 1L else 0L,
+                    setsA = m.setsA,
+                    setsB = m.setsB,
+                    setScores = m.setScores,
+                    status = m.status
+                )
+                afterRow(++rows)
+            }
+            // Presets list newest first (ORDER BY id DESC), so insert in reverse to keep their order.
+            plan.presets.asReversed().forEach { p ->
+                queries.insertDrillPreset(
+                    name = p.name,
+                    goalMode = p.goalMode,
+                    targetReps = p.targetReps,
+                    targetDurationSeconds = p.targetDurationSeconds,
+                    totalSets = p.totalSets,
+                    intervalSeconds = p.intervalSeconds,
+                    directionsCsv = p.directionsCsv,
+                    fakeCuesEnabled = if (p.fakeCuesEnabled) 1L else 0L,
+                    fakeDurationMs = p.fakeDurationMs,
+                    fakeVarianceEnabled = if (p.fakeVarianceEnabled) 1L else 0L,
+                    fakeVarianceMs = p.fakeVarianceMs,
+                    movementVarianceEnabled = if (p.movementVarianceEnabled) 1L else 0L,
+                    movementVarianceSeconds = p.movementVarianceSeconds
+                )
+                afterRow(++rows)
+            }
+            plan.bookmarks.asReversed().forEach { b ->
+                queries.insertTrainingSection(b.sectionId, b.category, b.title, b.subtitle)
+                afterRow(++rows)
+            }
+            beforeCommit()
+        }
+    }
+
     /**
      * Erases everything stored in the database (training and match history, presets, bookmarks,
      * tutorial cache); used by "Reset all app data".
