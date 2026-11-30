@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -155,23 +156,23 @@ fun VoiceScoringSection(
             if (unavailable != null) {
                 Text(unavailable, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MicButton(
-                        controller = controller,
-                        onClick = {
-                            when {
-                                controller.enabled -> controller.setEnabled(false)
-                                controller.singleCommand -> controller.cancelSingleCommand()
-                                else -> withMicrophone(continuous = false)
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = { showHelp = true }) {
-                        Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                        Text("What to say")
-                    }
+                // The mic button gets the full width so its label ("Listening for one command…")
+                // has room; "What to say" sits underneath instead of squeezing it.
+                MicButton(
+                    controller = controller,
+                    onClick = {
+                        when {
+                            controller.enabled -> controller.setEnabled(false)
+                            controller.singleCommand -> controller.cancelSingleCommand()
+                            else -> withMicrophone(continuous = false)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = { showHelp = true }) {
+                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("What to say")
                 }
                 Row(
                     modifier = Modifier.switchRow(
@@ -269,26 +270,27 @@ private fun MicButton(controller: VoiceScoringController, onClick: () -> Unit, m
         else -> "Tap to say a command" to "off"
     }
     val active = controller.enabled || controller.singleCommand
-    val content: @Composable () -> Unit = {
+    val content: @Composable RowScope.() -> Unit = {
         Icon(
             if (active) Icons.Default.Mic else Icons.Default.MicOff,
             contentDescription = null,
             modifier = Modifier.size(32.dp)
         )
         Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        // Wraps instead of being cut off; the button grows with it (at least 72 dp tall).
+        Text(label, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
     val buttonModifier = modifier
-        .height(72.dp)
+        .heightIn(min = 72.dp)
         .semantics(mergeDescendants = true) {
             contentDescription = "Voice scoring, $state"
             stateDescription = state
             role = Role.Button
         }
     if (active) {
-        Button(onClick = onClick, modifier = buttonModifier) { content() }
+        Button(onClick = onClick, modifier = buttonModifier, content = content)
     } else {
-        OutlinedButton(onClick = onClick, modifier = buttonModifier) { content() }
+        OutlinedButton(onClick = onClick, modifier = buttonModifier, content = content)
     }
 }
 

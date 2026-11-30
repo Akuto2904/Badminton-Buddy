@@ -228,6 +228,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package: `com.example.
 - [ ] After several drills with the motion sensor on, over at least two weeks (or with restored history): the speed and moves-per-minute charts appear, and **Show as table** lists the same weekly numbers as the dots. The corner bars match the corner table.
 - [ ] Turn on high contrast, then dark mode, then set text size to the maximum (2×): axis labels, legends, bars and tables stay readable, nothing is clipped, and the top-speed line is still visibly dashed with square markers.
 - [ ] At text size 2×, the bottom bar labels (Home, Technique, Footwork, Profile) each stay on one line. Dragging the text size slider resizes the app live and snaps to the tick marks.
+- [ ] Match scoring, at standard size and at 2×: the mic button's label ("Tap to say a command", "Listening…", "Listening for one command…") is shown in full, wrapping onto more lines if needed, with "What to say" underneath.
 - [ ] TalkBack: each chart is read as one summary (e.g. "Average speed, last 12 weeks: rose from … to … m/s; best week …"), the range chips announce selected or not selected, and each table row is read as one item.
 - [ ] When a weakest corner is shown, **Train this corner** opens Footwork and starts a drill that visibly favours that corner (about 8 of 20 cues). After the drill ends, Footwork setup shows "Focus corner: …" with Clear focus.
 - [ ] Back from Progress returns to Home or Profile, whichever it was opened from.
