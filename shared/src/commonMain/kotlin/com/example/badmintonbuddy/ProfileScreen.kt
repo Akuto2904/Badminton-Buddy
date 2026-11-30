@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -113,6 +114,12 @@ fun ProfileScreen(
                     }
                 }
             }
+            ProfileSectionCard(
+                title = "Your progress",
+                subtitle = "Speed trends, weakest corner, streaks and match results",
+                icon = { Icon(Icons.Default.Insights, contentDescription = null) },
+                onClick = { onSectionSelected(PROGRESS_DESTINATION) }
+            )
             }
         }
         item {

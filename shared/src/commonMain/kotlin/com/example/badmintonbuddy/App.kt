@@ -213,6 +213,8 @@ fun App(youtubeApiKey: String = "") {
                                         onOpenPracticeClips = { destination = PRACTICE_CLIPS_DESTINATION },
                                         // Opens Settings directly over Home, so Back returns to Home.
                                         onOpenSettings = { destination = "Settings" },
+                                        // Over Home, so Back returns to Home (from Profile it returns to Profile).
+                                        onOpenProgress = { destination = PROGRESS_DESTINATION },
                                         onOpenTrainingHistory = { destination = TRAINING_HISTORY_DESTINATION },
                                         onOpenSession = { destination = trainingSessionDestination(it) },
                                         onOpenMatch = {
@@ -279,6 +281,14 @@ fun App(youtubeApiKey: String = "") {
                                 currentDestination?.startsWith(PRACTICE_CLIP_DESTINATION_PREFIX) == true -> PracticeClipDetailScreen(
                                     clipId = currentDestination.orEmpty().removePrefix(PRACTICE_CLIP_DESTINATION_PREFIX),
                                     onBack = { destination = PRACTICE_CLIPS_DESTINATION }
+                                )
+                                currentDestination == PROGRESS_DESTINATION -> ProgressScreen(
+                                    onBack = { destination = null },
+                                    onTrainCorner = { corner, pace ->
+                                        footworkViewModel.startFocusDrill(corner, pace)
+                                        destination = null
+                                        selectedTabIndex = FOOTWORK_TAB
+                                    }
                                 )
                                 currentDestination == TRAINING_HISTORY_DESTINATION -> TrainingHistoryScreen(
                                     onBack = { destination = null },

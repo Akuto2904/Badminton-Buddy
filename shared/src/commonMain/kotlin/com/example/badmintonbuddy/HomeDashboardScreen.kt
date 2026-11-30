@@ -43,7 +43,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.badmintonbuddy.db.DrillHistory
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
 
 private const val WEEK_MILLIS = 7L * 24L * 60L * 60L * 1000L
 
@@ -60,6 +63,7 @@ fun HomeDashboardScreen(
     onOpenWarmUp: () -> Unit,
     onOpenPracticeClips: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenProgress: () -> Unit,
     onOpenTrainingHistory: () -> Unit,
     onOpenSession: (Long) -> Unit,
     onOpenMatch: (Long) -> Unit
@@ -77,6 +81,18 @@ fun HomeDashboardScreen(
     val weeklyHistory = history.filter { it.completedAtMillis >= now - WEEK_MILLIS }
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val today = remember { DailyTraining.today() }
+    // Progress card: the 4-week speed headline if there is one, otherwise the current streak.
+    val progressGlance by produceState<Pair<Headline?, Int>>(null to 0, history, matches) {
+        value = withContext(Dispatchers.Default) {
+            val tz = UtcOffsetAt.device
+            val todayDay = LocalDays.epochDay(currentTimeMillis(), tz)
+            val activeDays = (history.map { it.completedAtMillis } +
+                matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) })
+                .map { LocalDays.epochDay(it, tz) }.toSet()
+            ProgressStats.headline(history.map(TrainingSessionDetail::from), todayDay, tz) to
+                ProgressStats.currentStreak(activeDays, todayDay)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -135,6 +151,14 @@ fun HomeDashboardScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
+        }
+
+        item {
+            ProgressHomeCard(
+                headline = progressGlance.first,
+                currentStreakDays = progressGlance.second,
+                onOpen = onOpenProgress
+            )
         }
 
         item {
