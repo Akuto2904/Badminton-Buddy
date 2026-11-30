@@ -155,7 +155,7 @@ Device run (2026-11-29, Pixel 7, Android 17 / API 37, Google on-device recognise
 
 **Automatic backup (Android Auto Backup)**
 
-Not yet run on a phone. Package: `com.example.badmintonbuddy`. APK: `androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk`. The phone needs a screen lock (cloud backup is only uploaded when Google can encrypt it end to end) and Google backup on (Settings › Google › Backup).
+Run on a Pixel 7 on 2026-11-30 (results below the steps). Package: `com.example.badmintonbuddy`. APK: `androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk`. The phone needs a screen lock (cloud backup is only uploaded when Google can encrypt it end to end) and Google backup on (Settings › Google › Backup).
 
 1. Check the backup service and transport:
    ```
@@ -196,7 +196,12 @@ Not yet run on a phone. Package: `com.example.badmintonbuddy`. APK: `androidApp/
    - [ ] Form videos are not restored; Settings → Backup shows the read-only note and Export form videos.
    - [ ] Settings → Backup: Export form videos to Downloads, uninstall/reinstall, Import form videos: every video plays with its title, tag, date and Recorded/Uploaded label; the restored history isn't duplicated.
 
-**Does restore-on-reinstall work for a sideloaded APK?** Not yet verified on a phone. Android's restore at install time is triggered by the package installer for any install, including `adb install`, as long as Google backup is on, the backup was made from this phone with the same signing key (the debug key from this computer), and automatic restore isn't switched off. If step 4 shows onboarding, step 5 (`bmgr restore`) still works and confirms the app side. On a **new** phone, restore at install uses the backup the phone was set up from, which normally happens for apps installed from the Play Store during setup; for a sideloaded APK on a new phone it is less certain and should be tested. Record the result here after the device run.
+**Does restore-on-reinstall work for a sideloaded APK?** Yes, on the same phone. Pixel 7, Android 17, 2026-11-30 (debug APK, this computer's debug key, screen lock set, Google transport active):
+- `bmgr enabled`: enabled. `bmgr backupnow com.example.badmintonbuddy`: Success (about 4.5 KB sent to `com.google.android.gms/.backup.BackupTransportService`). `dumpsys backup`: Current token `345d7efc3432e57d`.
+- `adb uninstall` then `adb install`: `BackupManagerService: restoreAtInstall … restoreSet=345d7efc3432e57d`, then "Performing encrypted restore", "Sig + version match; taking data". Only `files/auto_backup/snapshot.json` and `settings.json` came back (no database or preferences). On launch: `Startup restore check: Restored(…)`, no onboarding, Home greeted "Dillon", and the Welcome back message showed once.
+- `pm clear`, then `bmgr restore 345d7efc3432e57d com.example.badmintonbuddy`: `restoreFinished: 0`, the files came back, and launch restored the same way.
+- Limits of this run: the phone had no drills, matches, presets or bookmarks (0 rows), so it proved the profile restore (name, skill level, settings, skipped onboarding) but not history. The live-data-wins and corrupt-snapshot cases weren't run on the device. Restore of a sideloaded APK on a **different** phone wasn't tested.
+- Seen: with 0 rows the message reads "restored 0 drills and 0 matches". Every first launch after an install writes the snapshot twice ~1.5 s apart (the daily WorkManager job runs once as soon as it is enqueued, then the startup refresh); harmless.
 
 **Form-video export (Settings → Backup)**
 - [ ] Export form videos to Downloads: progress shows a step and percentage; Cancel removes the partial file.
