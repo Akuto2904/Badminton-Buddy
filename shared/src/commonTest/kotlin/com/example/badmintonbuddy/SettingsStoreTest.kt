@@ -60,7 +60,7 @@ class SettingsStoreTest {
         assertTrue(restarted.onboardingComplete.value, "later launches skip onboarding")
         assertTrue(restarted.darkModeEnabled.value)
         assertTrue(restarted.highContrastMode.value)
-        assertEquals(1.4f, restarted.textScale.value, "text size is clamped")
+        assertEquals(2.0f, restarted.textScale.value, "text size is clamped")
         assertTrue(map.keys.none { it.startsWith("account.") })
     }
 
@@ -70,10 +70,10 @@ class SettingsStoreTest {
         val settings = loaded(map)
         settings.previewTextScale(1.2f)
         settings.previewTextScale(5f)
-        assertEquals(1.4f, settings.textScale.value, "previews apply immediately, clamped")
+        assertEquals(2.0f, settings.textScale.value, "previews apply immediately, clamped")
         assertEquals(1.0f, loaded(map).textScale.value, "a preview alone is not saved")
         settings.setTextScale(settings.textScale.value)
-        assertEquals(1.4f, loaded(map).textScale.value)
+        assertEquals(2.0f, loaded(map).textScale.value)
     }
 
     @Test

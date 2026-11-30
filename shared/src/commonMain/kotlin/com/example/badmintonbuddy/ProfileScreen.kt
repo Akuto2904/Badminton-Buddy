@@ -340,7 +340,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
                         value = textScale,
                         onValueChange = { SettingsRepository.previewTextScale(it) },
                         onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
-                        valueRange = 0.85f..1.4f
+                        valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE
                     )
                 }
             }
@@ -531,5 +531,6 @@ private fun textScaleLabel(scale: Float): String = when {
     scale < 0.96f -> "Smaller"
     scale < 1.08f -> "Standard"
     scale < 1.25f -> "Large"
-    else -> "Extra large"
+    scale < 1.7f -> "Extra large"
+    else -> "Largest"
 }

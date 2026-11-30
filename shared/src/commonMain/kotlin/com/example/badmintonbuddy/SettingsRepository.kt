@@ -290,8 +290,8 @@ open class SettingsStore internal constructor(
         private const val DEFAULT_BUDGET = "Value"
         private val BUDGETS = listOf("Value", "Balanced", "Premium")
         private const val DEFAULT_TEXT_SCALE = 1.0f
-        private const val MIN_TEXT_SCALE = 0.85f
-        private const val MAX_TEXT_SCALE = 1.4f
+        const val MIN_TEXT_SCALE = 0.85f
+        const val MAX_TEXT_SCALE = 2.0f
 
         private const val KEY_SKILL_LEVEL = "skill_level"
         private const val KEY_AUDIO_ENABLED = "audio_enabled"

@@ -133,7 +133,7 @@ class BackupMergeTest {
         assertEquals("Ben", target.playerName.value)
         assertTrue(target.highContrastMode.value)
         assertEquals("Intermediate", target.skillLevel.value)
-        assertEquals(1.4f, target.textScale.value, "restored values are validated like any other")
+        assertEquals(2.0f, target.textScale.value, "restored values are validated like any other")
     }
 
     @Test
