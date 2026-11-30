@@ -4,7 +4,8 @@
 
 | Check | Result |
 |---|---|
-| `:shared:allTests` | Passed: 209 test functions run on the Android host (195 common + 14 Android host), 0 failures. Backup & restore added 35: format/crypto (16), merge/settings (9), CSV (6), host database (4) |
+| `:shared:allTests` | Passed: 225 test functions run on the Android host (202 common + 23 Android host), 0 failures. Automatic backup added 16: snapshot format checks (7, common) and host database/file tests (9: round trip, settings, never over existing data, empty snapshot, corrupt/partial/newer skipped and kept, mid-import rollback, atomic write, throttle, change observer). Backup & restore had added 35 before that |
+| `:androidApp:lintDebug` | Passed, no findings for `backup_rules.xml` or `data_extraction_rules.xml` |
 | `:androidApp:assembleDebug` | Passed |
 | iOS source compilation through `:shared:allTests` | Passed: `compileKotlinIosSimulatorArm64` and `compileTestKotlinIosSimulatorArm64` compile `commonMain`/`iosMain` and the common tests for iOS. Executing them (`iosSimulatorArm64Test`) needs macOS, so on the Windows build host it is skipped; runtime execution was tested on Android |
 | Emulator deployment | Passed on `emulator-5556` (before the Warm-Up, Form Videos and Equipment-tier changes) |
@@ -152,17 +153,57 @@ Device run (2026-11-29, Pixel 7, Android 17 / API 37, Google on-device recognise
 - Found and fixed during the run: (1) muting the media stream did nothing, because the recogniser's sounds play on the notification stream; and a reinstall in the middle of a 0.6 s mute left media muted. Now the segmented path never mutes, the fallback mutes only the notification stream, and a saved flag unmutes on the next launch after a kill. (2) `KeepScreenOn()` left `FLAG_KEEP_SCREEN_ON` stuck after the app had been in the background, so it now sets and clears the window flag directly. (3) A 500 ms echo window was too short; it is now 1.5 s.
 - Fallback (forced for testing): sessions timed out every ~5.6 s despite the long-silence extras. Start sounds were muted, but stop sounds start ~0.3 s before the app hears about the timeout, so they are only partly muted. Speech played from the phone's own speaker wasn't recognised in this mode (the recogniser cancels the device's playback), so fallback recognition still needs a real voice on an Android 12 or older phone.
 
-**Backup & restore (Settings → Backup & restore)**
-- [ ] Back up **with** videos to Downloads, and **without** videos to Google Drive. The size estimate is shown first, progress shows a step and percentage, and "Last backup" updates.
-- [ ] Open a `.bbbackup` file in a hex viewer or text editor: it starts with `BBBK`, and no names, titles or JSON are readable.
-- [ ] Uninstall, reinstall and restore (Replace) from each file: history (with session details and speeds), matches and head-to-head, presets, bookmarks and settings are back, and with the video backup every form video plays with its title, tag, date and Recorded/Uploaded label.
-- [ ] Wrong password: "Wrong password or damaged file." appears in the password dialog and nothing changes.
-- [ ] Cancel mid-export (with videos): the partial file is gone from Downloads/Drive and "Last backup" doesn't change.
-- [ ] Merge the same backup twice: the second time adds 0 of everything (no duplicate drills, matches, presets, bookmarks or videos). A preset renamed on a clash shows as "Name (2)".
-- [ ] Merge without "Also restore settings": name, level and display settings stay as they were. With it ticked, they change.
-- [ ] Replace: the confirmation dialog appears, then only the backup's data remains. Every screen (Training History, Profile, presets, bookmarks, Form Videos, Settings) updates without restarting the app.
+**Automatic backup (Android Auto Backup)**
+
+Not yet run on a phone. Package: `com.example.badmintonbuddy`. APK: `androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk`. The phone needs a screen lock (cloud backup is only uploaded when Google can encrypt it end to end) and Google backup on (Settings › Google › Backup).
+
+1. Check the backup service and transport:
+   ```
+   adb shell bmgr enabled                  # "Backup Manager currently enabled"
+   adb shell bmgr enable true              # only if it was disabled
+   adb shell bmgr list transports          # the Google transport is marked with *
+   ```
+2. Install the APK, finish onboarding (name "Dana", level Advanced), turn on high contrast, complete two drills, save a match, save a preset and a bookmark. Wait ~30 s (or press Home, which writes any pending change), then check the snapshot:
+   ```
+   adb shell run-as com.example.badmintonbuddy ls -l files/auto_backup
+   adb shell run-as com.example.badmintonbuddy cat files/auto_backup/snapshot.json
+   adb logcat -s AutoBackup
+   ```
+   Expected: `snapshot.json` and `settings.json`, no `staging/` leftovers, counts matching what you did, and "Snapshot written" in logcat.
+3. Back up now:
+   ```
+   adb shell bmgr backupnow com.example.badmintonbuddy
+   ```
+   Expected: "Package com.example.badmintonbuddy with result: Success". A result of "Transport rejected" / "not allowed" usually means no screen lock.
+4. Uninstall, then reinstall:
+   ```
+   adb uninstall com.example.badmintonbuddy
+   adb install "androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk"
+   ```
+   Open the app. Expected: a brief loading spinner, **no onboarding**, Home greets "Dana", "Welcome back: restored 2 drills and 1 match from your Google backup. Form videos aren't included in automatic backups." shows once, and Training History, Match History, presets, bookmarks, skill level and high contrast are all back. Logcat: `Startup restore check: Restored(...)`.
+5. Restore explicitly with a token:
+   ```
+   adb shell dumpsys backup | grep -i -A2 "token"     # "Current: <token>" / "Ancestral: <token>"
+   adb uninstall com.example.badmintonbuddy
+   adb install "androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk"   # don't open it yet
+   adb shell bmgr restore <token> com.example.badmintonbuddy
+   ```
+   Then open the app: same result as step 4.
+6. Edge cases:
+   - [ ] With data on the phone, run `bmgr restore` from step 5 without uninstalling: the app keeps its live data (logcat `LiveDataKept`), and the next refresh overwrites the snapshot.
+   - [ ] "Reset all app data", then force-stop and reopen: onboarding appears and nothing is restored (the snapshot was rewritten empty).
+   - [ ] Corrupt snapshot: on an installed app with an **empty** database (fresh install, before onboarding), run `adb shell run-as com.example.badmintonbuddy sh -c 'mkdir -p files/auto_backup && echo broken > files/auto_backup/snapshot.json && echo {} > files/auto_backup/settings.json'`, force-stop and reopen. Expected: onboarding runs, no crash, logcat "Automatic restore skipped", and `files/auto_backup/unrestored/` holds the bad copy. (Also covered by `AutoBackupHostTest`.)
+   - [ ] Form videos are not restored; Settings → Backup shows the read-only note and Export form videos.
+   - [ ] Settings → Backup: Export form videos to Downloads, uninstall/reinstall, Import form videos: every video plays with its title, tag, date and Recorded/Uploaded label; the restored history isn't duplicated.
+
+**Does restore-on-reinstall work for a sideloaded APK?** Not yet verified on a phone. Android's restore at install time is triggered by the package installer for any install, including `adb install`, as long as Google backup is on, the backup was made from this phone with the same signing key (the debug key from this computer), and automatic restore isn't switched off. If step 4 shows onboarding, step 5 (`bmgr restore`) still works and confirms the app side. On a **new** phone, restore at install uses the backup the phone was set up from, which normally happens for apps installed from the Play Store during setup; for a sideloaded APK on a new phone it is less certain and should be tested. Record the result here after the device run.
+
+**Form-video export (Settings → Backup)**
+- [ ] Export form videos to Downloads: progress shows a step and percentage; Cancel removes the partial file.
+- [ ] Open the `.bbbackup` file in a hex viewer: it starts with `BBBK`, and no names, titles or JSON are readable.
+- [ ] Import it on another phone (or after a reinstall): wrong password shows "Wrong password or damaged file." and nothing changes; with the right one, videos are added, nothing is deleted, and settings don't change. Importing the same file twice adds nothing the second time.
 - [ ] Export history as CSV, then open `drills.csv` and `matches.csv` from the ZIP in Google Sheets or Excel: readable headers, ISO local dates, speeds like `2.3`, and a player named `=1+1` shows as text, not a formula.
-- [ ] TalkBack: each row (Back up now, Include form videos, Restore, Export CSV) is read as a single control with its label, and the progress percentage is announced.
+- [ ] TalkBack: each row (Export form videos, Import form videos, Export CSV) is read as a single control with its label, and the progress percentage is announced.
 
 **Navigation and accessibility**
 - [ ] Press system Back from each sub-screen (Warm-Up, Form Videos list, a clip, an equipment guide, a technique category, Settings). From a clip it returns to the clip list; elsewhere it returns to the tab. From the Technique, Footwork or Profile tab, Back returns to Home. Only Back on Home exits the app.
