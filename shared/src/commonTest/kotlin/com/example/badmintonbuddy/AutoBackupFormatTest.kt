@@ -78,5 +78,12 @@ class AutoBackupFormatTest {
             AutoBackupFormat.welcomeBackMessage(BackupCounts(drills = 42, matches = 7))
         )
         assertTrue(AutoBackupFormat.welcomeBackMessage(BackupCounts(drills = 1, matches = 1)).contains("1 drill and 1 match "))
+        assertTrue(AutoBackupFormat.welcomeBackMessage(BackupCounts(drills = 5)).contains("restored 5 drills from"))
+        assertTrue(AutoBackupFormat.welcomeBackMessage(BackupCounts(matches = 2, presets = 3)).contains("restored 2 matches from"))
+        assertTrue(AutoBackupFormat.welcomeBackMessage(BackupCounts(presets = 3, bookmarks = 1)).contains("restored 3 presets and 1 bookmark from"))
+        assertEquals(
+            "Welcome back: restored your profile and settings from your Google backup. Form videos aren't included in automatic backups.",
+            AutoBackupFormat.welcomeBackMessage(BackupCounts())
+        )
     }
 }

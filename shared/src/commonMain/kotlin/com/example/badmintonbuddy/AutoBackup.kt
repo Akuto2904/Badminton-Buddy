@@ -76,11 +76,23 @@ object AutoBackupFormat {
         return SnapshotCheck.Valid(snapshot, settings)
     }
 
-    /** "Welcome back: restored 42 drills and 7 matches from your Google backup. …" */
+    /**
+     * "Welcome back: restored 42 drills and 7 matches from your Google backup. …". Zero counts are
+     * left out; with no drills or matches it names presets/bookmarks, and with nothing at all
+     * (only the profile came back) it says "your profile and settings".
+     */
     fun welcomeBackMessage(counts: BackupCounts): String {
-        val drills = if (counts.drills == 1) "1 drill" else "${counts.drills} drills"
-        val matches = if (counts.matches == 1) "1 match" else "${counts.matches} matches"
-        return "Welcome back: restored $drills and $matches from your Google backup. " +
+        fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+        val history = listOfNotNull(
+            counts.drills.takeIf { it > 0 }?.let { count(it, "drill", "drills") },
+            counts.matches.takeIf { it > 0 }?.let { count(it, "match", "matches") }
+        )
+        val saved = listOfNotNull(
+            counts.presets.takeIf { it > 0 }?.let { count(it, "preset", "presets") },
+            counts.bookmarks.takeIf { it > 0 }?.let { count(it, "bookmark", "bookmarks") }
+        )
+        val what = history.ifEmpty { saved }.ifEmpty { listOf("your profile and settings") }.joinToString(" and ")
+        return "Welcome back: restored $what from your Google backup. " +
             "Form videos aren't included in automatic backups."
     }
 }

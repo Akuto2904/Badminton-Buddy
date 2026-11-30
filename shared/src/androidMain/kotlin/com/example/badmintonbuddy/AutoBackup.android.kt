@@ -131,7 +131,11 @@ object AutoBackup {
             WorkManager.getInstance(app).enqueueUniquePeriodicWork(
                 DAILY_WORK,
                 ExistingPeriodicWorkPolicy.KEEP,
-                PeriodicWorkRequestBuilder<AutoBackupWorker>(1, TimeUnit.DAYS).build()
+                // The startup refresh has just run, so the first daily run waits a day rather than
+                // firing (and writing a duplicate snapshot) as soon as the work is enqueued.
+                PeriodicWorkRequestBuilder<AutoBackupWorker>(1, TimeUnit.DAYS)
+                    .setInitialDelay(1, TimeUnit.DAYS)
+                    .build()
             )
         }.onFailure { Log.w(TAG, "Couldn't schedule the daily snapshot", it) }
     }

@@ -201,7 +201,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package: `com.example.
 - `adb uninstall` then `adb install`: `BackupManagerService: restoreAtInstall … restoreSet=345d7efc3432e57d`, then "Performing encrypted restore", "Sig + version match; taking data". Only `files/auto_backup/snapshot.json` and `settings.json` came back (no database or preferences). On launch: `Startup restore check: Restored(…)`, no onboarding, Home greeted "Dillon", and the Welcome back message showed once.
 - `pm clear`, then `bmgr restore 345d7efc3432e57d com.example.badmintonbuddy`: `restoreFinished: 0`, the files came back, and launch restored the same way.
 - Limits of this run: the phone had no drills, matches, presets or bookmarks (0 rows), so it proved the profile restore (name, skill level, settings, skipped onboarding) but not history. The live-data-wins and corrupt-snapshot cases weren't run on the device. Restore of a sideloaded APK on a **different** phone wasn't tested.
-- Seen: with 0 rows the message reads "restored 0 drills and 0 matches". Every first launch after an install writes the snapshot twice ~1.5 s apart (the daily WorkManager job runs once as soon as it is enqueued, then the startup refresh); harmless.
+- Seen and fixed afterwards: with 0 rows the message read "restored 0 drills and 0 matches" (now zero counts are left out, and a profile-only restore says "restored your profile and settings"); and every first launch after an install wrote the snapshot twice ~1.5 s apart, because the daily WorkManager job ran as soon as it was enqueued (it now has a one-day initial delay).
 
 **Form-video export (Settings → Backup)**
 - [ ] Export form videos to Downloads: progress shows a step and percentage; Cancel removes the partial file.
