@@ -94,7 +94,9 @@ class AutoBackupEngine(
     private val now: () -> Long = { System.currentTimeMillis() },
     /** Where settings are applied (Main on Android, because reminders may ask for a permission). */
     private val settingsContext: CoroutineContext = EmptyCoroutineContext,
-    private val log: (String) -> Unit = {}
+    private val log: (String) -> Unit = {},
+    /** Test hook: called after each imported row (throw to simulate a failure mid-import). */
+    private val afterImportedRow: (Int) -> Unit = {}
 ) {
     private val writeLock = Mutex()
 
@@ -178,7 +180,7 @@ class AutoBackupEngine(
                 )
                 val plan = BackupMerge.plan(BackupData(), emptySet(), contents, RestoreMode.MERGE, restoreSettings = true)
                 try {
-                    repository.applyRestore(plan, requireEmpty = true)
+                    repository.applyRestore(plan, afterRow = afterImportedRow, requireEmpty = true)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Throwable) {
