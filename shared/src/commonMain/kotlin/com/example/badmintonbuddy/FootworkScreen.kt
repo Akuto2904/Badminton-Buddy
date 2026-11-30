@@ -263,6 +263,24 @@ fun FootworkScreen(
                 )
             }
 
+            config.focusDirection?.let { focus ->
+                item {
+                    // Set by "Train this corner" on Progress; changing corners or loading a preset clears it.
+                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Focus corner: ${focus.displayName} (about 40% of cues)",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            TextButton(onClick = viewModel::clearFocusDirection) { Text("Clear focus") }
+                        }
+                    }
+                }
+            }
             item {
                 ChangeIntervalCard(
                     intervalSeconds = config.intervalSeconds,

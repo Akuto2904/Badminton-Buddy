@@ -30,7 +30,14 @@ data class DrillConfig(
     val fakeCuesEnabled: Boolean = false,
     val fakeDurationMs: Long = 300L,
     val fakeVarianceEnabled: Boolean = false,
-    val fakeVarianceMs: Long = 100L
+    val fakeVarianceMs: Long = 100L,
+
+    /**
+     * Optional corner to favour (about 40% of true cues, see [DrillRules.nextDirection]). Null = every
+     * selected corner equally, as before. Not stored in presets; cleared when a preset or the corner
+     * selection changes.
+     */
+    val focusDirection: CourtDirection? = null
 )
 
 /**
@@ -129,6 +136,26 @@ class FootworkViewModel : ViewModel() {
         startDrill()
     }
 
+    /**
+     * "Train this corner" from Progress: all six corners with [focus] favoured, at the player's usual
+     * [intervalSeconds]; everything else is the Quick Start drill.
+     */
+    fun startFocusDrill(focus: CourtDirection, intervalSeconds: Float) {
+        if (uiState.session.isDrillActive) return
+        uiState = uiState.copy(
+            config = QUICK_START_DRILL.copy(
+                intervalSeconds = intervalSeconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS),
+                selectedDirections = CourtDirection.ALL,
+                focusDirection = focus
+            )
+        )
+        startDrill()
+    }
+
+    fun clearFocusDirection() {
+        uiState = uiState.copy(config = uiState.config.copy(focusDirection = null))
+    }
+
     private fun startDrill() {
         val config = uiState.config
         uiState = uiState.copy(
@@ -199,8 +226,11 @@ class FootworkViewModel : ViewModel() {
         runCatching { MovementSensor.stop() }
     }
 
-    private companion object {
-        const val SPEED_PUBLISH_INTERVAL_MS = 150L
+    companion object {
+        private const val SPEED_PUBLISH_INTERVAL_MS = 150L
+        /** Pace bounds for the focus drill, matching the setup screen's pace control. */
+        const val MIN_INTERVAL_SECONDS = 0.6f
+        const val MAX_INTERVAL_SECONDS = 10f
     }
 
     override fun onCleared() {
@@ -285,11 +315,13 @@ class FootworkViewModel : ViewModel() {
 
                 if (pool.isEmpty()) break
 
-                // Pick target, avoiding immediate duplicates if possible
-                var trueTarget = pool.random()
-                while (pool.size > 1 && trueTarget == session.currentDirection) {
-                    trueTarget = pool.random()
-                }
+                // Pick target, avoiding immediate duplicates if possible (and favouring a focus corner if set)
+                val trueTarget = DrillRules.nextDirection(
+                    pool = pool,
+                    previous = session.currentDirection,
+                    focus = config.focusDirection,
+                    random = kotlin.random.Random.Default
+                ) ?: break
 
                 val shouldFake = config.fakeCuesEnabled && pool.size > 1 && kotlin.random.Random.nextFloat() < 0.35f
 
@@ -522,7 +554,8 @@ class FootworkViewModel : ViewModel() {
                 movementVarianceEnabled = preset.movementVarianceEnabled != 0L,
                 movementVarianceSeconds = DrillTiming.clampMovementVarianceSeconds(
                     preset.movementVarianceSeconds.toFloat()
-                )
+                ),
+                focusDirection = null
             )
         )
     }
@@ -559,10 +592,10 @@ class FootworkViewModel : ViewModel() {
     fun toggleDirection(direction: CourtDirection) {
         val current = uiState.config.selectedDirections
         val updated = if (current.contains(direction)) current - direction else current + direction
-        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = updated))
+        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = updated, focusDirection = null))
     }
 
     fun setPresetDirections(directions: Set<CourtDirection>) {
-        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = directions))
+        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = directions, focusDirection = null))
     }
 }

@@ -1,10 +1,49 @@
 package com.example.badmintonbuddy
 
+import kotlin.random.Random
+
 /**
  * Small, deterministic pieces of the drill engine. Keeping these rules pure lets common tests
  * exercise the same limits and transitions used by the live ViewModel.
  */
 internal object DrillRules {
+    /** Target share of true cues sent to a focus corner. */
+    const val FOCUS_SHARE = 0.4f
+
+    /**
+     * Picks the next true cue from [pool], never repeating [previous] when there is a choice.
+     *
+     * Without a [focus] (or when the focus isn't in the pool) this is the original uniform pick.
+     * With one, the focus is chosen often enough that it receives about [focusShare] of all cues and the
+     * other corners share the rest evenly. Because the focus can't follow itself, it is chosen with
+     * probability p = share / (1 - share) whenever the previous cue was elsewhere, so the long-run share
+     * is p / (1 + p) = share. Shares of 50% or more aren't reachable with the no-repeat rule.
+     */
+    fun nextDirection(
+        pool: List<CourtDirection>,
+        previous: CourtDirection?,
+        focus: CourtDirection?,
+        random: Random,
+        focusShare: Float = FOCUS_SHARE
+    ): CourtDirection? {
+        if (pool.isEmpty()) return null
+        if (focus == null || focus !in pool || pool.size < 2) {
+            var target = pool.random(random)
+            while (pool.size > 1 && target == previous) {
+                target = pool.random(random)
+            }
+            return target
+        }
+        val others = pool.filter { it != focus }
+        if (previous == focus) return others.random(random)
+        val share = focusShare.coerceIn(0f, 0.499f)
+        val focusChance = share / (1f - share)
+        if (random.nextFloat() < focusChance) return focus
+        val choices = others.filter { it != previous }
+        // Only one other corner and it was just used: the focus is the only non-repeating choice.
+        return if (choices.isEmpty()) focus else choices.random(random)
+    }
+
     fun repLimitReached(config: DrillConfig, session: DrillSessionState): Boolean =
         (config.goalMode == DrillGoalMode.REPS) &&
             (session.currentSetReps >= config.targetReps.coerceAtLeast(1))
