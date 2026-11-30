@@ -15,6 +15,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | Warm-Up & Stretches | Dynamic pre-match warm-up and post-session cool-down, with focus areas, form cues and a per-exercise countdown that can auto-advance hands-free. |
 | My Form Videos | Record clips with the system camera, or upload an existing video from the phone (Photo Picker, up to 500 MB; the original is left untouched). Clips are stored encrypted in app-private storage and played back in-app; the list shows whether each was Recorded or Uploaded. Clips can be renamed, tagged (e.g. Smash, Serve) and deleted. |
 | Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
+| Progress | **Your progress** (from Profile, or the progress card on Home, which shows the headline or the current streak) shows whether you're improving, using only data the app already records (no new permissions or tracking). Pick **4 weeks / 12 weeks / All time** (remembered, and included in the automatic backup). It shows: a headline such as "Average speed up 0.3 m/s compared with the previous 4 weeks"; tiles for this week, current and longest streak, and totals; weekly line charts of average/top speed and moves per minute; a six-corner speed comparison that names your weakest corner, with **Train this corner**; and monthly win rate plus records against regular opponents. See [Progress](#progress). |
 | Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), accessibility settings, and **Reset all app data** (behind a confirmation dialog). |
 | Automatic backup | Nothing to set up: drills, matches, presets, bookmarks and settings are backed up by the phone's Google backup (Android Auto Backup) and restored automatically when the app is installed on a new phone or reinstalled; onboarding is skipped and a one-time "Welcome back" message says what came back. Form videos aren't included. Settings → **Backup** shows a read-only note, plus optional **Export / Import form videos** (a password-encrypted `.bbbackup` file) and **Export history as CSV**. Android only; iOS shows "Backup is available on Android". |
 | Onboarding | The first launch asks for a player name (optional) and skill level, then opens Home. Later launches open Home directly. |
@@ -50,7 +51,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
   - during a running drill → the first press pauses, the second ends the drill;
   - from a non-Home tab → Home.
 
-  Only Back on the Home tab exits the app. The bottom bar is hidden while a drill runs full-screen.
+  Only Back on the Home tab exits the app. The bottom bar is hidden while a drill runs full-screen. Progress opens over the tab it came from (Home or Profile), so Back returns there.
 
 ## Automatic backup
 
@@ -63,7 +64,7 @@ auto_backup/snapshot.json   formatVersion, schemaVersion, createdAtMillis, appVe
                             counts {drills, matches, presets, bookmarks},
                             data {drills, matches, presets, bookmarks}   (same JSON as a .bbbackup's data.json)
 auto_backup/settings.json   player name, skill level, budget, audio cues, reminders, dark mode,
-                            high contrast, text scale, spoken voice confirmations (same JSON as its settings.json)
+                            high contrast, text scale, spoken voice confirmations, Progress range (same JSON as its settings.json)
 auto_backup/unrestored/     a copy of a snapshot that couldn't be imported (only if that happened)
 auto_backup/staging/        temp files while writing (excluded)
 ```
@@ -101,7 +102,7 @@ header (plain, authenticated):  "BBBK" | container version u16 | PBKDF2 iteratio
 body: AES-256-GCM chunks, each IV(12) + ciphertext + tag(16), AAD = header + chunk index (u64) + is-last (u8)
 plaintext = ZIP (stored entries):
   manifest.json     format version, app version, DB schema version, creation time, item counts, includesVideos
-  settings.json     player name, skill level, budget, audio cues, reminders, dark mode, high contrast, text scale, spoken voice confirmations
+  settings.json     player name, skill level, budget, audio cues, reminders, dark mode, high contrast, text scale, spoken voice confirmations, Progress range
   data.json         drills (with session details and per-direction speeds), matches, presets, bookmarks; named JSON fields, all with defaults
   clips/index.json  id, title, tag, date, size, Recorded/Uploaded   (only with videos)
   clips/<id>.mp4    the video                                       (only with videos)
@@ -119,9 +120,47 @@ Code: `BackupModels.kt`, `BackupCrypto.kt`, `BackupZip.kt`, `BackupArchive.kt`, 
 - **Voice scoring**: the microphone is used only while voice scoring is on or after the mic button is tapped, and only while the Scorekeeping screen is visible. Listening stops when you switch it off, leave the screen, or the app goes to the background (including the screen being turned off); it resumes when you come back with the switch still on. The app never listens in the background. Audio goes only to the speech recogniser to recognise score commands and is never recorded or saved by the app. Offline/on-device recognition is requested; on devices without it, the system speech service (usually Google) may process audio online under its own privacy terms.
 - **Permissions**: internet, network state (to detect offline mode for tutorials), notifications (asked at runtime), boot-completed (to restore reminders), and microphone (`RECORD_AUDIO`, asked at runtime only when you turn voice scoring on, after an explanation; denying it leaves tap scoring unchanged). There is no `CAMERA` permission, because recording is done by the system camera app.
 
+## Progress
+
+All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The screen is `ProgressScreen.kt`, and the charts are drawn with Compose `Canvas` in `ProgressCharts.kt` (no chart library).
+
+- **Data.** `DrillHistoryRepository.observeProgressData(from)` loads, off the main thread:
+  - drills and matches from the start of the range, through date-range queries (`selectDrillsSince`, `selectMatchesUpdatedSince`) that use the existing `(ownerEmail, time)` indexes;
+  - every drill and match time, for streaks.
+
+  It re-emits after any drill or match is saved, so the screen is up to date when you come back from one.
+- **Weeks and days are local.** Weeks start on Monday. Each timestamp uses the UTC offset in force at that moment (`localUtcOffsetMillisAt`), so sessions stay on the right day across clock changes.
+- **Speed trend.** For each week: the mean of the session average speeds, and the best top speed. Only drills with the motion sensor on and a measured average count. Weeks without one are gaps (the line breaks), never zeros.
+- **Moves per minute.** For each week, the mean over drills that recorded it (sensor on, at least 10 s active, above zero).
+- **Corners.** Per-direction speeds are averaged per corner over the range, weighted by moves.
+  - A weakest corner is named only when at least two corners have measurements and each of them has at least **5 moves over 3 drills**.
+  - If two or more corners tie for slowest, or all corners are equal, none is named.
+  - **Train this corner** starts the Quick Start drill on all six corners, at the pace of your last drill, with that corner favoured.
+- **Focus drill.** `DrillConfig.focusDirection` defaults to null, so presets and existing drills are unchanged.
+  - `DrillRules.nextDirection` sends about 40% of true cues to the focus corner and spreads the rest evenly.
+  - The no-immediate-repeat rule still applies, which caps any one corner at 50%.
+  - Footwork setup shows the focus with **Clear focus**. Changing corners or loading a preset clears it.
+- **Consistency.**
+  - Drills and matches this week (Monday to now).
+  - Current streak: consecutive local days with a drill or match. It still counts if the last one was yesterday.
+  - Longest streak (all time).
+  - Drills, reps and active minutes in the range. Older summary-only drills have no active time, and a continued match only records the day it started and the day it was last played.
+- **Matches.**
+  - Matches have no "this is me" field, so your side is the one where a player's name matches your Profile name (ignoring case and spaces).
+  - Matches where the name is blank, on neither side or on both aren't counted, and the screen says how many were left out.
+  - Win rate is grouped by the month the last set was played. Level series and unfinished matches are excluded.
+  - Per-opponent records reuse the head-to-head grouping and appear from 3 finished matches against the same opponent.
+- **Headline.** Compares average speed over this week and the 3 before with the 4 weeks before that. It only appears when both periods have at least 3 drills with a measured speed.
+- **Accessibility.**
+  - Every chart has a TalkBack summary ("Average speed, last 12 weeks: rose from 2.1 to 2.6 m/s; best week 17 Nov.") and a **Show as table** toggle with the same numbers.
+  - Charts use the theme's colours, so they follow dark and high-contrast modes, and they grow with the text size.
+  - Colour is never the only cue: top speed is a dashed line with square markers, average is a solid line with dots, and the weakest corner's bar is also hatched and labelled "(weakest)".
+  - With fewer than 2 weeks of data, a chart shows a short hint instead.
+
 ## Accessibility
 
 - Settings for high-contrast mode, dark mode, and text scaling (up to 2×).
+- Progress charts have TalkBack summaries, a "Show as table" alternative, and markers and line styles so colour is never the only cue (see [Progress](#progress)).
 - Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
 - A one-tap Quick Start Drill on Home for users who don't want to configure a drill.
 - Drills work without audio (visual and haptic cues), and Warm-Up timers can run hands-free.
