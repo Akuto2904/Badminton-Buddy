@@ -1,6 +1,9 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -328,11 +331,18 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
                 )
                 Text("Large Text", style = MaterialTheme.typography.titleSmall)
                 Text("Text size: ${textScaleLabel(textScale)}", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = textScale,
-                    onValueChange = { SettingsRepository.setTextScale(it) },
-                    valueRange = 0.85f..1.4f
-                )
+                // The whole app rescales live while dragging. A change of LocalDensity resets a
+                // component's pointer input (cancelling the drag), so the slider gets a density whose
+                // fontScale never changes; it draws no text, so nothing about it looks different.
+                val screenDensity = LocalDensity.current.density
+                CompositionLocalProvider(LocalDensity provides Density(screenDensity, fontScale = 1f)) {
+                    Slider(
+                        value = textScale,
+                        onValueChange = { SettingsRepository.previewTextScale(it) },
+                        onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
+                        valueRange = 0.85f..1.4f
+                    )
+                }
             }
         }
         item {

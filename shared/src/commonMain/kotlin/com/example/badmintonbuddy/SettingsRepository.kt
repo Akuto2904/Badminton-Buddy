@@ -217,6 +217,11 @@ open class SettingsStore internal constructor(
         _textScale.value = clamped
     }
 
+    /** Applies a text size immediately without saving it (while the slider is dragged); [setTextScale] saves. */
+    fun previewTextScale(scale: Float) {
+        _textScale.value = scale.coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
+    }
+
     fun setVoiceConfirmationsSpoken(enabled: Boolean) {
         store.putBoolean(KEY_VOICE_CONFIRMATIONS, enabled)
         _voiceConfirmationsSpoken.value = enabled

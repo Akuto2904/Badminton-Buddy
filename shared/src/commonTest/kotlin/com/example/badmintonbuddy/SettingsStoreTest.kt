@@ -65,6 +65,18 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun textSizePreviewAppliesLiveButOnlySavesWhenTheDragEnds() {
+        val map = MapStore()
+        val settings = loaded(map)
+        settings.previewTextScale(1.2f)
+        settings.previewTextScale(5f)
+        assertEquals(1.4f, settings.textScale.value, "previews apply immediately, clamped")
+        assertEquals(1.0f, loaded(map).textScale.value, "a preview alone is not saved")
+        settings.setTextScale(settings.textScale.value)
+        assertEquals(1.4f, loaded(map).textScale.value)
+    }
+
+    @Test
     fun blankNameIsAllowedDuringOnboarding() {
         val settings = loaded()
         settings.setPlayerName("   ")
