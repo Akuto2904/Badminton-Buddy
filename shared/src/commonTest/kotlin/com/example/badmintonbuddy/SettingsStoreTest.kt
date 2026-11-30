@@ -77,6 +77,15 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun textSizeSliderStopsAreTwoTenthsApartAndIncludeStandard() {
+        val gap = (SettingsStore.MAX_TEXT_SCALE - SettingsStore.MIN_TEXT_SCALE) / (SettingsStore.TEXT_SCALE_STOPS - 1)
+        assertEquals(0.2f, gap, 0.0001f)
+        val stops = List(SettingsStore.TEXT_SCALE_STOPS) { SettingsStore.MIN_TEXT_SCALE + it * gap }
+        assertTrue(stops.any { kotlin.math.abs(it - 1.0f) < 0.0001f }, "the default size is a stop")
+        assertEquals(2.0f, stops.last(), 0.0001f)
+    }
+
+    @Test
     fun blankNameIsAllowedDuringOnboarding() {
         val settings = loaded()
         settings.setPlayerName("   ")

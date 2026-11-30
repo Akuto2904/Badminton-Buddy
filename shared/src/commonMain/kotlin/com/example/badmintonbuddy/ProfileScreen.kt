@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.example.badmintonbuddy.db.DrillHistory
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.flowOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -330,18 +334,26 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
                     { SettingsRepository.setHighContrastMode(it) }
                 )
                 Text("Large Text", style = MaterialTheme.typography.titleSmall)
-                Text("Text size: ${textScaleLabel(textScale)}", style = MaterialTheme.typography.bodyMedium)
+                val sizeLabel = "${textScaleLabel(textScale)} (${scaleText(textScale)})"
+                Text("Text size: $sizeLabel", style = MaterialTheme.typography.bodyMedium)
                 // The whole app rescales live while dragging. A change of LocalDensity resets a
                 // component's pointer input (cancelling the drag), so the slider gets a density whose
                 // fontScale never changes; it draws no text, so nothing about it looks different.
                 val screenDensity = LocalDensity.current.density
                 CompositionLocalProvider(LocalDensity provides Density(screenDensity, fontScale = 1f)) {
+                    // Snaps to TEXT_SCALE_STOPS stops (0.2× apart); Material draws a tick mark at each one.
                     Slider(
                         value = textScale,
                         onValueChange = { SettingsRepository.previewTextScale(it) },
                         onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
-                        valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE
+                        valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE,
+                        steps = SettingsStore.TEXT_SCALE_STOPS - 2,
+                        modifier = Modifier.semantics { stateDescription = sizeLabel }
                     )
+                }
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(scaleText(SettingsStore.MIN_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
+                    Text(scaleText(SettingsStore.MAX_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
@@ -527,10 +539,19 @@ private fun SavedTrainingHistoryCard(
     }
 }
 
+/** One name per slider stop (0.8×, 1.0× … 2.0×); older saved in-between values get the nearest. */
 private fun textScaleLabel(scale: Float): String = when {
-    scale < 0.96f -> "Smaller"
-    scale < 1.08f -> "Standard"
-    scale < 1.25f -> "Large"
+    scale < 0.9f -> "Smaller"
+    scale < 1.1f -> "Standard"
+    scale < 1.3f -> "Large"
+    scale < 1.5f -> "Larger"
     scale < 1.7f -> "Extra large"
+    scale < 1.9f -> "Huge"
     else -> "Largest"
+}
+
+/** "0.8×", "1.2×", "2×". */
+private fun scaleText(scale: Float): String {
+    val tenths = (scale * 10).roundToInt()
+    return if (tenths % 10 == 0) "${tenths / 10}×" else "${tenths / 10}.${tenths % 10}×"
 }

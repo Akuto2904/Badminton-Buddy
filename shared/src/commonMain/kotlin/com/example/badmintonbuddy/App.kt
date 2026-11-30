@@ -20,6 +20,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -42,6 +44,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.sp
 import com.example.badmintonbuddy.db.SavedTrainingSection
 
 @Composable
@@ -378,7 +381,15 @@ private fun BottomNavigationBar(selectedIndex: Int, onTabSelected: (Int) -> Unit
         tabs.forEachIndexed { index, tab ->
             NavigationBarItem(
                 icon = tab.icon,
-                label = { Text(tab.label) },
+                // One line at any text size: at large sizes the label shrinks just enough to fit.
+                label = {
+                    Text(
+                        tab.label,
+                        maxLines = 1,
+                        softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = LocalTextStyle.current.fontSize)
+                    )
+                },
                 selected = selectedIndex == index,
                 onClick = { onTabSelected(index) }
             )

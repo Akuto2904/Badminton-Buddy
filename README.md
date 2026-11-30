@@ -159,7 +159,7 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 
 ## Accessibility
 
-- Settings for high-contrast mode, dark mode, and text scaling (up to 2×).
+- Settings for high-contrast mode, dark mode, and text size: a slider that snaps to 0.2× steps from 0.8× to 2×, with tick marks, and resizes the app live while dragged. The bottom tab labels stay on one line at any size (they shrink to fit).
 - Progress charts have TalkBack summaries, a "Show as table" alternative, and markers and line styles so colour is never the only cue (see [Progress](#progress)).
 - Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
 - A one-tap Quick Start Drill on Home for users who don't want to configure a drill.

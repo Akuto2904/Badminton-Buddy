@@ -290,8 +290,11 @@ open class SettingsStore internal constructor(
         private const val DEFAULT_BUDGET = "Value"
         private val BUDGETS = listOf("Value", "Balanced", "Premium")
         private const val DEFAULT_TEXT_SCALE = 1.0f
-        const val MIN_TEXT_SCALE = 0.85f
+        const val MIN_TEXT_SCALE = 0.8f
         const val MAX_TEXT_SCALE = 2.0f
+
+        /** Slider stops from MIN to MAX in 0.2 steps: 0.8, 1.0 … 2.0 (1.0 is a stop). */
+        const val TEXT_SCALE_STOPS = 7
 
         private const val KEY_SKILL_LEVEL = "skill_level"
         private const val KEY_AUDIO_ENABLED = "audio_enabled"
