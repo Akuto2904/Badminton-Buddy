@@ -6,11 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -43,18 +42,16 @@ private sealed interface BackupPhase {
 actual fun BackupRestoreSection() {
     val scope = rememberCoroutineScope()
     var phase by remember { mutableStateOf<BackupPhase>(BackupPhase.Idle) }
-    var includeVideos by remember { mutableStateOf(true) }
     var estimate by remember { mutableStateOf<BackupEstimate?>(null) }
     var message by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var job by remember { mutableStateOf<Job?>(null) }
     var pendingPassword by remember { mutableStateOf<String?>(null) }
     val progress = remember { MutableStateFlow(BackupProgress("Starting")) }
     val currentProgress by progress.collectAsState()
-    val lastBackup by SettingsRepository.lastBackupMillis.collectAsState()
     val restores by AppDataEvents.restores.collectAsState()
     val latestPhase by rememberUpdatedState(phase)
 
-    LaunchedEffect(restores, lastBackup) {
+    LaunchedEffect(restores) {
         estimate = runCatching { AndroidBackup.estimate() }.getOrNull()
     }
     // Leaving Settings during a preview must not leave staged clips behind.
@@ -90,13 +87,10 @@ actual fun BackupRestoreSection() {
         val password = pendingPassword
         pendingPassword = null
         if (uri == null || password == null) return@rememberLauncherForActivityResult
-        val videos = includeVideos
-        run("Backing up", cancellable = true) {
-            val manifest = AndroidBackup.export(uri, password, videos) { progress.value = it }
+        run("Exporting form videos", cancellable = true) {
+            val manifest = AndroidBackup.export(uri, password, includeVideos = true) { progress.value = it }
             phase = BackupPhase.Idle
-            val c = manifest.counts
-            message = "Backup saved: ${c.drills} drills, ${c.matches} matches, ${c.presets} presets, " +
-                "${c.bookmarks} bookmarks, ${c.videos} form videos." to false
+            message = "Exported ${manifest.counts.videos} form videos (with your training data)." to false
         }
     }
 
@@ -123,36 +117,32 @@ actual fun BackupRestoreSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // Automatic backup: nothing to manage, so this is read-only.
         Text(
-            "Save everything to a password-protected file you keep (Downloads, Google Drive…). " +
-                "Restore it on this or a new phone — no account needed.",
-            style = MaterialTheme.typography.bodyMedium
+            "Your training data is backed up automatically by your phone (form videos excluded).",
+            style = MaterialTheme.typography.bodyLarge
         )
+        Text(
+            "Drills, matches, presets, bookmarks and settings are saved to your Google backup and come back " +
+                "on their own when you install the app on a new phone or reinstall it. This needs Google backup " +
+                "turned on in your phone's Settings (Settings › Google › Backup) and a screen lock, so Google can " +
+                "encrypt the backup end to end.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Text("Optional: move form videos", style = MaterialTheme.typography.titleSmall)
         BackupActionRow(
-            title = "Back up now",
-            subtitle = estimate?.let { backupSizeEstimateLabel(it.dataBytes, it.videoBytes) },
+            title = "Export form videos",
+            subtitle = estimate?.let {
+                if (it.videoCount == 0) "No form videos saved"
+                else "${it.videoCount} videos, ${PracticeClipRules.formatSize(it.videoBytes)}, in a password-protected file"
+            },
             enabled = job == null,
             onClick = { message = null; phase = BackupPhase.AskExportPassword }
         )
-        Row(
-            Modifier.switchRow(value = includeVideos, enabled = job == null) { includeVideos = it },
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Include form videos", style = MaterialTheme.typography.bodyLarge)
-                estimate?.let {
-                    Text(
-                        if (it.videoCount == 0) "No form videos saved" else "${it.videoCount} videos, ${PracticeClipRules.formatSize(it.videoBytes)}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-            Switch(checked = includeVideos, onCheckedChange = null, enabled = job == null)
-        }
-        HorizontalDivider()
         BackupActionRow(
-            title = "Restore from backup",
-            subtitle = "Open a .${BackupFormat.EXTENSION} file and choose Merge or Replace",
+            title = "Import form videos",
+            subtitle = "Open a .${BackupFormat.EXTENSION} file; adds what isn't on this phone and deletes nothing",
             enabled = job == null,
             onClick = { message = null; launchSafely { openBackup.launch(arrayOf("*/*")) } }
         )
@@ -162,7 +152,6 @@ actual fun BackupRestoreSection() {
             enabled = job == null,
             onClick = { message = null; launchSafely { createCsv.launch(BackupFormat.defaultCsvFileName(AndroidBackup.today())) } }
         )
-        BackupStatusText("Last backup: " + (lastBackup?.let(PracticeClipStore::formatDate) ?: "Never"))
         message?.let { (text, isError) -> BackupStatusText(text, isError) }
     }
 
@@ -216,12 +205,9 @@ actual fun BackupRestoreSection() {
             },
             onDismiss = { phase = BackupPhase.Idle }
         )
-        is BackupPhase.Preview -> RestorePreviewDialog(
+        is BackupPhase.Preview -> ImportVideosDialog(
             contents = p.prepared.contents,
-            fileBytes = p.prepared.fileBytes,
-            formatDate = PracticeClipStore::formatDate,
-            onMerge = { restoreSettings -> restore(p.prepared, RestoreMode.MERGE, restoreSettings, ::run, { phase = it }, { message = it }) },
-            onReplace = { restore(p.prepared, RestoreMode.REPLACE, true, ::run, { phase = it }, { message = it }) },
+            onImport = { restore(p.prepared, ::run, { phase = it }, { message = it }) },
             onDismiss = {
                 AndroidBackup.discard(p.prepared)
                 phase = BackupPhase.Idle
@@ -230,23 +216,37 @@ actual fun BackupRestoreSection() {
     }
 }
 
+@Composable
+private fun ImportVideosDialog(contents: BackupContents, onImport: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import form videos?") },
+        text = {
+            Text(
+                "This file has ${contents.clips.size} form videos. Videos, drills, matches, presets and bookmarks " +
+                    "that aren't on this phone yet are added; nothing is deleted and settings don't change.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = { TextButton(onClick = onImport) { Text("Import") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 private fun restore(
     prepared: PreparedRestore,
-    mode: RestoreMode,
-    restoreSettings: Boolean,
     run: (String, Boolean, suspend () -> Unit) -> Unit,
     setPhase: (BackupPhase) -> Unit,
     setMessage: (Pair<String, Boolean>?) -> Unit
 ) {
-    // Not cancellable: the restore is a single transaction that either fully happens or doesn't.
-    run("Restoring", false) {
+    // Not cancellable: the import is a single transaction that either fully happens or doesn't.
+    run("Importing", false) {
         try {
-            val plan = AndroidBackup.applyRestore(prepared, mode, restoreSettings)
+            val plan = AndroidBackup.applyRestore(prepared, RestoreMode.MERGE, restoreSettings = false)
             setPhase(BackupPhase.Idle)
             setMessage(
-                "Restored ${plan.drills.size} drills, ${plan.matches.size} matches, ${plan.presets.size} presets, " +
-                    "${plan.bookmarks.size} bookmarks and ${plan.clips.size} form videos" +
-                    (if (plan.settings != null) ", plus settings." else ".") to false
+                "Imported ${plan.clips.size} form videos" +
+                    (if (plan.rowCount > 0) " and ${plan.rowCount} other items." else ".") to false
             )
         } finally {
             AndroidBackup.discard(prepared)

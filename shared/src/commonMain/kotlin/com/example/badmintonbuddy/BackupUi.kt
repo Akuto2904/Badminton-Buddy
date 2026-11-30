@@ -3,20 +3,16 @@ package com.example.badmintonbuddy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,7 +25,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -57,7 +52,7 @@ object AppDataEvents {
     fun notifyRestored() = _restores.update { it + 1 }
 }
 
-/** The Settings "Backup & restore" section. Android: full feature; iOS: an explanation. */
+/** The Settings "Backup" section. Android: automatic-backup note plus optional form-video export; iOS: a note. */
 @Composable
 expect fun BackupRestoreSection()
 
@@ -180,85 +175,5 @@ fun BackupProgressDialog(title: String, progress: BackupProgress, onCancel: (() 
         },
         confirmButton = {},
         dismissButton = { onCancel?.let { TextButton(onClick = it) { Text("Cancel") } } }
-    )
-}
-
-/** What's in the backup, then Merge or Replace (Replace asks again). */
-@Composable
-fun RestorePreviewDialog(
-    contents: BackupContents,
-    fileBytes: Long,
-    formatDate: (Long) -> String,
-    onMerge: (restoreSettings: Boolean) -> Unit,
-    onReplace: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var restoreSettings by remember { mutableStateOf(false) }
-    var confirmReplace by remember { mutableStateOf(false) }
-    val counts = contents.manifest.counts
-    val videos = contents.clips.size
-
-    if (confirmReplace) {
-        AlertDialog(
-            onDismissRequest = { confirmReplace = false },
-            title = { Text("Replace everything?") },
-            text = {
-                Text(
-                    "This deletes the training and match history, presets, bookmarks and settings on this phone " +
-                        "and restores the backup instead." +
-                        if (contents.manifest.includesVideos) " Form videos on this phone are replaced too."
-                        else " This backup has no form videos, so the videos on this phone are kept.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { confirmReplace = false; onReplace() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Replace") }
-            },
-            dismissButton = { TextButton(onClick = { confirmReplace = false }) { Text("Cancel") } }
-        )
-        return
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Restore this backup?") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Created ${formatDate(contents.manifest.createdAtMillis)}", style = MaterialTheme.typography.bodyMedium)
-                Text("${PracticeClipRules.formatSize(fileBytes)} file", style = MaterialTheme.typography.bodySmall)
-                Text(
-                    "${counts.drills} drills · ${counts.matches} matches · ${counts.presets} presets · " +
-                        "${counts.bookmarks} bookmarks · $videos form videos",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "Merge adds what isn't on this phone yet and keeps everything else. Replace makes this phone match the backup.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .toggleable(value = restoreSettings, role = Role.Checkbox, onValueChange = { restoreSettings = it }),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(checked = restoreSettings, onCheckedChange = null)
-                    Text("Also restore settings when merging", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        },
-        confirmButton = {
-            Row {
-                TextButton(
-                    onClick = { confirmReplace = true },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("Replace") }
-                TextButton(onClick = { onMerge(restoreSettings) }) { Text("Merge") }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

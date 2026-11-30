@@ -329,7 +329,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
             }
         }
         item {
-            SettingsSection("Backup & restore", { Icon(Icons.Default.Backup, contentDescription = null) }) {
+            SettingsSection("Backup", { Icon(Icons.Default.Backup, contentDescription = null) }) {
                 BackupRestoreSection()
             }
         }
