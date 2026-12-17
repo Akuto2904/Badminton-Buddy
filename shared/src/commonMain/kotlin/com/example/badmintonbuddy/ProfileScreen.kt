@@ -327,6 +327,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
             }
         }
         item {
+            SettingsSection("Footwork calls", { Icon(Icons.Default.Settings, contentDescription = null) }) {
+                DrillCueSettingsSection()
+            }
+        }
+        item {
             SettingsSection("Accessibility", { Icon(Icons.Default.Settings, contentDescription = null) }) {
                 SettingSwitchRow(
                     "High Contrast Mode",

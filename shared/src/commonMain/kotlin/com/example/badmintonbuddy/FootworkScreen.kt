@@ -81,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.badmintonbuddy.db.SavedDrillPreset
 import kotlinx.coroutines.delay
@@ -152,7 +153,7 @@ enum class DrillGoalMode(val displayName: String) {
 /**
  * Interactive shadow footwork drill helper screen.
  *
- * Backed by [FootworkViewModel] to survive configuration changes and maintain high performance.
+ * Backed by [FootworkViewModel], a thin adapter over the app-wide [DrillSessionController].
  *
  * Features:
  *  - Real-time visual directional arrow pointing towards the target zone.
@@ -164,7 +165,7 @@ enum class DrillGoalMode(val displayName: String) {
  *  - Rest period countdown between sets with a skip option.
  *  - Deceptive fake cues (briefly flashing a false direction to train recovery).
  *  - Complete customization of active directions (any subset of the 6 zones).
- *  - Audio feedback cues on direction changes via [PlatformAudioPlayer].
+ *  - Beeps or spoken calls on direction changes via [DrillCues], with an optional split-step tick.
  *  - Summary completion dialog upon finishing all sets.
  */
 @Composable
@@ -182,6 +183,13 @@ fun FootworkScreen(
     var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var presetName by rememberSaveable { mutableStateOf("") }
     val hapticFeedback = LocalHapticFeedback.current
+    val cueNotice by viewModel.cueNotice.collectAsState()
+
+    // Coming back from the phone's settings may mean a different text-to-speech voice.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.preloadCues()
+        onPauseOrDispose { }
+    }
 
     LaunchedEffect(session.currentDirection) {
         if (session.currentDirection != null) {
@@ -193,6 +201,7 @@ fun FootworkScreen(
         ActiveDrillFullScreen(
             session = session,
             config = config,
+            cueNotice = cueNotice,
             onTogglePause = viewModel::togglePause,
             onEnd = viewModel::endDrill,
             onSkipRest = viewModel::skipRest
@@ -289,6 +298,13 @@ fun FootworkScreen(
                     onVarianceToggle = viewModel::setMovementVarianceEnabled,
                     varianceSeconds = config.movementVarianceSeconds,
                     onVarianceSecondsChange = viewModel::setMovementVarianceSeconds
+                )
+            }
+            item {
+                DrillCallsCard(
+                    config = config,
+                    notice = cueNotice,
+                    onDismissNotice = viewModel::dismissCueNotice
                 )
             }
             item {

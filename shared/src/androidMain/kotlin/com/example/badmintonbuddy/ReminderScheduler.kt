@@ -16,6 +16,7 @@ import android.provider.Settings as AndroidSystemSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import java.util.Calendar
 
@@ -72,10 +73,15 @@ actual object NotificationPermissionHelper {
         }
     }
 
+    actual fun isAllowed(): Boolean {
+        val context = AndroidAppContext.applicationContext ?: return true
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
     private fun showRationale(activity: ComponentActivity) {
         AlertDialog.Builder(activity)
-            .setTitle("Allow practice reminders")
-            .setMessage("Badminton Buddy uses notifications to remind you about daily practice.")
+            .setTitle("Allow notifications")
+            .setMessage("Badminton Buddy uses notifications for daily practice reminders, and for the Pause and End buttons while a drill runs.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Continue") { _, _ -> launchPermissionRequest(activity) }
             .show()
@@ -104,7 +110,7 @@ actual object NotificationPermissionHelper {
     private fun showSettingsPrompt(activity: ComponentActivity) {
         AlertDialog.Builder(activity)
             .setTitle("Notifications are turned off")
-            .setMessage("Allow notifications in system settings to receive daily practice reminders.")
+            .setMessage("Allow notifications in system settings to receive daily practice reminders and to control a running drill from the lock screen.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Open settings") { _, _ ->
                 val intent = Intent(

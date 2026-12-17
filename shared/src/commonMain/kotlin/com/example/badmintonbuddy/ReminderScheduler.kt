@@ -10,4 +10,7 @@ expect object ReminderScheduler {
 
 expect object NotificationPermissionHelper {
     fun requestPermissionIfNeeded()
+
+    /** Whether notifications can be shown (the drill notification holds Pause and End). */
+    fun isAllowed(): Boolean
 }

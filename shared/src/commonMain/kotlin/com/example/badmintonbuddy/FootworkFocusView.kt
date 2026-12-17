@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Pause
@@ -32,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Full-screen cue shown while a drill runs, sized to read from across the court: a huge rotating arrow
@@ -53,12 +56,15 @@ import androidx.compose.ui.unit.dp
 internal fun ActiveDrillFullScreen(
     session: DrillSessionState,
     config: DrillConfig,
+    cueNotice: String?,
     onTogglePause: () -> Unit,
     onEnd: () -> Unit,
     onSkipRest: () -> Unit
 ) {
+    val cues by SettingsRepository.drillCues.collectAsState()
     // Shown only while a drill is running or paused, so the screen stays awake for exactly that long.
-    KeepScreenOn()
+    if (cues.keepScreenOn) KeepScreenOn()
+    val group = cues.groupMode
     val colors = MaterialTheme.colorScheme
     val accent = when {
         session.isPaused -> colors.outline
@@ -92,11 +98,16 @@ internal fun ActiveDrillFullScreen(
                 )
             }
 
+            // The drill fell back to beeps; shown here too, since it can start from Home.
+            cueNotice?.let {
+                Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.error)
+            }
+
             BoxWithConstraints(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                val cueSize = minOf(maxWidth, maxHeight) * 0.8f
+                val cueSize = minOf(maxWidth, maxHeight) * (if (group) 1f else 0.8f)
                 when {
                     session.isPaused -> Icon(
                         Icons.Default.Pause,
@@ -112,7 +123,8 @@ internal fun ActiveDrillFullScreen(
                     )
                     direction != null -> Icon(
                         Icons.Default.ArrowUpward,
-                        contentDescription = "Move to ${direction.displayName}",
+                        // Spoken calls already say the corner; a changing label would make TalkBack repeat it.
+                        contentDescription = if (session.spokenCalls) "Direction arrow" else "Move to ${direction.displayName}",
                         modifier = Modifier.size(cueSize).rotate(rotation),
                         tint = accent
                     )
@@ -126,11 +138,24 @@ internal fun ActiveDrillFullScreen(
                 text = when {
                     session.isPaused -> "Paused"
                     session.isResting -> "Rest • ${session.restTimeRemaining}s"
-                    direction != null -> if (session.isFakeActive) "${direction.displayName}?" else direction.displayName
+                    direction != null -> {
+                        val number = if (cues.cueStyle == CueStyle.NUMBERS) "${CuePhrases.number(direction)} • " else ""
+                        number + direction.displayName + if (session.isFakeActive) "?" else ""
+                    }
                     else -> "Get ready…"
                 },
-                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                style = MaterialTheme.typography.displayMedium,
+                // With spoken calls the drill announces everything itself, so TalkBack stays quiet.
+                modifier = Modifier.fillMaxWidth().then(
+                    if (session.spokenCalls) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                ),
+                style = if (group) {
+                    MaterialTheme.typography.displayLarge.copy(fontSize = 80.sp, lineHeight = 84.sp)
+                } else {
+                    MaterialTheme.typography.displayMedium
+                },
+                // Large type shrinks to fit narrow screens and large text sizes.
+                autoSize = if (group) TextAutoSize.StepBased(minFontSize = 32.sp, maxFontSize = 80.sp) else null,
+                maxLines = if (group) 2 else Int.MAX_VALUE,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center,
                 color = if (session.isPaused) colors.onBackground else accent
