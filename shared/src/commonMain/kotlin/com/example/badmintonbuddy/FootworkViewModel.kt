@@ -1,13 +1,9 @@
 package com.example.badmintonbuddy
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.badmintonbuddy.db.SavedDrillPreset
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 // ============================================================================
@@ -59,6 +55,8 @@ data class DrillSessionState(
     val isPaused: Boolean = false,
     val currentDirection: CourtDirection? = null,
     val isFakeActive: Boolean = false,
+    /** This drill's calls and announcements are spoken (not beeps or silent). */
+    val spokenCalls: Boolean = false,
     val currentSet: Int = 1,
     val currentSetReps: Int = 0,
     val totalCompletedReps: Int = 0,
@@ -88,424 +86,31 @@ data class FootworkUiState(
 // VIEW MODEL
 // ============================================================================
 
-class FootworkViewModel : ViewModel() {
-    var uiState by mutableStateOf(FootworkUiState())
-        private set
+/**
+ * Thin adapter between the Footwork screens and the app-wide [DrillSessionController], which owns the
+ * running drill. Clearing this ViewModel doesn't stop a drill.
+ */
+class FootworkViewModel(
+    private val controller: DrillSessionController = DrillSession.controller
+) : ViewModel() {
+    val uiState: FootworkUiState get() = controller.uiState
 
-    private var drillJob: Job? = null
-    private var timerJob: Job? = null
-    private var restJob: Job? = null
-    private val restDurationSeconds = 15
-    private val speedTracker = MovementSpeedTracker()
-    private var lastSpeedPublishMillis = 0L
+    fun toggleDrill() = controller.toggleDrill()
+    fun startQuickDrill() = controller.startQuickDrill()
+    fun startFocusDrill(focus: CourtDirection, intervalSeconds: Float) =
+        controller.startFocusDrill(focus, intervalSeconds)
+    fun clearFocusDirection() = controller.updateConfig { it.copy(focusDirection = null) }
+    fun togglePause() = controller.togglePause()
+    fun endDrill() = controller.endDrill()
+    fun onBackDuringDrill() = controller.onBackDuringDrill()
+    fun skipRest() = controller.skipRest()
 
-    // Active drilling time: accumulated per segment so rest periods and pauses aren't counted.
-    private var activeMillis = 0L
-    private var activeSegmentStart: Long? = null
+    /** "Spoken calls couldn't be prepared"; null when there is nothing to say. */
+    val cueNotice: StateFlow<String?> get() = controller.cues.notice
+    fun dismissCueNotice() = controller.cues.dismissNotice()
 
-    private fun startActiveSegment() {
-        if (activeSegmentStart == null) activeSegmentStart = currentTimeMillis()
-    }
-
-    private fun endActiveSegment() {
-        activeSegmentStart?.let { activeMillis += (currentTimeMillis() - it).coerceAtLeast(0L) }
-        activeSegmentStart = null
-    }
-
-    private fun playCueIfEnabled() {
-        if (SettingsRepository.audioEnabled.value) {
-            PlatformAudioPlayer.playSound("beep.mp3")
-        }
-    }
-
-    // --- Actions: Toggling the Drill ---
-
-    fun toggleDrill() {
-        val session = uiState.session
-        if (session.isDrillActive) {
-            stopDrill()
-        } else {
-            startDrill()
-        }
-    }
-
-    /** One-tap Home shortcut: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
-    fun startQuickDrill() {
-        if (uiState.session.isDrillActive) return
-        uiState = uiState.copy(config = QUICK_START_DRILL)
-        startDrill()
-    }
-
-    /**
-     * "Train this corner" from Progress: all six corners with [focus] favoured, at the player's usual
-     * [intervalSeconds]; everything else is the Quick Start drill.
-     */
-    fun startFocusDrill(focus: CourtDirection, intervalSeconds: Float) {
-        if (uiState.session.isDrillActive) return
-        uiState = uiState.copy(
-            config = QUICK_START_DRILL.copy(
-                intervalSeconds = intervalSeconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS),
-                selectedDirections = CourtDirection.ALL,
-                focusDirection = focus
-            )
-        )
-        startDrill()
-    }
-
-    fun clearFocusDirection() {
-        uiState = uiState.copy(config = uiState.config.copy(focusDirection = null))
-    }
-
-    private fun startDrill() {
-        val config = uiState.config
-        uiState = uiState.copy(
-            session = uiState.session.copy(
-                isDrillActive = true,
-                isResting = false,
-                isPaused = false,
-                currentSet = 1,
-                currentSetReps = 0,
-                totalCompletedReps = 0,
-                timeRemainingSeconds = config.targetDurationSeconds,
-                currentDirection = null,
-                isFakeActive = false,
-                movementSensorActive = false,
-                movementPulses = 0,
-                currentSpeedMs = 0f,
-                speedSummary = null
-            )
-        )
-        speedTracker.reset()
-        activeMillis = 0L
-        activeSegmentStart = null
-        startActiveSegment()
-        startMovementSensor()
-        launchDrillLoop()
-        if (config.goalMode == DrillGoalMode.TIME) {
-            launchTimerLoop()
-        }
-    }
-
-    /** Optional and non-blocking: if no accelerometer exists the drill simply runs without it. */
-    private fun startMovementSensor() {
-        val available = runCatching { MovementSensor.isAvailable }.getOrDefault(false)
-        if (!available) return
-        runCatching {
-            MovementSensor.start(
-                onPulse = {
-                    val session = uiState.session
-                    if (session.isDrillActive && !session.isResting && !session.isPaused) {
-                        uiState = uiState.copy(session = session.copy(movementPulses = session.movementPulses + 1))
-                    }
-                },
-                onSpeed = ::onSpeedSample
-            )
-        }.onSuccess {
-            uiState = uiState.copy(session = uiState.session.copy(movementSensorActive = true))
-        }
-    }
-
-    /** Called ~50×/s; every sample feeds the tracker, but UI state is only refreshed every 150 ms. */
-    private fun onSpeedSample(speedMs: Float) {
-        val session = uiState.session
-        if (!session.isDrillActive) return
-        val idle = session.isResting || session.isPaused
-        val shown = if (idle) 0f else speedMs
-        if (!idle) speedTracker.onSpeed(speedMs)
-        val now = currentTimeMillis()
-        if (now - lastSpeedPublishMillis >= SPEED_PUBLISH_INTERVAL_MS) {
-            lastSpeedPublishMillis = now
-            val rounded = (shown * 10f + 0.5f).toInt() / 10f
-            if (rounded != session.currentSpeedMs) {
-                uiState = uiState.copy(session = session.copy(currentSpeedMs = rounded))
-            }
-        }
-    }
-
-    private fun stopMovementSensor() {
-        runCatching { MovementSensor.stop() }
-    }
-
-    companion object {
-        private const val SPEED_PUBLISH_INTERVAL_MS = 150L
-        /** Pace bounds for the focus drill, matching the setup screen's pace control. */
-        const val MIN_INTERVAL_SECONDS = 0.6f
-        const val MAX_INTERVAL_SECONDS = 10f
-    }
-
-    override fun onCleared() {
-        stopMovementSensor()
-        super.onCleared()
-    }
-
-    /** Pauses a running drill or resumes a paused one (including a paused rest countdown). */
-    fun togglePause() {
-        val session = uiState.session
-        if (!session.isDrillActive) return
-        if (session.isPaused) resumeDrill() else pauseDrill()
-    }
-
-    /** Ends the active drill early without the completion summary. */
-    fun endDrill() {
-        if (uiState.session.isDrillActive) stopDrill()
-    }
-
-    /** System Back during a drill: first press pauses, a second press (while paused) ends the drill. */
-    fun onBackDuringDrill() {
-        if (uiState.session.isPaused) endDrill() else pauseDrill()
-    }
-
-    private fun pauseDrill() {
-        endActiveSegment()
-        drillJob?.cancel()
-        timerJob?.cancel()
-        restJob?.cancel()
-        speedTracker.closeWindow()
-        uiState = uiState.copy(
-            session = uiState.session.copy(
-                isPaused = true,
-                currentDirection = null,
-                isFakeActive = false,
-                currentSpeedMs = 0f
-            )
-        )
-    }
-
-    private fun resumeDrill() {
-        uiState = uiState.copy(session = uiState.session.copy(isPaused = false))
-        if (uiState.session.isResting) {
-            launchRestLoop()
-        } else {
-            startActiveSegment()
-            launchDrillLoop()
-            if (uiState.config.goalMode == DrillGoalMode.TIME) launchTimerLoop()
-        }
-    }
-
-    private fun stopDrill() {
-        endActiveSegment()
-        stopMovementSensor()
-        speedTracker.closeWindow()
-        drillJob?.cancel()
-        timerJob?.cancel()
-        restJob?.cancel()
-        uiState = uiState.copy(
-            session = uiState.session.copy(
-                isDrillActive = false,
-                isResting = false,
-                isPaused = false,
-                currentDirection = null,
-                isFakeActive = false
-            )
-        )
-    }
-
-    // --- The Core Drill Engine (Where the Variance Math lives) ---
-
-    private fun launchDrillLoop() {
-        drillJob?.cancel()
-        drillJob = viewModelScope.launch {
-            // Get-ready pause before the first move of a set, and after resuming from a pause
-            delay(800L)
-
-            while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
-                val config = uiState.config
-                val session = uiState.session
-                val pool = config.selectedDirections.toList()
-
-                if (pool.isEmpty()) break
-
-                // Pick target, avoiding immediate duplicates if possible (and favouring a focus corner if set)
-                val trueTarget = DrillRules.nextDirection(
-                    pool = pool,
-                    previous = session.currentDirection,
-                    focus = config.focusDirection,
-                    random = kotlin.random.Random.Default
-                ) ?: break
-
-                val shouldFake = config.fakeCuesEnabled && pool.size > 1 && kotlin.random.Random.nextFloat() < 0.35f
-
-                // 1. Calculate Fake Variance
-                val actualFakeDuration = DrillTiming.fakeCueDurationMillis(
-                    baseDurationMillis = config.fakeDurationMs,
-                    varianceEnabled = config.fakeVarianceEnabled,
-                    maxVarianceMillis = config.fakeVarianceMs,
-                    randomAdditionMillis = if (config.fakeVarianceEnabled) {
-                        kotlin.random.Random.nextLong(
-                            DrillTiming.clampFakeVarianceMillis(config.fakeVarianceMs) + 1L
-                        )
-                    } else {
-                        0L
-                    }
-                )
-
-                if (shouldFake) {
-                    var fakeTarget = pool.random()
-                    while (fakeTarget == trueTarget) { fakeTarget = pool.random() }
-
-                    uiState = uiState.copy(session = uiState.session.copy(currentDirection = fakeTarget, isFakeActive = true))
-                    speedTracker.onCue(null) // movement toward a fake isn't credited to any direction
-                    playCueIfEnabled()
-                    delay(actualFakeDuration)
-                }
-
-                if (!uiState.session.isDrillActive || uiState.session.isResting) break
-
-                // Display True Target
-                uiState = uiState.copy(
-                    session = uiState.session.copy(
-                        currentDirection = trueTarget,
-                        isFakeActive = false,
-                        currentSetReps = session.currentSetReps + 1,
-                        totalCompletedReps = session.totalCompletedReps + 1
-                    )
-                )
-                speedTracker.onCue(trueTarget)
-                playCueIfEnabled()
-
-                val repGoalReached = DrillRules.repLimitReached(config, uiState.session)
-
-                // 2. Calculate Movement Variance
-                val maxMovementVariance = DrillTiming.clampMovementVarianceSeconds(
-                    config.movementVarianceSeconds
-                )
-                val maxVarianceMillis = (maxMovementVariance * 1_000f).toLong()
-                val actualMovementInterval = DrillTiming.movementIntervalMillis(
-                    baseIntervalSeconds = config.intervalSeconds,
-                    varianceEnabled = config.movementVarianceEnabled,
-                    maxVarianceSeconds = maxMovementVariance,
-                    randomAdditionMillis = if (config.movementVarianceEnabled) {
-                        kotlin.random.Random.nextLong(maxVarianceMillis + 1L)
-                    } else {
-                        0L
-                    }
-                )
-
-                // 3. Ensure delay doesn't drop below 350ms (so it remains humanly playable)
-                val finalDelayMs = if (shouldFake) {
-                    (actualMovementInterval - actualFakeDuration).coerceAtLeast(350L)
-                } else {
-                    actualMovementInterval
-                }
-                delay(finalDelayMs)
-
-                // Rep goal: complete after the final move's interval so that move is measured too.
-                if (repGoalReached) {
-                    handleSetCompleted()
-                    break
-                }
-            }
-        }
-    }
-
-    private fun launchTimerLoop() {
-        timerJob?.cancel()
-        timerJob = viewModelScope.launch {
-            while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused &&
-                uiState.session.timeRemainingSeconds > 0
-            ) {
-                delay(1000L)
-                uiState = uiState.copy(session = uiState.session.copy(timeRemainingSeconds = uiState.session.timeRemainingSeconds - 1))
-                if (uiState.session.timeRemainingSeconds <= 0) {
-                    handleSetCompleted()
-                    break
-                }
-            }
-        }
-    }
-
-    private fun handleSetCompleted() {
-        val config = uiState.config
-        val session = uiState.session
-        drillJob?.cancel()
-        timerJob?.cancel()
-        speedTracker.closeWindow()
-        endActiveSegment()
-
-        if (DrillRules.hasMoreSets(config, session)) {
-            // Start Rest
-            uiState = uiState.copy(
-                session = DrillRules.beginRest(session, restDurationSeconds)
-            )
-            playCueIfEnabled()
-            launchRestLoop()
-        } else {
-            val activeSeconds = activeMillis / 1000L
-            val speedSummary = if (session.movementSensorActive) speedTracker.summary() else null
-            val movesPerMinute = SessionMetrics.movesPerMinute(
-                session.movementPulses, activeSeconds, session.movementSensorActive
-            )
-            val extras = SessionExtras(
-                activeSeconds = activeSeconds,
-                targetReps = config.targetReps,
-                targetDurationSeconds = config.targetDurationSeconds,
-                directions = config.selectedDirections,
-                fakeCuesEnabled = config.fakeCuesEnabled,
-                sensorActive = session.movementSensorActive,
-                movementPulses = session.movementPulses,
-                speed = speedSummary
-            )
-            val repository = DatabaseProvider.repository
-            if (repository != null) {
-                viewModelScope.launch {
-                    try {
-                        repository.logCompletedDrill(
-                            goalMode = config.goalMode.displayName,
-                            totalSets = config.totalSets,
-                            totalReps = session.totalCompletedReps,
-                            paceSeconds = config.intervalSeconds,
-                            zonesCount = config.selectedDirections.size,
-                            extras = extras
-                        )
-                    } catch (exception: Exception) {
-                        println("Unable to save completed drill history: ${exception.message}")
-                    }
-                }
-            }
-
-            // Entire workout complete
-            stopMovementSensor()
-            uiState = uiState.copy(
-                session = uiState.session.copy(
-                    isDrillActive = false,
-                    isResting = false,
-                    currentDirection = null,
-                    isFakeActive = false,
-                    showCompletionDialog = true,
-                    currentSpeedMs = 0f,
-                    speedSummary = speedSummary,
-                    activeSeconds = activeSeconds,
-                    movesPerMinute = movesPerMinute
-                )
-            )
-            playCueIfEnabled()
-        }
-    }
-
-    private fun launchRestLoop() {
-        restJob?.cancel()
-        restJob = viewModelScope.launch {
-            while (uiState.session.isDrillActive && uiState.session.isResting && uiState.session.restTimeRemaining > 0) {
-                delay(1000L)
-                uiState = uiState.copy(session = uiState.session.copy(restTimeRemaining = uiState.session.restTimeRemaining - 1))
-            }
-            if (uiState.session.isDrillActive && uiState.session.isResting && uiState.session.restTimeRemaining <= 0) {
-                skipRest() // Auto advance when timer hits 0
-            }
-        }
-    }
-
-    fun skipRest() {
-        val config = uiState.config
-        restJob?.cancel()
-        uiState = uiState.copy(
-            session = DrillRules.beginNextSet(uiState.session, config).copy(isPaused = false)
-        )
-        startActiveSegment()
-        playCueIfEnabled()
-        launchDrillLoop()
-        if (config.goalMode == DrillGoalMode.TIME) launchTimerLoop()
-    }
+    /** Gets the drill sounds ready and picks up a changed text-to-speech voice. */
+    fun preloadCues() = controller.preloadCues()
 
     // --- Setters (UI Callbacks) ---
 
@@ -539,8 +144,8 @@ class FootworkViewModel : ViewModel() {
             .toSet()
             .ifEmpty { CourtDirection.ALL }
 
-        uiState = uiState.copy(
-            config = uiState.config.copy(
+        controller.updateConfig {
+            it.copy(
                 goalMode = goalMode,
                 targetReps = preset.targetReps.toInt().coerceAtLeast(1),
                 targetDurationSeconds = preset.targetDurationSeconds.toInt().coerceAtLeast(1),
@@ -557,45 +162,43 @@ class FootworkViewModel : ViewModel() {
                 ),
                 focusDirection = null
             )
-        )
+        }
     }
 
-    fun dismissCompletionDialog() {
-        uiState = uiState.copy(session = uiState.session.copy(showCompletionDialog = false))
-    }
+    fun dismissCompletionDialog() = controller.dismissCompletionDialog()
 
-    fun setInterval(seconds: Float) { uiState = uiState.copy(config = uiState.config.copy(intervalSeconds = seconds)) }
-    fun setGoalMode(mode: DrillGoalMode) { uiState = uiState.copy(config = uiState.config.copy(goalMode = mode)) }
-    fun setTargetReps(reps: Int) { uiState = uiState.copy(config = uiState.config.copy(targetReps = reps)) }
-    fun setTargetDuration(seconds: Int) { uiState = uiState.copy(config = uiState.config.copy(targetDurationSeconds = seconds)) }
-    fun setTotalSets(sets: Int) { uiState = uiState.copy(config = uiState.config.copy(totalSets = sets)) }
-    fun setFakeCuesEnabled(enabled: Boolean) { uiState = uiState.copy(config = uiState.config.copy(fakeCuesEnabled = enabled)) }
-    fun setFakeDuration(ms: Long) { uiState = uiState.copy(config = uiState.config.copy(fakeDurationMs = ms)) }
+    fun setInterval(seconds: Float) { controller.updateConfig { it.copy(intervalSeconds = seconds) } }
+    fun setGoalMode(mode: DrillGoalMode) { controller.updateConfig { it.copy(goalMode = mode) } }
+    fun setTargetReps(reps: Int) { controller.updateConfig { it.copy(targetReps = reps) } }
+    fun setTargetDuration(seconds: Int) { controller.updateConfig { it.copy(targetDurationSeconds = seconds) } }
+    fun setTotalSets(sets: Int) { controller.updateConfig { it.copy(totalSets = sets) } }
+    fun setFakeCuesEnabled(enabled: Boolean) { controller.updateConfig { it.copy(fakeCuesEnabled = enabled) } }
+    fun setFakeDuration(ms: Long) { controller.updateConfig { it.copy(fakeDurationMs = ms) } }
 
-    fun setMovementVarianceEnabled(enabled: Boolean) { uiState = uiState.copy(config = uiState.config.copy(movementVarianceEnabled = enabled)) }
+    fun setMovementVarianceEnabled(enabled: Boolean) { controller.updateConfig { it.copy(movementVarianceEnabled = enabled) } }
     fun setMovementVarianceSeconds(seconds: Float) {
-        uiState = uiState.copy(
-            config = uiState.config.copy(
+        controller.updateConfig {
+            it.copy(
                 movementVarianceSeconds = DrillTiming.clampMovementVarianceSeconds(seconds)
             )
-        )
+        }
     }
-    fun setFakeVarianceEnabled(enabled: Boolean) { uiState = uiState.copy(config = uiState.config.copy(fakeVarianceEnabled = enabled)) }
+    fun setFakeVarianceEnabled(enabled: Boolean) { controller.updateConfig { it.copy(fakeVarianceEnabled = enabled) } }
     fun setFakeVarianceMs(ms: Long) {
-        uiState = uiState.copy(
-            config = uiState.config.copy(
+        controller.updateConfig {
+            it.copy(
                 fakeVarianceMs = DrillTiming.clampFakeVarianceMillis(ms)
             )
-        )
+        }
     }
 
     fun toggleDirection(direction: CourtDirection) {
         val current = uiState.config.selectedDirections
         val updated = if (current.contains(direction)) current - direction else current + direction
-        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = updated, focusDirection = null))
+        controller.updateConfig { it.copy(selectedDirections = updated, focusDirection = null) }
     }
 
     fun setPresetDirections(directions: Set<CourtDirection>) {
-        uiState = uiState.copy(config = uiState.config.copy(selectedDirections = directions, focusDirection = null))
+        controller.updateConfig { it.copy(selectedDirections = directions, focusDirection = null) }
     }
 }

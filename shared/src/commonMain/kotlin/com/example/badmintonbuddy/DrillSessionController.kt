@@ -1,0 +1,565 @@
+package com.example.badmintonbuddy
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** The one drill session of the app. It lives as long as the process, not a screen. */
+object DrillSession {
+    val controller: DrillSessionController by lazy {
+        DrillSessionController(
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            cues = DrillCues(
+                sounds = PlatformDrillSounds,
+                settings = { SettingsRepository.drillCues.value },
+                audioEnabled = { SettingsRepository.audioEnabled.value }
+            ),
+            sensor = PhoneMotionSensor,
+            background = PlatformDrillBackground,
+            settings = { SettingsRepository.drillCues.value },
+            saveDrill = ::saveToHistory
+        )
+    }
+
+    private suspend fun saveToHistory(config: DrillConfig, totalReps: Int, extras: SessionExtras) {
+        DatabaseProvider.repository?.logCompletedDrill(
+            goalMode = config.goalMode.displayName,
+            totalSets = config.totalSets,
+            totalReps = totalReps,
+            paceSeconds = config.intervalSeconds,
+            zonesCount = config.selectedDirections.size,
+            extras = extras
+        )
+    }
+}
+
+/**
+ * The drill engine: picks corners, times cues, rests and sets, and tracks movement. It belongs to the
+ * app rather than a screen, so a drill keeps running with the screen off or the app in the background
+ * (see [DrillBackground]). Use it from the main thread only.
+ */
+class DrillSessionController internal constructor(
+    private val scope: CoroutineScope,
+    val cues: DrillCues,
+    private val sensor: DrillMotionSensor,
+    private val background: DrillBackground,
+    private val settings: () -> DrillCueSettings,
+    private val saveDrill: suspend (DrillConfig, Int, SessionExtras) -> Unit,
+    private val now: () -> Long = ::currentTimeMillis,
+    private val random: Random = Random.Default
+) {
+    private var composeState by mutableStateOf(FootworkUiState())
+    private val _state = MutableStateFlow(FootworkUiState())
+
+    /** The session for observers outside Compose, such as the notification. */
+    val state: StateFlow<FootworkUiState> = _state.asStateFlow()
+
+    /** The session for screens (reading it in a composable recomposes on change). */
+    var uiState: FootworkUiState
+        get() = composeState
+        private set(value) {
+            composeState = value
+            _state.value = value
+        }
+
+    private var setStartJob: Job? = null
+    private var drillJob: Job? = null
+    private var timerJob: Job? = null
+    private var restJob: Job? = null
+    private val speedTracker = MovementSpeedTracker()
+    private var lastSpeedPublishMillis = 0L
+
+    /** Goes up with every drill, so the tail of a finished one can't release the next one's service. */
+    private var generation = 0
+    /** When the drill was last started or resumed; see [MAX_RUN_MILLIS]. */
+    private var runStartedAt = 0L
+
+    // Active drilling time: accumulated per segment so rest periods and pauses aren't counted.
+    private var activeMillis = 0L
+    private var activeSegmentStart: Long? = null
+
+    private val tickLeadMillis: Long
+        get() = settings().let { if (it.splitStepEnabled) it.splitStepLeadMillis else 0L }
+
+    private fun startActiveSegment() {
+        if (activeSegmentStart == null) activeSegmentStart = now()
+    }
+
+    private fun endActiveSegment() {
+        activeSegmentStart?.let { activeMillis += (now() - it).coerceAtLeast(0L) }
+        activeSegmentStart = null
+    }
+
+    /** Runs part of the engine; an unexpected error ends the drill, so nothing stays held. */
+    private fun engine(block: suspend CoroutineScope.() -> Unit): Job = scope.launch {
+        try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            println("Drill stopped after an error: $error")
+            stopDrill(announce = false)
+        }
+    }
+
+    // --- Setup ---
+
+    fun updateConfig(change: (DrillConfig) -> DrillConfig) {
+        uiState = uiState.copy(config = change(uiState.config))
+    }
+
+    fun dismissCompletionDialog() {
+        uiState = uiState.copy(session = uiState.session.copy(showCompletionDialog = false))
+    }
+
+    fun preloadCues() {
+        if (uiState.session.isDrillActive) return
+        scope.launch {
+            try {
+                cues.preload()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                println("Unable to prepare drill sounds: $error")
+            }
+        }
+    }
+
+    /** Ends any drill and forgets its setup ("Reset all app data"). */
+    fun reset() {
+        if (uiState.session.isDrillActive) stopDrill(announce = false)
+        uiState = FootworkUiState()
+    }
+
+    // --- Starting, pausing and ending ---
+
+    fun toggleDrill() {
+        if (uiState.session.isDrillActive) stopDrill() else startDrill()
+    }
+
+    /** One-tap Home shortcut: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
+    fun startQuickDrill() {
+        if (uiState.session.isDrillActive) return
+        uiState = uiState.copy(config = QUICK_START_DRILL)
+        startDrill()
+    }
+
+    /**
+     * "Train this corner" from Progress: all six corners with [focus] favoured, at the player's usual
+     * [intervalSeconds]; everything else is the Quick Start drill.
+     */
+    fun startFocusDrill(focus: CourtDirection, intervalSeconds: Float) {
+        if (uiState.session.isDrillActive) return
+        uiState = uiState.copy(
+            config = QUICK_START_DRILL.copy(
+                intervalSeconds = intervalSeconds.coerceIn(MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS),
+                selectedDirections = CourtDirection.ALL,
+                focusDirection = focus
+            )
+        )
+        startDrill()
+    }
+
+    private fun startDrill() {
+        val config = uiState.config
+        generation++
+        runStartedAt = now()
+        uiState = uiState.copy(
+            session = uiState.session.copy(
+                isDrillActive = true,
+                isResting = false,
+                isPaused = false,
+                currentSet = 1,
+                currentSetReps = 0,
+                totalCompletedReps = 0,
+                timeRemainingSeconds = config.targetDurationSeconds,
+                currentDirection = null,
+                isFakeActive = false,
+                spokenCalls = false,
+                movementSensorActive = false,
+                movementPulses = 0,
+                currentSpeedMs = 0f,
+                speedSummary = null
+            )
+        )
+        speedTracker.reset()
+        activeMillis = 0L
+        activeSegmentStart = null
+        // Started while the app is on screen, which is what lets it play sound in the background later.
+        background.running()
+        startMovementSensor()
+        launchSet(CuePhrases.GET_READY, beep = false)
+    }
+
+    /**
+     * Optional and non-blocking: if no accelerometer exists the drill simply runs without it. In group
+     * mode the phone isn't on a player, so it stays off.
+     */
+    private fun startMovementSensor() {
+        if (settings().groupMode) return
+        val available = runCatching { sensor.isAvailable }.getOrDefault(false)
+        if (!available) return
+        runCatching {
+            sensor.start(
+                onPulse = {
+                    val session = uiState.session
+                    if (session.isDrillActive && !session.isResting && !session.isPaused) {
+                        uiState = uiState.copy(session = session.copy(movementPulses = session.movementPulses + 1))
+                    }
+                },
+                onSpeed = ::onSpeedSample
+            )
+        }.onSuccess {
+            uiState = uiState.copy(session = uiState.session.copy(movementSensorActive = true))
+        }
+    }
+
+    /** Called ~50×/s; every sample feeds the tracker, but UI state is only refreshed every 150 ms. */
+    private fun onSpeedSample(speedMs: Float) {
+        val session = uiState.session
+        if (!session.isDrillActive) return
+        val idle = session.isResting || session.isPaused
+        val shown = if (idle) 0f else speedMs
+        if (!idle) speedTracker.onSpeed(speedMs)
+        val time = now()
+        if (time - lastSpeedPublishMillis >= SPEED_PUBLISH_INTERVAL_MS) {
+            lastSpeedPublishMillis = time
+            val rounded = (shown * 10f + 0.5f).toInt() / 10f
+            if (rounded != session.currentSpeedMs) {
+                uiState = uiState.copy(session = session.copy(currentSpeedMs = rounded))
+            }
+        }
+    }
+
+    private fun stopMovementSensor() {
+        runCatching { sensor.stop() }
+    }
+
+    /** Pauses a running drill or resumes a paused one (including a paused rest countdown). */
+    fun togglePause() {
+        val session = uiState.session
+        if (!session.isDrillActive) return
+        if (session.isPaused) resumeDrill() else pauseDrill()
+    }
+
+    /** Ends the active drill early without the completion summary. */
+    fun endDrill() {
+        if (uiState.session.isDrillActive) stopDrill()
+    }
+
+    /** System Back during a drill: first press pauses, a second press (while paused) ends the drill. */
+    fun onBackDuringDrill() {
+        if (uiState.session.isPaused) endDrill() else pauseDrill()
+    }
+
+    private fun cancelJobs() {
+        setStartJob?.cancel()
+        drillJob?.cancel()
+        timerJob?.cancel()
+        restJob?.cancel()
+    }
+
+    private fun pauseDrill() {
+        if (!uiState.session.isDrillActive || uiState.session.isPaused) return
+        endActiveSegment()
+        cancelJobs()
+        speedTracker.closeWindow()
+        uiState = uiState.copy(
+            session = uiState.session.copy(
+                isPaused = true,
+                currentDirection = null,
+                isFakeActive = false,
+                currentSpeedMs = 0f
+            )
+        )
+        cues.stop()
+        cues.announce(CuePhrases.PAUSED, beep = false)
+        background.paused()
+    }
+
+    private fun resumeDrill() {
+        runStartedAt = now()
+        uiState = uiState.copy(session = uiState.session.copy(isPaused = false))
+        background.running()
+        if (uiState.session.isResting) {
+            cues.announce(CuePhrases.RESUMING, beep = false)
+            launchRestLoop()
+        } else {
+            launchSet(CuePhrases.RESUMING, beep = false)
+        }
+    }
+
+    private fun stopDrill(announce: Boolean = true) {
+        endActiveSegment()
+        stopMovementSensor()
+        speedTracker.closeWindow()
+        cancelJobs()
+        uiState = uiState.copy(
+            session = uiState.session.copy(
+                isDrillActive = false,
+                isResting = false,
+                isPaused = false,
+                currentDirection = null,
+                isFakeActive = false
+            )
+        )
+        cues.stop()
+        releaseBackground(if (announce) cues.announce(CuePhrases.ENDED, beep = false) else 0L)
+    }
+
+    /** Lets go of the service and wake lock once [save] is done and the last sound has played. */
+    private fun releaseBackground(soundMillis: Long, save: (suspend () -> Unit)? = null) {
+        val finished = generation
+        scope.launch {
+            try {
+                save?.invoke()
+                if (soundMillis > 0L) delay(soundMillis + SOUND_TAIL_MILLIS)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                println("Unable to save completed drill history: ${error.message}")
+            } finally {
+                if (finished == generation) background.ended()
+            }
+        }
+    }
+
+    // --- The core drill engine ---
+
+    /** Gets the sounds ready, announces the set (or beeps), then starts its cues and timer. */
+    private fun launchSet(phrase: CuePhrase, beep: Boolean) {
+        setStartJob?.cancel()
+        setStartJob = engine {
+            val spoken = cues.begin()
+            uiState = uiState.copy(session = uiState.session.copy(spokenCalls = spoken))
+            startActiveSegment()
+            val announcement = cues.announce(phrase, beep)
+            launchDrillLoop(DrillTiming.getReadyMillis(announcement, tickLeadMillis))
+            if (uiState.config.goalMode == DrillGoalMode.TIME) launchTimerLoop()
+        }
+    }
+
+    /** Waits [gapMillis] until the next cue, with the split-step tick on the way if it is on. */
+    private suspend fun waitForCue(gapMillis: Long) {
+        val options = settings()
+        val wait = DrillTiming.splitStepWait(gapMillis, options.splitStepEnabled, options.splitStepLeadMillis)
+        delay(wait.beforeTickMillis)
+        wait.tickLeadMillis?.let { lead ->
+            cues.tick()
+            delay(lead)
+        }
+    }
+
+    /** Renews the background hold, or pauses a drill that has been left running for hours. */
+    private fun keepAlive() {
+        if (now() - runStartedAt >= MAX_RUN_MILLIS) pauseDrill() else background.running()
+    }
+
+    private fun launchDrillLoop(getReadyMillis: Long) {
+        drillJob?.cancel()
+        drillJob = engine {
+            // Get-ready pause before the first move of a set, and after resuming from a pause
+            waitForCue(getReadyMillis)
+
+            while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
+                val config = uiState.config
+                val session = uiState.session
+                val pool = config.selectedDirections.toList()
+
+                if (pool.isEmpty()) break
+
+                // Pick target, avoiding immediate duplicates if possible (and favouring a focus corner if set)
+                val trueTarget = DrillRules.nextDirection(
+                    pool = pool,
+                    previous = session.currentDirection,
+                    focus = config.focusDirection,
+                    random = random
+                ) ?: break
+
+                val shouldFake = config.fakeCuesEnabled && pool.size > 1 && random.nextFloat() < 0.35f
+
+                // 1. Movement interval with variance
+                val maxMovementVariance = DrillTiming.clampMovementVarianceSeconds(config.movementVarianceSeconds)
+                val maxVarianceMillis = (maxMovementVariance * 1_000f).toLong()
+                val interval = DrillTiming.movementIntervalMillis(
+                    baseIntervalSeconds = config.intervalSeconds,
+                    varianceEnabled = config.movementVarianceEnabled,
+                    maxVarianceSeconds = maxMovementVariance,
+                    randomAdditionMillis = if (config.movementVarianceEnabled) {
+                        random.nextLong(maxVarianceMillis + 1L)
+                    } else {
+                        0L
+                    }
+                )
+
+                // 2. Fake cue, with its own variance
+                var fakeMillis: Long? = null
+                if (shouldFake) {
+                    var fakeTarget = pool.random(random)
+                    while (fakeTarget == trueTarget) { fakeTarget = pool.random(random) }
+                    val configured = DrillTiming.fakeCueDurationMillis(
+                        baseDurationMillis = config.fakeDurationMs,
+                        varianceEnabled = config.fakeVarianceEnabled,
+                        maxVarianceMillis = config.fakeVarianceMs,
+                        randomAdditionMillis = if (config.fakeVarianceEnabled) {
+                            random.nextLong(DrillTiming.clampFakeVarianceMillis(config.fakeVarianceMs) + 1L)
+                        } else {
+                            0L
+                        }
+                    )
+                    val duration = DrillTiming.spokenFakeMillis(
+                        configured, cues.callMillis(fakeTarget), cues.callMillis(trueTarget), interval
+                    )
+                    fakeMillis = duration
+
+                    cues.call(fakeTarget)
+                    uiState = uiState.copy(session = uiState.session.copy(currentDirection = fakeTarget, isFakeActive = true))
+                    speedTracker.onCue(null) // movement toward a fake isn't credited to any direction
+                    delay(duration)
+                }
+
+                if (!uiState.session.isDrillActive || uiState.session.isResting) break
+
+                // 3. True target
+                cues.call(trueTarget)
+                uiState = uiState.copy(
+                    session = uiState.session.copy(
+                        currentDirection = trueTarget,
+                        isFakeActive = false,
+                        currentSetReps = session.currentSetReps + 1,
+                        totalCompletedReps = session.totalCompletedReps + 1
+                    )
+                )
+                speedTracker.onCue(trueTarget)
+                keepAlive()
+
+                val gap = DrillTiming.delayAfterCueMillis(interval, fakeMillis)
+                if (DrillRules.repLimitReached(config, uiState.session)) {
+                    // Rep goal: complete after the final move's interval so that move is measured too.
+                    // No cue follows, so there is no split-step tick.
+                    delay(gap)
+                    handleSetCompleted()
+                    break
+                }
+                waitForCue(gap)
+            }
+        }
+    }
+
+    private fun launchTimerLoop() {
+        timerJob?.cancel()
+        timerJob = engine {
+            while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused &&
+                uiState.session.timeRemainingSeconds > 0
+            ) {
+                delay(1000L)
+                uiState = uiState.copy(session = uiState.session.copy(timeRemainingSeconds = uiState.session.timeRemainingSeconds - 1))
+                if (uiState.session.timeRemainingSeconds <= 0) {
+                    handleSetCompleted()
+                    break
+                }
+            }
+        }
+    }
+
+    private fun handleSetCompleted() {
+        val config = uiState.config
+        val session = uiState.session
+        drillJob?.cancel()
+        timerJob?.cancel()
+        speedTracker.closeWindow()
+        endActiveSegment()
+
+        if (DrillRules.hasMoreSets(config, session)) {
+            // Start Rest
+            uiState = uiState.copy(
+                session = DrillRules.beginRest(session, DrillRules.REST_SECONDS)
+            )
+            cues.announce(CuePhrases.REST, beep = true)
+            launchRestLoop()
+        } else {
+            val activeSeconds = activeMillis / 1000L
+            val speedSummary = if (session.movementSensorActive) speedTracker.summary() else null
+            val movesPerMinute = SessionMetrics.movesPerMinute(
+                session.movementPulses, activeSeconds, session.movementSensorActive
+            )
+            val extras = SessionExtras(
+                activeSeconds = activeSeconds,
+                targetReps = config.targetReps,
+                targetDurationSeconds = config.targetDurationSeconds,
+                directions = config.selectedDirections,
+                fakeCuesEnabled = config.fakeCuesEnabled,
+                sensorActive = session.movementSensorActive,
+                movementPulses = session.movementPulses,
+                speed = speedSummary
+            )
+
+            // Entire workout complete
+            stopMovementSensor()
+            uiState = uiState.copy(
+                session = uiState.session.copy(
+                    isDrillActive = false,
+                    isResting = false,
+                    currentDirection = null,
+                    isFakeActive = false,
+                    showCompletionDialog = true,
+                    currentSpeedMs = 0f,
+                    speedSummary = speedSummary,
+                    activeSeconds = activeSeconds,
+                    movesPerMinute = movesPerMinute
+                )
+            )
+            val sound = maxOf(cues.announce(CuePhrases.COMPLETE, beep = true), BEEP_MILLIS)
+            releaseBackground(sound) { saveDrill(config, session.totalCompletedReps, extras) }
+        }
+    }
+
+    private fun launchRestLoop() {
+        restJob?.cancel()
+        restJob = engine {
+            while (uiState.session.isDrillActive && uiState.session.isResting && uiState.session.restTimeRemaining > 0) {
+                delay(1000L)
+                background.running()
+                uiState = uiState.copy(session = uiState.session.copy(restTimeRemaining = uiState.session.restTimeRemaining - 1))
+            }
+            if (uiState.session.isDrillActive && uiState.session.isResting && uiState.session.restTimeRemaining <= 0) {
+                skipRest() // Auto advance when timer hits 0
+            }
+        }
+    }
+
+    fun skipRest() {
+        val session = uiState.session
+        if (!session.isDrillActive || !session.isResting) return
+        restJob?.cancel()
+        if (session.isPaused) runStartedAt = now()
+        uiState = uiState.copy(
+            session = DrillRules.beginNextSet(session, uiState.config).copy(isPaused = false)
+        )
+        background.running()
+        launchSet(CuePhrases.set(uiState.session.currentSet), beep = true)
+    }
+
+    companion object {
+        private const val SPEED_PUBLISH_INTERVAL_MS = 150L
+        private const val BEEP_MILLIS = 150L
+        /** Lets the last sound finish before the service stops. */
+        private const val SOUND_TAIL_MILLIS = 200L
+        /** A drill left running this long without being touched pauses itself, so it can't drain the battery. */
+        const val MAX_RUN_MILLIS = 3L * 60 * 60 * 1000
+        /** Pace bounds for the focus drill, matching the setup screen's pace control. */
+        const val MIN_INTERVAL_SECONDS = 0.6f
+        const val MAX_INTERVAL_SECONDS = 10f
+    }
+}

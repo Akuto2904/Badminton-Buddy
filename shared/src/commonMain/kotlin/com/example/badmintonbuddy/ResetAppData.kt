@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
  * backup snapshot is then rewritten (empty), so the next launch doesn't restore what was erased.
  */
 suspend fun resetAllAppData() {
+    DrillSession.controller.reset()
     DatabaseProvider.repository?.deleteAllData()
     PracticeClipStore.deleteAll()
     SettingsRepository.resetAll()

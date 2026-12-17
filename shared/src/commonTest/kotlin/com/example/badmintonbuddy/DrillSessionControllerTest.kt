@@ -1,0 +1,326 @@
+package com.example.badmintonbuddy
+
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+/** Runs the real drill engine on virtual time, with recorded sounds instead of a speaker. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class DrillSessionControllerTest {
+    private data class Sound(val at: Long, val name: String, val left: Float = 1f, val right: Float = 1f)
+
+    private class Harness(
+        val scope: TestScope,
+        var options: DrillCueSettings = DrillCueSettings(),
+        val canSpeak: Boolean = true,
+        seed: Int = 1
+    ) : DrillSounds, DrillBackground {
+        val sounds = mutableListOf<Sound>()
+        val ducked = mutableListOf<Boolean>()
+        val hold = mutableListOf<String>()
+        val saved = mutableListOf<Int>()
+        var audio = true
+        var sensorOn = false
+        var failOnPlay = false
+        var prepareGate: CompletableDeferred<Unit>? = null
+
+        override val spokenSupported = true
+        override val clipsVersion: StateFlow<Int> = MutableStateFlow(0)
+        override suspend fun prepare(): Boolean { prepareGate?.await(); return canSpeak }
+        override suspend fun refresh() = prepare()
+        override fun prepareTick() = Unit
+        override fun clipMillis(phrase: CuePhrase): Long? = if (canSpeak) CLIP else null
+        override fun play(phrase: CuePhrase, left: Float, right: Float, lowerMusic: Boolean): Boolean {
+            if (failOnPlay) error("speaker broke")
+            sounds += Sound(scope.currentTime, phrase.text, left, right)
+            ducked += lowerMusic
+            return true
+        }
+        override fun beep() { sounds += Sound(scope.currentTime, "beep") }
+        override fun tick() { sounds += Sound(scope.currentTime, "tick") }
+        override fun stop() = Unit
+
+        override val unavailableMessage: String? = null
+        private fun mark(what: String) { if (hold.lastOrNull() != what) hold += what }
+        override fun running() = mark("running")
+        override fun paused() = mark("paused")
+        override fun ended() = mark("ended")
+
+        val controller = DrillSessionController(
+            scope = scope.backgroundScope,
+            cues = DrillCues(this, { options }, { audio }),
+            sensor = object : DrillMotionSensor {
+                override val isAvailable = true
+                override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit) { sensorOn = true }
+                override fun stop() { sensorOn = false }
+            },
+            background = this,
+            settings = { options },
+            saveDrill = { _, reps, _ -> saved += reps },
+            now = { scope.currentTime },
+            random = Random(seed)
+        )
+        val session get() = controller.uiState.session
+
+        fun start(config: DrillConfig) {
+            controller.updateConfig { config }
+            controller.toggleDrill()
+            scope.runCurrent()
+        }
+
+        fun advance(millis: Long) { scope.advanceTimeBy(millis); scope.runCurrent() }
+        fun named(name: String) = sounds.filter { it.name == name }
+        val calls get() = sounds.filter { s -> CourtDirection.entries.any { CuePhrases.spokenName(it) == s.name } }
+    }
+
+    private companion object { const val CLIP = 600L }
+
+    private val reps3 = DrillConfig(targetReps = 3, intervalSeconds = 2f)
+
+    @Test
+    fun beepDrillKeepsItsOriginalTiming() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        h.advance(20_000)
+        // Cues at 800, 2800, 4800; one interval after the last, the completion beep.
+        assertEquals(listOf(800L, 2_800L, 4_800L, 6_800L), h.named("beep").map { it.at })
+        assertEquals(4, h.sounds.size)
+        assertTrue(h.session.showCompletionDialog)
+        assertFalse(h.session.isDrillActive)
+        assertFalse(h.session.spokenCalls)
+        assertEquals(listOf(3), h.saved)
+        assertEquals(listOf("running", "ended"), h.hold)
+        assertFalse(h.sensorOn)
+    }
+
+    @Test
+    fun theTickComesBeforeEveryCueWithoutMovingIt() = runTest {
+        val h = Harness(this, DrillCueSettings(splitStepEnabled = true, splitStepLeadMillis = 300))
+        h.start(reps3)
+        h.advance(20_000)
+        assertEquals(listOf(800L, 2_800L, 4_800L, 6_800L), h.named("beep").map { it.at })
+        assertEquals(listOf(500L, 2_500L, 4_500L), h.named("tick").map { it.at }, "none before the end of the set")
+    }
+
+    @Test
+    fun aSpokenDrillAnnouncesSetsAndRest() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        h.start(reps3.copy(totalSets = 2))
+        assertTrue(h.session.spokenCalls)
+        h.advance(60_000)
+        assertEquals(
+            listOf("Get ready", "Rest. 15 seconds", "Set 2", "Drill complete"),
+            h.sounds.map { it.name } - h.calls.map { it.name }.toSet()
+        )
+        assertEquals(6, h.calls.size)
+        assertTrue(h.named("beep").isEmpty())
+        assertTrue(h.ducked.all { it })
+        // Set 2 is called 15 s after the rest starts, and the next cue waits for the words to finish.
+        val set2 = h.named("Set 2").single().at
+        assertEquals(h.named("Rest. 15 seconds").single().at + 15_000, set2)
+        assertTrue(h.calls[3].at >= set2 + CLIP)
+    }
+
+    @Test
+    fun fakeCallsAreSpokenThenTheRealOne() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES, splitStepEnabled = true), seed = 5)
+        h.start(DrillConfig(targetReps = 40, intervalSeconds = 2f, fakeCuesEnabled = true, fakeDurationMs = 300))
+        h.advance(200_000)
+        assertEquals(listOf(40), h.saved)
+        val fakes = h.calls.size - 40
+        assertTrue(fakes > 0, "this seed includes fakes")
+        assertEquals(40, h.named("tick").size, "one tick per cue, before the fake when there is one")
+        val pairs = h.calls.zipWithNext().filter { (a, b) -> b.at - a.at == CLIP }
+        assertEquals(fakes, pairs.size, "the fake is heard in full, then the real call")
+        assertTrue(pairs.all { (fake, real) -> fake.name != real.name })
+        pairs.forEach { (fake, _) -> assertTrue(h.named("tick").any { it.at == fake.at - 250 }) }
+    }
+
+    @Test
+    fun numbersAndEarPanningFollowTheCorner() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.NUMBERS, earPanning = true, lowerMusic = false))
+        h.start(DrillConfig(targetReps = 1, selectedDirections = setOf(CourtDirection.BACK_LEFT)))
+        h.advance(10_000)
+        assertEquals(Sound(h.named("Five").single().at, "Five", 1f, 0f), h.named("Five").single())
+        h.start(DrillConfig(targetReps = 1, selectedDirections = setOf(CourtDirection.FRONT_RIGHT)))
+        h.advance(10_000)
+        assertEquals(0f, h.named("Two").single().left)
+        assertEquals(1f, h.named("Two").single().right)
+        assertTrue(h.named("Get ready").all { it.left == 1f && it.right == 1f }, "announcements play in both ears")
+        assertTrue(h.ducked.none { it })
+        // One shared speaker in group mode: never panned.
+        h.options = h.options.copy(groupMode = true)
+        h.start(DrillConfig(targetReps = 1, selectedDirections = setOf(CourtDirection.MIDDLE_LEFT)))
+        h.advance(10_000)
+        assertEquals(1f, h.named("Three").single().right)
+    }
+
+    @Test
+    fun failedRenderingFallsBackToBeepsAndSaysSoOnce() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES), canSpeak = false)
+        h.start(reps3)
+        h.advance(20_000)
+        assertEquals(4, h.named("beep").size)
+        assertFalse(h.session.spokenCalls)
+        assertNotNull(h.controller.cues.notice.value)
+        h.controller.cues.dismissNotice()
+        h.start(reps3)
+        h.advance(20_000)
+        assertNull(h.controller.cues.notice.value, "only reported once")
+        assertEquals(listOf(3, 3), h.saved)
+    }
+
+    @Test
+    fun slowRenderingDelaysTheStartThenGivesUp() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        h.prepareGate = CompletableDeferred()
+        h.start(reps3)
+        h.advance(5_000)
+        assertTrue(h.sounds.isEmpty() && h.session.isDrillActive)
+        h.advance(DrillCues.PREPARE_TIMEOUT_MILLIS)
+        assertTrue(h.named("beep").isNotEmpty())
+    }
+
+    @Test
+    fun pauseReleasesTheHoldAndResumeContinuesTheSet() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        h.advance(3_000)
+        assertEquals(2, h.session.currentSetReps)
+        h.controller.togglePause()
+        h.advance(60_000)
+        assertEquals(listOf("running", "paused"), h.hold)
+        assertEquals(2, h.session.currentSetReps, "frozen")
+        h.controller.togglePause()
+        h.advance(20_000)
+        assertEquals(listOf(3), h.saved)
+        assertEquals(listOf("running", "paused", "running", "ended"), h.hold)
+    }
+
+    @Test
+    fun endingWhilePausedOrRunningReleasesEverything() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        assertTrue(h.sensorOn)
+        h.controller.onBackDuringDrill()
+        assertTrue(h.session.isPaused)
+        h.controller.onBackDuringDrill()
+        h.advance(1_000)
+        assertFalse(h.session.isDrillActive)
+        assertFalse(h.sensorOn)
+        assertEquals("ended", h.hold.last())
+        assertTrue(h.saved.isEmpty(), "an ended drill isn't logged")
+        assertFalse(h.session.showCompletionDialog)
+    }
+
+    @Test
+    fun anErrorInTheEngineEndsTheDrillAndReleasesTheHold() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        h.start(reps3)
+        h.failOnPlay = true
+        h.advance(5_000)
+        assertFalse(h.session.isDrillActive)
+        assertFalse(h.sensorOn)
+        assertEquals("ended", h.hold.last())
+    }
+
+    @Test
+    fun aNewDrillIsNotReleasedByTheTailOfTheLast() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        h.start(reps3)
+        h.advance(1_000)
+        h.controller.endDrill() // "Drill ended" is still playing…
+        h.start(reps3) // …when the next one starts
+        h.advance(3_000)
+        assertEquals(listOf("running"), h.hold)
+        assertTrue(h.session.isDrillActive)
+    }
+
+    @Test
+    fun aForgottenEndlessDrillPausesItself() = runTest {
+        val h = Harness(this)
+        h.start(DrillConfig(goalMode = DrillGoalMode.CONTINUOUS, intervalSeconds = 10f))
+        h.advance(DrillSessionController.MAX_RUN_MILLIS - 60_000)
+        assertFalse(h.session.isPaused)
+        h.advance(120_000)
+        assertTrue(h.session.isPaused)
+        assertEquals("paused", h.hold.last())
+    }
+
+    @Test
+    fun groupModeLeavesTheSensorOff() = runTest {
+        val h = Harness(this, DrillCueSettings(groupMode = true))
+        h.start(reps3)
+        assertFalse(h.sensorOn)
+        assertFalse(h.session.movementSensorActive)
+        h.advance(20_000)
+        assertNull(h.session.speedSummary)
+    }
+
+    @Test
+    fun audioOffIsSilentAndResetForgetsTheSetup() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.NUMBERS, splitStepEnabled = true))
+        h.audio = false
+        h.start(reps3)
+        h.advance(3_000)
+        assertTrue(h.sounds.isEmpty())
+        assertEquals(2, h.session.currentSetReps)
+        h.controller.reset()
+        h.advance(10)
+        assertEquals(FootworkUiState(), h.controller.uiState)
+        assertEquals("ended", h.hold.last())
+    }
+
+    @Test
+    fun timedSetsStillEndOnTheClock() = runTest {
+        val h = Harness(this)
+        h.start(DrillConfig(goalMode = DrillGoalMode.TIME, targetDurationSeconds = 15, totalSets = 2))
+        h.advance(15_000)
+        assertTrue(h.session.isResting)
+        h.controller.skipRest()
+        h.advance(15_000)
+        assertTrue(h.session.showCompletionDialog)
+    }
+
+    @Test
+    fun notificationShowsProgress() {
+        val config = DrillConfig(targetReps = 20, totalSets = 3)
+        fun text(session: DrillSessionState) = drillNotificationText(FootworkUiState(config, session))
+        val running = DrillSessionState(isDrillActive = true, currentSet = 2, currentSetReps = 5)
+        assertEquals(DrillNotificationText("Footwork drill running", "Set 2 of 3 • Rep 5 of 20"), text(running))
+        assertEquals("Footwork drill paused", text(running.copy(isPaused = true)).title)
+        assertEquals(
+            DrillNotificationText("Rest • 9 s", "Next: set 3 of 3"),
+            text(running.copy(isResting = true, restTimeRemaining = 9))
+        )
+    }
+
+    @Test
+    fun setupWarnsWhenCallsDoNotFitThePace() {
+        val fast = DrillConfig(intervalSeconds = 0.6f)
+        val warning = callPaceWarning(fast, CueStyle.CORNER_NAMES) { 700L }
+        assertEquals("Calls will be cut off at this pace. Try Numbers, or slow the pace to 0.9 s or more.", warning)
+        assertNull(callPaceWarning(fast, CueStyle.NUMBERS) { 400L })
+        assertNull(callPaceWarning(fast, CueStyle.BEEP) { 700L })
+        assertNull(callPaceWarning(fast, CueStyle.CORNER_NAMES) { null }, "not rendered yet")
+        val onlyShort = fast.copy(selectedDirections = setOf(CourtDirection.FRONT_LEFT))
+        assertNull(
+            callPaceWarning(onlyShort, CueStyle.CORNER_NAMES) { if (it.text == "Front left") 400L else 900L },
+            "only the selected corners count"
+        )
+        assertTrue(callPaceWarning(fast.copy(fakeCuesEnabled = true), CueStyle.NUMBERS) { 400L }!!.contains("fake cues"))
+    }
+}
