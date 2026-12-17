@@ -7,7 +7,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | Area | What it does |
 |---|---|
 | Home | A high-contrast **Quick Start Drill** button at the top starts a default footwork drill (one set of 20 reps to all six corners at a steady 2-second pace) in a single tap. Below it is a daily recommendation (footwork, a match, or technique videos), picked deterministically from the local date. Below it are cards for Rules, Scorekeeping, Match History, Warm-Up, Form Videos and Equipment. "Recent Activity" lists the latest footwork sessions and scored matches in one newest-first list; tapping an entry opens its session or match details. The "Your Weekly Progress" card expands inline to show past footwork sessions (date/time, mode, sets/reps, duration, movement stats), each opening its details, with a link to Training History. Technique is reached from the bottom navigation bar, and Settings from the gear icon at the top of Home (or Profile). |
-| Footwork drills | Configurable rep/time/continuous drills with sets, rests, timing variance and fake cues. A running drill goes full-screen: a large arrow readable from across the court, with Pause/Resume and End controls, and the screen stays awake until the drill ends. Optional motion sensing: live movement speed, then average/top speed overall and per direction. |
+| Footwork drills | Configurable rep/time/continuous drills with sets, rests, timing variance and fake cues. A running drill goes full-screen: a large arrow readable from across the court, with Pause/Resume and End controls. On Android, corners can be called aloud (names or numbers 1–6), with an optional split-step tick before each call, and the drill keeps running with the screen off. Group mode gives a bigger arrow and call for a phone on a stand or a speaker. See [Drill calls and pocket mode](#drill-calls-and-pocket-mode). Optional motion sensing: live movement speed, then average/top speed overall and per direction. |
 | Match history | Every scored match is saved automatically after each set. Browse past matches with set-by-set scores, see head-to-head records (matches, sets and points) per opponent or doubles pair, and reopen a finished match to add more sets to the same record. **Edit scores** corrects a finished match's game scores and player names: each game is checked against the match's format (one winner, nothing past the cap, so 21–20 is a valid 3×15 game and 22–20 isn't), the winner is recomputed, the match is labelled "Edited", and head-to-head and Progress follow the corrected data. |
 | Scorekeeping | Match scoreboard: singles or doubles, optional player names, and undo. Three formats: **BWF 3×15 (from 2027)**, the new standard (games to 15; at 14-all win by 2, capped at 21), **BWF 3×21 (classic)**, still approved (games to 21; at 20-all win by 2, capped at 30), and **Custom** (best of 1 or 3, games to 11/15/21 or 1–99, optional win-by-2 with a cap). New installs start on 3×15; phones upgraded from an earlier build keep 3×21 and see a one-time tip with **Switch to 3×15**; the last-used format is remembered. **Interval and end-change prompts** (on by default): a dismissible 60-second interval banner when the leading score first reaches the halfway point (8 in 3×15, 11 in 3×21, ceil(target / 2) for Custom), change ends after each game and at that point in the deciding game (including a one-game match), and a 120-second break between games, each with a short haptic and, when voice scoring's spoken confirmations are on, a spoken "Interval" / "Change ends". The court diagram swaps ends to match where the players stand. Undo is consistent: undoing below the interval point re-arms it, and the same moment never prompts twice. Shows who serves to whom and from which court, with a manual "Switch server" override. A mini court diagram (on by default, can be turned off) shows where each player stands, following BWF doubles rotation (the serving side swaps courts when it wins a rally; the receiving side never moves). Optional hands-free **voice scoring** (Android): say "Point to Dillon", "Take a point off B", "Undo", "Switch server", "What's the score?" or "Stop listening"; each command shows a confirmation with Undo and can read the new score aloud. Once switched on it keeps listening, without repeated start/stop beeps, until you switch it off or leave the screen, and the screen stays on meanwhile. |
 | Badminton Rules | Quick reference for lines (a shuttle is "In" if any part of it touches a boundary line on landing), serve rules (1.15 m height), net lets/faults and common faults. |
@@ -53,6 +53,23 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 
   Only Back on the Home tab exits the app. The bottom bar is hidden while a drill runs full-screen. Progress opens over the tab it came from (Home or Profile), so Back returns there.
 
+## Drill calls and pocket mode
+
+- **One engine, outside the screen.** `DrillSessionController` (common code, one per app process) owns the drill loop, timers, motion sensing and history saving. `FootworkViewModel` is a thin adapter over it, so closing or rotating the screen doesn't touch a running drill. `DrillTiming` holds all the timing rules as pure, tested functions.
+- **Cue styles** (Settings → Footwork calls, or Footwork setup): **Beep**, **Corner names** ("Front left", "Rear right") and **Numbers** (1 front left, 2 front right, 3 middle left, 4 middle right, 5 rear left, 6 rear right). Fake cues are spoken too: the fake corner, then the real one.
+- **No live speech during a drill.** `PlatformDrillSounds` (Android) renders each phrase once with `TextToSpeech.synthesizeToFile`, trims the silence (`WavClip`), stores it in `cacheDir/spoken_cues/` per voice and language, and plays it with `SoundPool`. A changed voice or language renders a new set. If rendering isn't possible, the drill uses beeps and says so once. Calls are in English: the phone's default voice if it is English, otherwise an English one.
+- **Calls that don't fit.** Each clip's length is measured. If one is longer than the gap minus 150 ms, Footwork setup warns and suggests Numbers or a slower pace.
+- **Left/right ear** (off by default) plays left-side corners in the left ear and right-side corners in the right. Group mode ignores it.
+- **Split-step tick** (off by default): a short tick 150–400 ms (default 250) before each call, fake or real. It never changes the pace: on short gaps the lead shrinks, and the tick is skipped if less than 150 ms would fit.
+- **Pocket mode (Android).** `DrillService`, a `mediaPlayback` foreground service, runs while a drill is running or paused. Its notification shows the set and rep, with Pause/Resume and End. A partial wake lock is held only while the drill is running. It has a 2-minute timeout that cues and rest ticks renew, so a stalled drill can't keep the phone awake. A drill left running for 3 hours pauses itself. Swiping the app away from Recents ends the drill.
+  - The service starts with the drill, while the app is on screen, and stays up through pauses. Android 17 silently blocks background sound for apps targeting API 37 unless a foreground service was started that way ([background audio hardening](https://developer.android.com/about/versions/17/changes/bg-audio)).
+- **Music.** Each spoken call briefly takes transient "may duck" audio focus, so other apps' music dips and comes straight back. "Lower music during calls" turns this off. Beeps and ticks never duck.
+- **Group mode** turns off the movement sensor and speed figures. Bluetooth speakers add a short delay.
+- **Keep screen on during drills** is on by default.
+- **iOS** has beeps only, and says spoken calls and screen-off drills are Android only.
+
+**Before release:** Play Console needs a foreground service declaration for `mediaPlayback` (App content → Foreground service permissions), with a description and a short video of the feature.
+
 ## Automatic backup
 
 Android Auto Backup (Google backup) does the work; the app has no backup settings to manage.
@@ -60,12 +77,12 @@ Android Auto Backup (Google backup) does the work; the app has no backup setting
 **What is backed up.** Only `filesDir/auto_backup/`, which holds a consistent snapshot the app keeps up to date:
 
 ```
-auto_backup/snapshot.json   formatVersion (2; format-1 snapshots still import), schemaVersion, createdAtMillis, appVersion, onboarded,
+auto_backup/snapshot.json   formatVersion (3; formats 1 and 2 still import), schemaVersion, createdAtMillis, appVersion, onboarded,
                             counts {drills, matches, presets, bookmarks},
                             data {drills, matches (incl. editedAtMillis), presets, bookmarks}   (same JSON as a .bbbackup's data.json)
 auto_backup/settings.json   player name, skill level, budget, audio cues, reminders, dark mode,
                             high contrast, text scale, spoken voice confirmations, Progress range,
-                            interval and end-change prompts (same JSON as its settings.json)
+                            interval and end-change prompts, drill call options (same JSON as its settings.json)
 auto_backup/unrestored/     a copy of a snapshot that couldn't be imported (only if that happened)
 auto_backup/staging/        temp files while writing (excluded)
 ```
@@ -119,7 +136,7 @@ Code: `BackupModels.kt`, `BackupCrypto.kt`, `BackupZip.kt`, `BackupArchive.kt`, 
 - **Form-video exports (`.bbbackup`)**: encrypted with a password the user chooses (8+ characters, entered twice), never with the Keystore, so a new phone can open them. The key is PBKDF2-HMAC-SHA256 (600,000 iterations, random 16-byte salt, derived off the main thread with cryptography-kotlin) → AES-256-GCM. The file is written in 256 KB chunks like form videos, each with a random IV and AAD = header + chunk index + is-last flag, so a wrong password, edited byte, reordered or missing chunk, or a truncated file is rejected ("Wrong password or damaged file.") before anything changes. The password is never stored; **a forgotten password means the backup can't be recovered**. Videos are decrypted chunk by chunk straight into the encrypted backup stream, and on restore re-encrypted with the new phone's Keystore-wrapped keys; no plaintext touches disk. Backups don't include the YouTube cache, Keystore material, onboarding state or any leftover account data. CSV exports are plain text by design (no passwords or videos).
 - **Not encrypted**: the SQLDelight training database (drill history, presets, bookmarks, video cache) is app-private SQLite but not encrypted. Settings such as player name and skill level are stored in plain app-private preferences.
 - **Voice scoring**: the microphone is used only while voice scoring is on or after the mic button is tapped, and only while the Scorekeeping screen is visible. Listening stops when you switch it off, leave the screen, or the app goes to the background (including the screen being turned off); it resumes when you come back with the switch still on. The app never listens in the background. Audio goes only to the speech recogniser to recognise score commands and is never recorded or saved by the app. Offline/on-device recognition is requested; on devices without it, the system speech service (usually Google) may process audio online under its own privacy terms.
-- **Permissions**: internet, network state (to detect offline mode for tutorials), notifications (asked at runtime), boot-completed (to restore reminders), and microphone (`RECORD_AUDIO`, asked at runtime only when you turn voice scoring on, after an explanation; denying it leaves tap scoring unchanged). There is no `CAMERA` permission, because recording is done by the system camera app.
+- **Permissions**: internet, network state (to detect offline mode for tutorials), notifications (asked at runtime), boot-completed (to restore reminders), foreground service (media playback) and wake lock (both only for a drill in progress), and microphone (`RECORD_AUDIO`, asked at runtime only when you turn voice scoring on, after an explanation; denying it leaves tap scoring unchanged). There is no `CAMERA` permission, because recording is done by the system camera app.
 
 ## Progress
 
@@ -164,7 +181,8 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 - Progress charts have TalkBack summaries, a "Show as table" alternative, and markers and line styles so colour is never the only cue (see [Progress](#progress)).
 - Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
 - A one-tap Quick Start Drill on Home for users who don't want to configure a drill.
-- Drills work without audio (visual and haptic cues), and Warm-Up timers can run hands-free.
+- Drills work without audio (visual and haptic cues), or without looking (Android): spoken calls cover every corner, set change, rest, pause and the finish. While they are on, the drill screen makes no TalkBack announcements of its own, so nothing is read twice.
+- Warm-Up timers can run hands-free.
 - Built-in text-to-speech: a "Read Aloud" / "Stop Reading" button on text-heavy views (the Equipment Guide recommendation, Badminton Rules, and the offline Technique written guides), via the `expect/actual` `TextToSpeechSpeaker` adapter (Android `TextToSpeech`; on iOS it is currently a no-op and the button is hidden). Playback stops automatically when you leave the screen, when the app goes to the background, or when the equipment selection changes.
 
 ## Setup
@@ -208,7 +226,7 @@ No secrets are needed. There is no iOS job: macOS minutes cost 10 times as much 
 
 ## Known limitations and platform scope
 
-- **Android is the primary target.** On iOS, practice-clip recording/upload/playback and the accelerometer are stubs that explain they are unavailable. The rest of the app is shared.
+- **Android is the primary target.** On iOS, practice-clip recording/upload/playback, the accelerometer, spoken drill calls and screen-off drills are stubs that explain they are unavailable. The rest of the app is shared.
 - **Backup relies on Google backup**: the app has no cloud sync of its own. Training data and settings come back on a new phone or after a reinstall only if Google backup is on and the phone has a screen lock. Auto Backup runs about once a day (when the phone is idle, charging and on Wi-Fi), so the newest changes may not be in it yet. Form videos are never in it; use Export form videos. Backup is Android-only for now. Form-video exports over 4 GB (plain ZIP limit) are refused.
 - **Recording depends on the device's camera app.** Devices without a camera or camera app show a message instead of the Record button working.
 - **Video search depends on the YouTube API key and its daily quota.** Cached results are listed offline; otherwise the written guides are the offline content.
