@@ -40,13 +40,18 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -56,12 +61,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+
+/** The app's one scoreboard, shared by Start Match and Match history; starts on the last-used format. */
+@Composable
+fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeeping") {
+    ScorekeepingViewModel(
+        initialConfig = SettingsRepository.scoreConfig.value,
+        onConfigChange = SettingsRepository::setScoreConfig,
+        promptsEnabled = { SettingsRepository.matchPromptsEnabled.value }
+    )
+}
 
 @Composable
 fun ScorekeepingScreen(
     onBack: () -> Unit,
     onOpenHistory: () -> Unit,
-    viewModel: ScorekeepingViewModel = viewModel(key = "scorekeeping") { ScorekeepingViewModel() }
+    viewModel: ScorekeepingViewModel = scorekeepingViewModel()
 ) {
     val score = viewModel.score
     val config = score.config
@@ -69,8 +85,19 @@ fun ScorekeepingScreen(
     val type = config.matchType
     var showCourt by rememberSaveable { mutableStateOf(true) }
     var editingNames by rememberSaveable { mutableStateOf(false) }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
     val micPermission = rememberMicPermission()
     val voice = rememberVoiceScoringController(viewModel, micPermission)
+    val promptsOn by SettingsRepository.matchPromptsEnabled.collectAsState()
+    val formatTipPending by SettingsRepository.scoringFormatTipPending.collectAsState()
+    val prompt = viewModel.prompt?.takeIf { promptsOn }
+    val haptics = LocalHapticFeedback.current
+    // Each new prompt buzzes once and is announced once (unless a voice command already announced it).
+    LaunchedEffect(prompt?.id) {
+        val raised = prompt ?: return@LaunchedEffect
+        if (viewModel.claimPromptHaptic(raised)) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        voice.announce(raised)
+    }
     // Released as soon as the switch goes off or the screen leaves composition.
     if (voice.enabled) KeepScreenOn()
 
@@ -104,6 +131,18 @@ fun ScorekeepingScreen(
             }
         }
 
+        if (formatTipPending && config.format != ScoringFormat.BWF_15) {
+            item {
+                ScoringFormatTip(
+                    onSwitch = {
+                        viewModel.setFormat(ScoringFormat.BWF_15)
+                        SettingsRepository.dismissScoringFormatTip()
+                    },
+                    onDismiss = SettingsRepository::dismissScoringFormatTip
+                )
+            }
+        }
+
         item {
             Text(
                 statusLine(score, names),
@@ -127,6 +166,12 @@ fun ScorekeepingScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+        }
+
+        if (prompt != null && prompt.events.none { it is MatchEvent.MatchOver }) {
+            item(key = "prompt-${prompt.id}") {
+                MatchPromptBanner(prompt, onDismiss = viewModel::dismissPrompt)
             }
         }
 
@@ -207,44 +252,81 @@ fun ScorekeepingScreen(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Match settings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Changing sets or points starts a new match.",
+                        "Changing the format, sets or points starts a new match.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val format = config.format
+                    val showCustom = format == ScoringFormat.CUSTOM || customOpen
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(1, 3).forEach { sets ->
+                        ScoringFormat.entries.forEach { option ->
                             FilterChip(
-                                selected = config.bestOf == sets,
-                                onClick = { viewModel.setBestOf(sets) },
-                                label = { Text("Best of $sets") }
+                                selected = if (option == ScoringFormat.CUSTOM) showCustom else option == format && !showCustom,
+                                onClick = {
+                                    customOpen = option == ScoringFormat.CUSTOM
+                                    viewModel.setFormat(option)
+                                },
+                                label = { Text(option.label) }
                             )
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ScoreConfig.PRESET_TARGETS.forEach { points ->
-                            FilterChip(
-                                selected = config.targetPoints == points,
-                                onClick = { viewModel.setTargetPoints(points) },
-                                label = { Text("$points points") }
-                            )
+                    Text(
+                        formatDescription(config),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (showCustom) {
+                        HorizontalDivider()
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(1, 3).forEach { sets ->
+                                FilterChip(
+                                    selected = config.bestOf == sets,
+                                    onClick = { viewModel.setBestOf(sets) },
+                                    label = { Text("Best of $sets") }
+                                )
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ScoreConfig.PRESET_TARGETS.forEach { points ->
+                                FilterChip(
+                                    selected = config.targetPoints == points,
+                                    onClick = { viewModel.setTargetPoints(points) },
+                                    label = { Text("$points points") }
+                                )
+                            }
+                        }
+                        CustomTargetStepper(target = config.targetPoints, onTargetChange = viewModel::setTargetPoints)
+                        Row(
+                            modifier = Modifier.switchRow(value = config.winByTwo, onValueChange = viewModel::setWinByTwo),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Win by 2 points", style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    if (config.winByTwo) "Set ends at ${config.pointCap} at the latest"
+                                    else "First to ${config.targetPoints} wins the set",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(checked = config.winByTwo, onCheckedChange = null)
                         }
                     }
-                    CustomTargetStepper(target = config.targetPoints, onTargetChange = viewModel::setTargetPoints)
                     HorizontalDivider()
                     Row(
-                        modifier = Modifier.switchRow(value = config.winByTwo, onValueChange = viewModel::setWinByTwo),
+                        modifier = Modifier.switchRow(value = promptsOn, onValueChange = SettingsRepository::setMatchPromptsEnabled),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("Win by 2 points", style = MaterialTheme.typography.bodyLarge)
+                            Text("Interval and end-change prompts", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                if (config.winByTwo) "Set ends at ${config.pointCap} at the latest (BWF ${if (config.targetPoints == 21) "rule" else "style"})"
-                                else "First to ${config.targetPoints} wins the set",
+                                "Interval at ${config.intervalPoint}, change ends between games and at ${config.intervalPoint} " +
+                                    "in the deciding game, 2-minute break between games",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(checked = config.winByTwo, onCheckedChange = null)
+                        Switch(checked = promptsOn, onCheckedChange = null)
                     }
                 }
             }
@@ -258,6 +340,76 @@ fun ScorekeepingScreen(
             onNameChange = viewModel::setName,
             onDismiss = { editingNames = false }
         )
+    }
+}
+
+/** What the chosen format means, under the format chips. */
+private fun formatDescription(config: ScoreConfig): String = when (config.format) {
+    ScoringFormat.BWF_15 -> "Best of 3 games to 15. At 14-all, win by 2, up to 21 (at 20-all the next point wins). " +
+        "The BWF standard from January 2027."
+    ScoringFormat.BWF_21 -> "Best of 3 games to 21. At 20-all, win by 2, up to 30 (at 29-all the next point wins). " +
+        "Still approved for clubs and leagues."
+    ScoringFormat.CUSTOM -> "Best of ${config.bestOf}, games to ${config.targetPoints}" +
+        (if (config.winByTwo) ", win by 2 up to ${config.pointCap}." else ", first to ${config.targetPoints} wins.")
+}
+
+@Composable
+private fun ScoringFormatTip(onSwitch: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("New: BWF 3×15 scoring", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(
+                "The BWF has approved best of 3 games to 15 points as the standard, from January 2027. " +
+                    "You're still on 3×21, which clubs and leagues may keep using. You can change this any time in Match settings.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSwitch) { Text("Switch to 3×15") }
+                TextButton(onClick = onDismiss) { Text("Keep 3×21") }
+            }
+        }
+    }
+}
+
+/** Interval or between-games banner with its countdown; dismissible. */
+@Composable
+private fun MatchPromptBanner(prompt: MatchPrompt, onDismiss: () -> Unit) {
+    val secondsLeft by produceState(prompt.secondsLeft(currentTimeMillis()), prompt.id) {
+        while (value > 0) {
+            delay(250)
+            value = prompt.secondsLeft(currentTimeMillis())
+        }
+    }
+    val changeEnds = prompt.events.any { it is MatchEvent.ChangeEnds }
+    val interval = prompt.events.any { it is MatchEvent.MidGameInterval }
+    val title = when {
+        interval && changeEnds -> "Interval: change ends"
+        interval -> "Interval"
+        else -> "Game over: change ends"
+    }
+    val timer = if (secondsLeft > 0) "${secondsLeft / 60}:${(secondsLeft % 60).toString().padStart(2, '0')}" else "Time's up"
+    Card(
+        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        interval && changeEnds -> "Deciding game: swap ends now. Up to 60 seconds."
+                        interval -> "Up to 60 seconds."
+                        else -> "Swap ends. Up to 2 minutes before the next game."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Text(timer, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onDismiss) { Text("Dismiss") }
+        }
     }
 }
 
@@ -328,8 +480,10 @@ private fun ScorePanel(
 }
 
 /**
- * Mini court, Team B at the top (facing down) and Team A at the bottom (facing up). Each team's
- * right court is on its own right, so A-right is bottom-right and B-right is top-left: diagonal.
+ * Mini court, Team B at the top (facing down) and Team A at the bottom (facing up) at the start of
+ * the match; after each change of ends ([MatchScore.endsSwapped]) the two halves swap so the diagram
+ * still matches where the players stand. Each team's right court is on its own right, so the near
+ * team's right is bottom-right and the far team's right is top-left: diagonal.
  */
 @Composable
 private fun CourtPositionsDiagram(score: MatchScore, names: PlayerNames) {
@@ -395,23 +549,25 @@ private fun CourtPositionsDiagram(score: MatchScore, names: PlayerNames) {
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(names.team(Side.B, type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            val far = if (score.endsSwapped) Side.A else Side.B
+            val near = far.other
+            Text(names.team(far, type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Column(Modifier.fillMaxWidth().border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp))) {
-                // Team B faces down the screen: its right court is on the screen's left.
+                // The far side faces down the screen: its right court is on the screen's left.
                 Row(Modifier.fillMaxWidth()) {
-                    box(Side.B, CourtBox.RIGHT, Modifier.weight(1f))
-                    box(Side.B, CourtBox.LEFT, Modifier.weight(1f))
+                    box(far, CourtBox.RIGHT, Modifier.weight(1f))
+                    box(far, CourtBox.LEFT, Modifier.weight(1f))
                 }
                 Box(
                     Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.onSurface)
                         .semantics { contentDescription = "Net" }
                 )
                 Row(Modifier.fillMaxWidth()) {
-                    box(Side.A, CourtBox.LEFT, Modifier.weight(1f))
-                    box(Side.A, CourtBox.RIGHT, Modifier.weight(1f))
+                    box(near, CourtBox.LEFT, Modifier.weight(1f))
+                    box(near, CourtBox.RIGHT, Modifier.weight(1f))
                 }
             }
-            Text(names.team(Side.A, type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(names.team(near, type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text(
                 if (type == MatchType.SINGLES) "Even score: serve from the right. Odd: from the left."
                 else "Serving side wins: server switches courts. Receiving side wins: no one moves and they serve.",

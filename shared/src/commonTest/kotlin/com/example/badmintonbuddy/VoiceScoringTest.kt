@@ -286,6 +286,49 @@ class VoiceScoringTest {
     }
 
     @Test
+    fun intervalIsAnnouncedWithTheConfirmationInsideTheIgnoreWindow() {
+        val board = ScorekeepingViewModel(repositoryProvider = { null }, initialConfig = ScoreConfig.STANDARD_15, clock = { 0L })
+            .apply { setName(0, "Dillon"); setName(2, "Priya"); repeat(7) { addPoint(Side.A) } }
+        val rig = Rig(board = board).visible()
+        rig.controller.setEnabled(true)
+        rig.controller.onResults(listOf("point to Dillon"))
+        assertEquals(8, board.score.pointsA)
+        assertEquals("Point to Dillon. Dillon 8, Priya 0. Dillon to serve. Interval.", rig.speech.spoken.single())
+        assertTrue(rig.controller.speaking)
+        // The app hearing its own "Interval" is ignored while speaking and during the grace period...
+        rig.controller.onResults(listOf("interval point to Priya"))
+        rig.speech.finish!!.invoke()
+        rig.controller.onResults(listOf("point to Priya"))
+        assertEquals(0, board.score.pointsB)
+        // ...and the screen's announce() for the same prompt doesn't say it twice.
+        rig.controller.announce(board.prompt!!)
+        assertEquals(1, rig.speech.spoken.size)
+    }
+
+    @Test
+    fun tappedPromptIsSpokenOnlyWithVoiceScoringAndConfirmationsOn() {
+        val board = ScorekeepingViewModel(repositoryProvider = { null }, initialConfig = ScoreConfig.STANDARD_15, clock = { 0L })
+        val rig = Rig(board = board).visible()
+        repeat(15) { board.addPoint(Side.B) } // game over: change ends + break
+        rig.controller.announce(board.prompt!!)
+        assertTrue(rig.speech.spoken.isEmpty(), "voice scoring is off")
+
+        rig.controller.setEnabled(true)
+        rig.speakSetting = false
+        repeat(8) { board.addPoint(Side.A) }
+        rig.controller.announce(board.prompt!!)
+        assertTrue(rig.speech.spoken.isEmpty(), "spoken confirmations are off")
+
+        rig.speakSetting = true
+        board.undo(); board.addPoint(Side.B); board.addPoint(Side.A) // 8–1: a fresh interval
+        rig.controller.announce(board.prompt!!)
+        assertEquals(listOf("Interval."), rig.speech.spoken)
+        assertTrue(rig.controller.speaking, "spoken through the confirmation path, so the recogniser ignores it")
+        rig.controller.onResults(listOf("point to Priya"))
+        assertEquals(1, board.score.pointsB)
+    }
+
+    @Test
     fun noSpeechWhenTheSettingIsOffExceptForReadScore() {
         val rig = Rig(speak = false).visible()
         rig.controller.setEnabled(true)

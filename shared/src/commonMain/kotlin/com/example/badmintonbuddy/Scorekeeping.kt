@@ -77,6 +77,16 @@ data class ScoreConfig(
     val matchType: MatchType = MatchType.SINGLES
 ) {
     val setsToWin: Int get() = bestOf / 2 + 1
+
+    /** BWF 3×15, BWF 3×21 or Custom; derived from the settings. */
+    val format: ScoringFormat get() = ScoringFormat.of(this)
+
+    /**
+     * Halfway point: the mid-game interval starts when the leading score reaches it, and in the
+     * deciding game the players change ends when a side first reaches it. 15 → 8, 21 → 11;
+     * custom targets use ceil(target / 2).
+     */
+    val intervalPoint: Int get() = (targetPoints + 1) / 2
     /** Cap used with win-by-two: 21 → 30 (BWF), 15 → 21, 11 → 15; custom targets cap 9 points later. */
     val pointCap: Int get() = when (targetPoints) {
         21 -> 30
@@ -90,6 +100,12 @@ data class ScoreConfig(
         const val MAX_TARGET = 99
         const val DEFAULT_TARGET = 21
         val PRESET_TARGETS = listOf(11, 15, 21)
+
+        /** BWF 3×15: the standard from January 2027 and the app's default for new installs. */
+        val STANDARD_15 = ScoreConfig(bestOf = 3, targetPoints = 15, winByTwo = true)
+
+        /** BWF 3×21: the classic system, still approved; what the app used before formats existed. */
+        val CLASSIC_21 = ScoreConfig(bestOf = 3, targetPoints = 21, winByTwo = true)
 
         fun clampTarget(points: Int): Int = points.coerceIn(MIN_TARGET, MAX_TARGET)
 
@@ -150,6 +166,28 @@ data class MatchScore(
     fun sets(side: Side) = if (side == Side.A) setsA else setsB
     /** BWF: serve from the right court on an even score, left on odd. */
     val serveFromRight: Boolean get() = points(server) % 2 == 0
+
+    /**
+     * The game being played could decide the match: both sides are one game from winning (so a
+     * one-game match is always deciding). Extra sets added with "Continue match" never count.
+     */
+    val isDecidingGame: Boolean
+        get() = !finished && setLimit == null &&
+            setsA == config.setsToWin - 1 && setsB == config.setsToWin - 1
+
+    /** Leading score in the current game. */
+    val leadingPoints: Int get() = maxOf(pointsA, pointsB)
+
+    /**
+     * True when the sides stand at the opposite ends from where they started the match: they change
+     * ends after every game, and once more in the deciding game when a side first reaches the
+     * interval point. Derived from the score, so Undo puts the ends back too.
+     */
+    val endsSwapped: Boolean
+        get() {
+            val midGameChange = isDecidingGame && leadingPoints >= config.intervalPoint
+            return (finishedSets.size % 2 == 1) != midGameChange
+        }
 }
 
 object ScoreRules {
@@ -280,10 +318,29 @@ object ScoreRules {
  * A match is saved whenever a set completes, the match finishes, or Undo changes the set list.
  */
 class ScorekeepingViewModel(
-    private val repositoryProvider: () -> MatchHistoryRepository? = { DatabaseProvider.repository?.matches }
+    private val repositoryProvider: () -> MatchHistoryRepository? = { DatabaseProvider.repository?.matches },
+    /** Settings the first match starts with: the format last used on this phone. */
+    initialConfig: ScoreConfig = ScoreConfig(),
+    /** Called when the user picks other settings, so the next visit starts with them. */
+    private val onConfigChange: (ScoreConfig) -> Unit = {},
+    /** The "Interval and end-change prompts" setting. */
+    private val promptsEnabled: () -> Boolean = { true },
+    private val clock: () -> Long = ::currentTimeMillis
 ) : ViewModel() {
-    var score by mutableStateOf(MatchScore())
+    var score by mutableStateOf(MatchScore(config = initialConfig))
         private set
+
+    /**
+     * The interval / change-of-ends / between-games prompt on show, or null. Cleared when dismissed,
+     * when play resumes (the next rally), or when Undo takes back the moment that raised it.
+     */
+    var prompt by mutableStateOf<MatchPrompt?>(null)
+        private set
+
+    /** One tracker per match, so stepping back into a match with Undo keeps what was announced. */
+    private val promptTrackers = mutableMapOf<Int, MatchPromptTracker>()
+    private var hapticPromptId = 0
+    private var spokenPromptId = 0
 
     /** History record of the match on the scoreboard, once it has at least one completed set. */
     var currentRecordId by mutableStateOf<Long?>(null)
@@ -307,10 +364,44 @@ class ScorekeepingViewModel(
         score = next
         token = newToken
         currentRecordId = recordIds[token]
+        dropStalePrompt()
         if (save) persistIfNeeded(previous)
     }
 
-    fun addPoint(side: Side) = update(ScoreRules.addPoint(score, side))
+    fun addPoint(side: Side) {
+        val previous = score
+        val previousToken = token
+        update(ScoreRules.addPoint(score, side))
+        if (score == previous) return
+        val raised = if (promptsEnabled()) {
+            promptTrackers.getOrPut(previousToken) { MatchPromptTracker() }.onRally(previous, score, clock())
+        } else null
+        // A rally means play resumed, so an earlier interval or break prompt is over.
+        prompt = raised
+    }
+
+    fun dismissPrompt() {
+        prompt = null
+    }
+
+    /** True the first time [prompt] should buzz; false for repeats and for moments already announced. */
+    fun claimPromptHaptic(prompt: MatchPrompt): Boolean {
+        if (!prompt.fresh || prompt.id <= hapticPromptId) return false
+        hapticPromptId = prompt.id
+        return true
+    }
+
+    /** Like [claimPromptHaptic], for the spoken announcement (claimed by whoever speaks it first). */
+    fun claimPromptSpeech(prompt: MatchPrompt): Boolean {
+        if (!prompt.fresh || prompt.id <= spokenPromptId) return false
+        spokenPromptId = prompt.id
+        return true
+    }
+
+    private fun dropStalePrompt() {
+        val current = prompt ?: return
+        if (!promptsEnabled() || !MatchEvents.stillCurrent(current.events, current.gamesWhenRaised, score)) prompt = null
+    }
     fun removePoint(side: Side) = update(ScoreRules.removePoint(score, side))
     fun resetSet() = update(ScoreRules.resetSet(score))
 
@@ -322,6 +413,7 @@ class ScorekeepingViewModel(
         score = snapshot.score
         token = snapshot.token
         currentRecordId = recordIds[token]
+        dropStalePrompt()
         if (tokenChanged) persist() else persistIfNeeded(previous)
     }
 
@@ -362,7 +454,27 @@ class ScorekeepingViewModel(
 
     /** Switching singles/doubles keeps the current score (only labels and positions change). */
     fun setMatchType(type: MatchType) {
-        if (type != score.config.matchType) update(score.copy(config = score.config.copy(matchType = type)))
+        if (type == score.config.matchType) return
+        update(score.copy(config = score.config.copy(matchType = type)))
+        onConfigChange(score.config)
+    }
+
+    /** Picks BWF 3×15 or 3×21 (a new match). Custom keeps the current settings until they're changed. */
+    fun setFormat(format: ScoringFormat) {
+        format.preset(score.config.matchType)?.let(::changeConfig)
+    }
+
+    /**
+     * A saved match was corrected in Match history. If it's the one on the scoreboard, show the
+     * corrected scores and names, and forget the undo history (which still holds the old scores and
+     * would write them back over the correction).
+     */
+    fun refreshEditedMatch(saved: SavedMatch) {
+        if (currentRecordId != saved.id) return
+        history.clear()
+        names = saved.names
+        score = saved.toMatchScore()
+        dropStalePrompt()
     }
 
     /** Changing the format starts a fresh match with the new settings. */
@@ -371,7 +483,9 @@ class ScorekeepingViewModel(
     fun setWinByTwo(enabled: Boolean) = changeConfig(score.config.copy(winByTwo = enabled))
 
     private fun changeConfig(config: ScoreConfig) {
-        if (config != score.config) update(ScoreRules.newMatch(config), newToken = nextToken++)
+        if (config == score.config) return
+        update(ScoreRules.newMatch(config), newToken = nextToken++)
+        onConfigChange(config)
     }
 
     private fun persistIfNeeded(previous: MatchScore) {

@@ -40,6 +40,46 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun newInstallStartsOn3x15WithoutTheTip() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertEquals(ScoreConfig.STANDARD_15, settings.scoreConfig.value)
+        assertFalse(settings.scoringFormatTipPending.value)
+        assertTrue(settings.matchPromptsEnabled.value)
+        assertEquals(ScoreConfig.STANDARD_15, loaded(map).scoreConfig.value, "kept on the next launch")
+    }
+
+    @Test
+    fun existingUserKeeps3x21AndSeesTheTipOnce() {
+        // A phone that ran an older build: settings exist, but no scoring format was ever stored.
+        val map = MapStore(mutableMapOf("single_profile_settings" to true, "onboarding_complete" to true))
+        val settings = loaded(map)
+        assertEquals(ScoreConfig.CLASSIC_21, settings.scoreConfig.value)
+        assertTrue(settings.scoringFormatTipPending.value)
+        assertTrue(loaded(map).scoringFormatTipPending.value, "until dismissed")
+        settings.dismissScoringFormatTip()
+        val next = loaded(map)
+        assertFalse(next.scoringFormatTipPending.value)
+        assertEquals(ScoreConfig.CLASSIC_21, next.scoreConfig.value)
+    }
+
+    @Test
+    fun lastUsedFormatIsRemembered() {
+        val map = MapStore()
+        val custom = ScoreConfig(bestOf = 1, targetPoints = 11, winByTwo = true, matchType = MatchType.DOUBLES)
+        loaded(map).setScoreConfig(custom)
+        assertEquals(custom, loaded(map).scoreConfig.value)
+        loaded(map).setMatchPromptsEnabled(false)
+        assertFalse(loaded(map).matchPromptsEnabled.value)
+        // Reset all app data behaves like a new install.
+        val settings = loaded(map)
+        settings.resetAll()
+        assertEquals(ScoreConfig.STANDARD_15, settings.scoreConfig.value)
+        assertFalse(settings.scoringFormatTipPending.value)
+        assertTrue(settings.matchPromptsEnabled.value)
+    }
+
+    @Test
     fun settingsPersistAcrossRestarts() {
         val map = MapStore()
         val settings = loaded(map)

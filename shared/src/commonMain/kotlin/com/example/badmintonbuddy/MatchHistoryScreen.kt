@@ -108,7 +108,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
     val allMatches by remember(repository) {
         repository?.observeAll() ?: flowOf(emptyList())
     }.collectAsState(initial = emptyList())
-    val scoreboard: ScorekeepingViewModel = viewModel(key = "scorekeeping") { ScorekeepingViewModel() }
+    val scoreboard = scorekeepingViewModel()
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val match = state as? SavedMatch

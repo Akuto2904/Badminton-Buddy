@@ -94,6 +94,36 @@ open class SettingsStore internal constructor(
         _progressRange.value = range
     }
 
+    /**
+     * Scoreboard settings last used (format, points, best-of, singles/doubles). New installs start on
+     * BWF 3×15; a phone upgraded from a build without formats keeps 3×21, the old default.
+     */
+    private val _scoreConfig = MutableStateFlow(ScoringFormat.DEFAULT.preset()!!)
+    val scoreConfig: StateFlow<ScoreConfig> = _scoreConfig.asStateFlow()
+
+    fun setScoreConfig(config: ScoreConfig) {
+        store.putString(KEY_SCORE_CONFIG, ScoreConfigCodec.encode(config))
+        _scoreConfig.value = config
+    }
+
+    /** Upgraded phones see a one-time tip about 3×15 on the scoreboard until it's dismissed. */
+    private val _scoringFormatTipPending = MutableStateFlow(false)
+    val scoringFormatTipPending: StateFlow<Boolean> = _scoringFormatTipPending.asStateFlow()
+
+    fun dismissScoringFormatTip() {
+        store.putBoolean(KEY_FORMAT_TIP_PENDING, false)
+        _scoringFormatTipPending.value = false
+    }
+
+    /** "Interval and end-change prompts" on the scoreboard (default on). Travels in backups. */
+    private val _matchPromptsEnabled = MutableStateFlow(true)
+    val matchPromptsEnabled: StateFlow<Boolean> = _matchPromptsEnabled.asStateFlow()
+
+    fun setMatchPromptsEnabled(enabled: Boolean) {
+        store.putBoolean(KEY_MATCH_PROMPTS, enabled)
+        _matchPromptsEnabled.value = enabled
+    }
+
     /** When the last backup finished on this phone; null = never. Not included in backups. */
     private val _lastBackupMillis = MutableStateFlow<Long?>(null)
     val lastBackupMillis: StateFlow<Long?> = _lastBackupMillis.asStateFlow()
@@ -114,14 +144,16 @@ open class SettingsStore internal constructor(
         highContrastMode = highContrastMode.value,
         textScale = textScale.value,
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
-        progressRange = progressRange.value.name
+        progressRange = progressRange.value.name,
+        matchPrompts = matchPromptsEnabled.value
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
     fun backedUpChanges(): Flow<Unit> = merge(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
         remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
-        voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1)
+        voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1),
+        matchPromptsEnabled.drop(1)
     ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
@@ -135,12 +167,16 @@ open class SettingsStore internal constructor(
         settings.textScale?.let(::setTextScale)
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
         settings.progressRange?.let { setProgressRange(ProgressRange.fromName(it)) }
+        settings.matchPrompts?.let(::setMatchPromptsEnabled)
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
     }
 
     /** Reads every setting from storage (migrating older layouts first) and applies the reminder schedule. */
     fun load() {
+        // Anything stored means the app ran before; an empty store is a new install (or a reset).
+        val existingInstall = store.keys.isNotEmpty()
         migrateToSingleProfile()
+        loadScoringFormat(existingInstall)
         _playerName.value = store.getString(KEY_PLAYER_NAME) ?: DEFAULT_PLAYER_NAME
         _skillLevel.value = store.getString(KEY_SKILL_LEVEL)?.takeIf { it in SKILL_LEVELS } ?: SKILL_BEGINNER
         _onboardingComplete.value = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: false
@@ -151,6 +187,7 @@ open class SettingsStore internal constructor(
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
         _progressRange.value = ProgressRange.fromName(store.getString(KEY_PROGRESS_RANGE))
+        _matchPromptsEnabled.value = store.getBoolean(KEY_MATCH_PROMPTS) ?: true
         _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
@@ -225,6 +262,21 @@ open class SettingsStore internal constructor(
     fun setVoiceConfirmationsSpoken(enabled: Boolean) {
         store.putBoolean(KEY_VOICE_CONFIRMATIONS, enabled)
         _voiceConfirmationsSpoken.value = enabled
+    }
+
+    /**
+     * The first time a build with scoring formats runs, it records the starting format: 3×15 on a new
+     * install; on an upgrade, 3×21 (every match started on it before) plus the one-time 3×15 tip.
+     */
+    private fun loadScoringFormat(existingInstall: Boolean) {
+        val stored = ScoreConfigCodec.decode(store.getString(KEY_SCORE_CONFIG))
+        val config = stored ?: if (existingInstall) ScoreConfig.CLASSIC_21 else ScoringFormat.DEFAULT.preset()!!
+        if (stored == null) {
+            store.putString(KEY_SCORE_CONFIG, ScoreConfigCodec.encode(config))
+            store.putBoolean(KEY_FORMAT_TIP_PENDING, existingInstall)
+        }
+        _scoreConfig.value = config
+        _scoringFormatTipPending.value = store.getBoolean(KEY_FORMAT_TIP_PENDING) ?: false
     }
 
     /** Turns the device's daily reminder schedule on or off; overridden by the app-wide instance. */
@@ -309,6 +361,9 @@ open class SettingsStore internal constructor(
         private const val KEY_VOICE_CONFIRMATIONS = "voice_spoken_confirmations"
         private const val KEY_LAST_BACKUP = "last_backup_millis"
         private const val KEY_PROGRESS_RANGE = "progress_range"
+        private const val KEY_SCORE_CONFIG = "score_config"
+        private const val KEY_FORMAT_TIP_PENDING = "scoring_format_tip_pending"
+        private const val KEY_MATCH_PROMPTS = "match_prompts_enabled"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

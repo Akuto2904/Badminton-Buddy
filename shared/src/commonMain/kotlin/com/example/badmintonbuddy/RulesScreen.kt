@@ -84,12 +84,30 @@ val badmintonRuleSections = listOf(
         )
     ),
     RuleSection(
-        "Scoring (standard format)",
+        "Scoring: BWF 3×15 (standard from January 2027)",
         listOf(
+            "The BWF has approved 3×15 as the standard scoring system, with a proposed start of 4 January 2027.",
+            "Best of 3 games to 15 points. Every rally wins a point.",
+            "At 14–14 you need a 2-point lead. At 20–20 the next point wins (cap at 21).",
+            "60-second interval when the leading score reaches 8. In the deciding game, change ends when a side first reaches 8."
+        )
+    ),
+    RuleSection(
+        "Scoring: BWF 3×21 (classic, still allowed)",
+        listOf(
+            "3×21 remains an approved alternative, and clubs and leagues may keep using it.",
             "Best of 3 games to 21 points. Every rally wins a point.",
             "At 20–20 you need a 2-point lead. At 29–29 the next point wins (cap at 30).",
+            "60-second interval when the leading score reaches 11. In the deciding game, change ends when a side first reaches 11."
+        )
+    ),
+    RuleSection(
+        "Scoring: both systems",
+        listOf(
             "The winner of a rally serves the next one.",
-            "Short break when the leader reaches 11, 2 minutes between games, and change ends at 11 in game 3."
+            "Up to 2 minutes between games, and the players change ends after each game.",
+            "The winner of a game serves first in the next game.",
+            "In a one-game match, that game is the deciding game, so the players also change ends at the interval point."
         )
     )
 )

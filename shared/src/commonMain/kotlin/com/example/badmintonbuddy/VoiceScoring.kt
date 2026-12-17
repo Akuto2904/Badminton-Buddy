@@ -427,7 +427,23 @@ class VoiceScoringController(
         }
         show(outcome.message, outcome.undoable)
         val wantsSpeech = command == VoiceCommand.ReadScore || speakConfirmations()
-        outcome.speech?.takeIf { wantsSpeech }?.let(::speak)
+        // A command that reached the interval or ended a game: say "Interval" / "Change ends" in the
+        // same utterance, so it's covered by the same ignore window as the confirmation.
+        val prompt = scoreboard.prompt?.takeIf { wantsSpeech && it.announcement != null && scoreboard.claimPromptSpeech(it) }
+        val text = listOfNotNull(outcome.speech, prompt?.announcement).joinToString(" ")
+        text.takeIf { wantsSpeech && it.isNotEmpty() }?.let(::speak)
+    }
+
+    /**
+     * Speaks an interval / change-of-ends / break prompt raised by a tap, when voice scoring is on and
+     * spoken confirmations are on. It goes through the same path as confirmations, so the recogniser
+     * ignores it (and its echo) and it can never be heard as a command. Each prompt is spoken once.
+     */
+    fun announce(prompt: MatchPrompt) {
+        if (released || !enabled || !speakConfirmations()) return
+        val text = prompt.announcement ?: return
+        if (!scoreboard.claimPromptSpeech(prompt)) return
+        speak(text)
     }
 
     override fun onStopped(message: String) {
