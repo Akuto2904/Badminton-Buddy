@@ -139,7 +139,7 @@ internal fun ActiveDrillFullScreen(
                     session.isPaused -> "Paused"
                     session.isResting -> "Rest • ${session.restTimeRemaining}s"
                     direction != null -> {
-                        val number = if (cues.cueStyle == CueStyle.NUMBERS) "${CuePhrases.number(direction)} • " else ""
+                        val number = if (cues.cueStyle == CueStyle.NUMBERS) CuePhrases.number(direction).toString() + (if (group) "\n" else " • ") else ""
                         number + direction.displayName + if (session.isFakeActive) "?" else ""
                     }
                     else -> "Get ready…"
@@ -153,7 +153,8 @@ internal fun ActiveDrillFullScreen(
                 } else {
                     MaterialTheme.typography.displayMedium
                 },
-                // Large type shrinks to fit narrow screens and large text sizes.
+                // Large type shrinks to fit narrow screens and large text sizes, and never breaks inside a word.
+                softWrap = !group,
                 autoSize = if (group) TextAutoSize.StepBased(minFontSize = 32.sp, maxFontSize = 80.sp) else null,
                 maxLines = if (group) 2 else Int.MAX_VALUE,
                 fontWeight = FontWeight.ExtraBold,
