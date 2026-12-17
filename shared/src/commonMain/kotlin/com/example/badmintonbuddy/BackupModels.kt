@@ -170,7 +170,15 @@ data class BackupSettings(
     @SerialName("textScale") val textScale: Float? = null,
     @SerialName("voiceSpokenConfirmations") val voiceConfirmationsSpoken: Boolean? = null,
     @SerialName("progressRange") val progressRange: String? = null,
-    @SerialName("matchPrompts") val matchPrompts: Boolean? = null
+    @SerialName("matchPrompts") val matchPrompts: Boolean? = null,
+    /** Drill call settings, added in auto-backup format 3. [drillCueStyle] is a [CueStyle] name. */
+    @SerialName("drillCueStyle") val drillCueStyle: String? = null,
+    @SerialName("drillEarPanning") val drillEarPanning: Boolean? = null,
+    @SerialName("drillSplitStep") val drillSplitStep: Boolean? = null,
+    @SerialName("drillSplitStepLeadMs") val drillSplitStepLeadMillis: Long? = null,
+    @SerialName("drillLowerMusic") val drillLowerMusic: Boolean? = null,
+    @SerialName("drillKeepScreenOn") val drillKeepScreenOn: Boolean? = null,
+    @SerialName("drillGroupMode") val drillGroupMode: Boolean? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

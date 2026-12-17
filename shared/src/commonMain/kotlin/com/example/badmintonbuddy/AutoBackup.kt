@@ -24,9 +24,9 @@ object AutoBackupFormat {
     /**
      * Version of [AutoBackupSnapshot]. A snapshot with a higher version is never imported; older ones
      * always are (missing fields take their defaults).
-     * 1: first version. 2: matches carry `editedAtMillis`.
+     * 1: first version. 2: matches carry `editedAtMillis`. 3: settings carry the drill call settings.
      */
-    const val FORMAT_VERSION = 2
+    const val FORMAT_VERSION = 3
 
     const val DIR = "auto_backup"
     const val SNAPSHOT = "snapshot.json"

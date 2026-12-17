@@ -124,6 +124,35 @@ open class SettingsStore internal constructor(
         _matchPromptsEnabled.value = enabled
     }
 
+    /** Spoken calls, split-step tick, music ducking, screen and group mode for footwork drills. */
+    private val _drillCues = MutableStateFlow(DrillCueSettings())
+    val drillCues: StateFlow<DrillCueSettings> = _drillCues.asStateFlow()
+
+    fun setDrillCues(settings: DrillCueSettings) {
+        val valid = settings.validated()
+        store.putString(KEY_CUE_STYLE, valid.cueStyle.name)
+        store.putBoolean(KEY_EAR_PANNING, valid.earPanning)
+        store.putBoolean(KEY_SPLIT_STEP, valid.splitStepEnabled)
+        store.putString(KEY_SPLIT_STEP_LEAD, valid.splitStepLeadMillis.toString())
+        store.putBoolean(KEY_LOWER_MUSIC, valid.lowerMusic)
+        store.putBoolean(KEY_DRILL_SCREEN_ON, valid.keepScreenOn)
+        store.putBoolean(KEY_GROUP_MODE, valid.groupMode)
+        _drillCues.value = valid
+    }
+
+    private fun loadDrillCues(): DrillCueSettings {
+        val defaults = DrillCueSettings()
+        return DrillCueSettings(
+            cueStyle = CueStyle.fromName(store.getString(KEY_CUE_STYLE)),
+            earPanning = store.getBoolean(KEY_EAR_PANNING) ?: defaults.earPanning,
+            splitStepEnabled = store.getBoolean(KEY_SPLIT_STEP) ?: defaults.splitStepEnabled,
+            splitStepLeadMillis = store.getString(KEY_SPLIT_STEP_LEAD)?.toLongOrNull() ?: defaults.splitStepLeadMillis,
+            lowerMusic = store.getBoolean(KEY_LOWER_MUSIC) ?: defaults.lowerMusic,
+            keepScreenOn = store.getBoolean(KEY_DRILL_SCREEN_ON) ?: defaults.keepScreenOn,
+            groupMode = store.getBoolean(KEY_GROUP_MODE) ?: defaults.groupMode
+        ).validated()
+    }
+
     /** When the last backup finished on this phone; null = never. Not included in backups. */
     private val _lastBackupMillis = MutableStateFlow<Long?>(null)
     val lastBackupMillis: StateFlow<Long?> = _lastBackupMillis.asStateFlow()
@@ -145,7 +174,14 @@ open class SettingsStore internal constructor(
         textScale = textScale.value,
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
         progressRange = progressRange.value.name,
-        matchPrompts = matchPromptsEnabled.value
+        matchPrompts = matchPromptsEnabled.value,
+        drillCueStyle = drillCues.value.cueStyle.name,
+        drillEarPanning = drillCues.value.earPanning,
+        drillSplitStep = drillCues.value.splitStepEnabled,
+        drillSplitStepLeadMillis = drillCues.value.splitStepLeadMillis,
+        drillLowerMusic = drillCues.value.lowerMusic,
+        drillKeepScreenOn = drillCues.value.keepScreenOn,
+        drillGroupMode = drillCues.value.groupMode
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
@@ -153,7 +189,7 @@ open class SettingsStore internal constructor(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
         remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
         voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1),
-        matchPromptsEnabled.drop(1)
+        matchPromptsEnabled.drop(1), drillCues.drop(1)
     ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
@@ -168,6 +204,17 @@ open class SettingsStore internal constructor(
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
         settings.progressRange?.let { setProgressRange(ProgressRange.fromName(it)) }
         settings.matchPrompts?.let(::setMatchPromptsEnabled)
+        val cues = drillCues.value
+        val restoredCues = DrillCueSettings(
+            cueStyle = settings.drillCueStyle?.let(CueStyle::fromName) ?: cues.cueStyle,
+            earPanning = settings.drillEarPanning ?: cues.earPanning,
+            splitStepEnabled = settings.drillSplitStep ?: cues.splitStepEnabled,
+            splitStepLeadMillis = settings.drillSplitStepLeadMillis ?: cues.splitStepLeadMillis,
+            lowerMusic = settings.drillLowerMusic ?: cues.lowerMusic,
+            keepScreenOn = settings.drillKeepScreenOn ?: cues.keepScreenOn,
+            groupMode = settings.drillGroupMode ?: cues.groupMode
+        )
+        if (restoredCues != cues) setDrillCues(restoredCues)
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
     }
 
@@ -188,6 +235,7 @@ open class SettingsStore internal constructor(
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
         _progressRange.value = ProgressRange.fromName(store.getString(KEY_PROGRESS_RANGE))
         _matchPromptsEnabled.value = store.getBoolean(KEY_MATCH_PROMPTS) ?: true
+        _drillCues.value = loadDrillCues()
         _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
         _remindersEnabled.value = reminders
@@ -364,6 +412,13 @@ open class SettingsStore internal constructor(
         private const val KEY_SCORE_CONFIG = "score_config"
         private const val KEY_FORMAT_TIP_PENDING = "scoring_format_tip_pending"
         private const val KEY_MATCH_PROMPTS = "match_prompts_enabled"
+        private const val KEY_CUE_STYLE = "drill_cue_style"
+        private const val KEY_EAR_PANNING = "drill_ear_panning"
+        private const val KEY_SPLIT_STEP = "drill_split_step"
+        private const val KEY_SPLIT_STEP_LEAD = "drill_split_step_lead_ms"
+        private const val KEY_LOWER_MUSIC = "drill_lower_music"
+        private const val KEY_DRILL_SCREEN_ON = "drill_keep_screen_on"
+        private const val KEY_GROUP_MODE = "drill_group_mode"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

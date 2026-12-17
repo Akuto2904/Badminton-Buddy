@@ -277,4 +277,37 @@ class SettingsStoreTest {
         map.values["progress_range"] = "BOGUS"
         assertEquals(ProgressRange.LAST_12_WEEKS, loaded(map).progressRange.value)
     }
+
+    @Test
+    fun drillCueSettingsPersistClampAndReset() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertEquals(DrillCueSettings(), settings.drillCues.value)
+        assertEquals(CueStyle.BEEP, settings.drillCues.value.cueStyle, "drills sound as before until changed")
+        val chosen = DrillCueSettings(CueStyle.NUMBERS, true, true, 300, false, false, true)
+        settings.setDrillCues(chosen)
+        assertEquals(chosen, loaded(map).drillCues.value)
+        settings.setDrillCues(chosen.copy(splitStepLeadMillis = 5_000))
+        assertEquals(400, loaded(map).drillCues.value.splitStepLeadMillis)
+        map.values["drill_cue_style"] = "BOGUS"
+        assertEquals(CueStyle.BEEP, loaded(map).drillCues.value.cueStyle)
+        settings.resetAll()
+        assertEquals(DrillCueSettings(), settings.drillCues.value)
+    }
+
+    @Test
+    fun drillCueSettingsTravelInBackupsAndOlderOnesLeaveThemAlone() {
+        val chosen = DrillCueSettings(CueStyle.CORNER_NAMES, true, true, 350, false, false, true)
+        val settings = loaded().also { it.setDrillCues(chosen) }
+        // Through the real settings.json text, not just the object.
+        val json = AutoBackupFormat.encode(settings.backupSettings())
+        val decoded = BackupFormat.json.decodeFromString(BackupSettings.serializer(), json)
+        val other = loaded().also { it.restoreBackupSettings(decoded) }
+        assertEquals(chosen, other.drillCues.value)
+
+        val old = BackupFormat.json.decodeFromString(BackupSettings.serializer(), """{"playerName":"Ana","matchPrompts":true}""")
+        other.restoreBackupSettings(old)
+        assertEquals("Ana", other.playerName.value)
+        assertEquals(chosen, other.drillCues.value, "a format-2 snapshot has no drill call settings")
+    }
 }
