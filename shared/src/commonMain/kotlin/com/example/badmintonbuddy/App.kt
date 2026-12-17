@@ -163,7 +163,8 @@ fun App(youtubeApiKey: String = "") {
                     val footworkViewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() }
                     val drillCues by SettingsRepository.drillCues.collectAsState()
                     // Spoken calls are loaded ahead, so Quick Start can call the first corner on time.
-                    LaunchedEffect(drillCues.cueStyle, drillCues.splitStepEnabled) { footworkViewModel.preloadCues() }
+                    val drillAudio by SettingsRepository.audioEnabled.collectAsState()
+                    LaunchedEffect(drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled) { footworkViewModel.preloadCues() }
                     // The drill outlives the activity: reopening the app mid-drill goes straight to it.
                     LaunchedEffect(Unit) {
                         if (footworkViewModel.uiState.session.isDrillActive) {
