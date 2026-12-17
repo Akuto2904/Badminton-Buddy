@@ -156,7 +156,7 @@ class AutoBackupHostTest {
             "{broken" to settingsJson,
             json.take(json.length / 2) to settingsJson,
             json.replace("\"drills\":2", "\"drills\":3") to settingsJson,
-            json.replace("\"formatVersion\":1", "\"formatVersion\":99") to settingsJson,
+            json.replace("\"formatVersion\":${AutoBackupFormat.FORMAT_VERSION}", "\"formatVersion\":99") to settingsJson,
             json.replace("\"schemaVersion\":${BadmintonDatabase.Schema.version}", "\"schemaVersion\":999") to settingsJson
         )
         for ((snapshot, settingsText) in bad) {

@@ -291,7 +291,8 @@ class DrillHistoryRepository private constructor(
                         setsA = m.setsA,
                         setsB = m.setsB,
                         setScores = m.setScores,
-                        status = m.status
+                        status = m.status,
+                        editedAtMillis = m.editedAtMillis
                     )
                 },
                 presets = queries.selectAllDrillPresets().executeAsList().map { p ->
@@ -378,7 +379,8 @@ class DrillHistoryRepository private constructor(
                     setsA = m.setsA,
                     setsB = m.setsB,
                     setScores = m.setScores,
-                    status = m.status
+                    status = m.status,
+                    editedAtMillis = m.editedAtMillis
                 )
                 afterRow(++rows)
             }

@@ -113,7 +113,9 @@ data class BackupMatch(
     @SerialName("setsA") val setsA: Long = 0,
     @SerialName("setsB") val setsB: Long = 0,
     @SerialName("setScores") val setScores: String = "",
-    @SerialName("status") val status: String = "COMPLETED"
+    @SerialName("status") val status: String = "COMPLETED",
+    /** Added in auto-backup format 2 / schema 10: when the match was corrected; null = never. */
+    @SerialName("editedAtMillis") val editedAtMillis: Long? = null
 )
 
 @Serializable

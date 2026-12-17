@@ -1,0 +1,3 @@
+-- v9 -> v10: a finished match's scores and names can be corrected in Match history.
+-- editedAtMillis records when; NULL (every existing row) = never edited.
+ALTER TABLE MatchRecord ADD COLUMN editedAtMillis INTEGER;

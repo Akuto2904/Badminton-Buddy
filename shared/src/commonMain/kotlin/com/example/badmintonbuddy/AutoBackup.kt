@@ -21,8 +21,12 @@ import kotlinx.serialization.Serializable
  * Both reuse the manual backup's serialisation ([BackupFormat.json]) so there is one data format.
  */
 object AutoBackupFormat {
-    /** Version of [AutoBackupSnapshot]. A snapshot with a higher version is never imported. */
-    const val FORMAT_VERSION = 1
+    /**
+     * Version of [AutoBackupSnapshot]. A snapshot with a higher version is never imported; older ones
+     * always are (missing fields take their defaults).
+     * 1: first version. 2: matches carry `editedAtMillis`.
+     */
+    const val FORMAT_VERSION = 2
 
     const val DIR = "auto_backup"
     const val SNAPSHOT = "snapshot.json"

@@ -38,7 +38,8 @@ class SharedLogicAndroidHostTest {
     fun upgradingAnAccountsDatabaseKeepsEveryRowVisible() = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
-            // Schema 8 has the same tables as 9 (8.sqm only moves data), so create builds a v8 layout.
+            // Schema 8 has the same tables as 9 (8.sqm only moves data), so create builds a v8 layout,
+            // apart from MatchRecord.editedAtMillis (added by 9.sqm), which is already there; so only 8.sqm runs below.
             BadmintonDatabase.Schema.create(driver)
             driver.exec(
                 "INSERT INTO DrillHistory (completedAtMillis, goalMode, totalSets, totalReps, paceSeconds, zonesCount, ownerEmail) VALUES " +
@@ -76,7 +77,7 @@ class SharedLogicAndroidHostTest {
                     "('Positioning', 'p1', 'P1', '', '', 50, 0, 'ana@club.com')"
             )
 
-            BadmintonDatabase.Schema.migrate(driver, 8, BadmintonDatabase.Schema.version)
+            BadmintonDatabase.Schema.migrate(driver, 8, 9)
 
             val repository = DrillHistoryRepository(driver)
             assertEquals(listOf(4000L, 3000L, 2000L, 1000L), repository.observeAllDrills().first().map { it.completedAtMillis })
@@ -186,7 +187,8 @@ class SharedLogicAndroidHostTest {
                     "movementVarianceEnabled, movementVarianceSeconds) VALUES ('Old preset', 'Rep Limit', 20, 120, 1, 2.0, '', 0, 0, 0, 0, 0, 0.0)"
             )
 
-            BadmintonDatabase.Schema.migrate(driver, 6, BadmintonDatabase.Schema.version)
+            // Up to 9 only: MatchRecord from create() already has 9.sqm's editedAtMillis.
+            BadmintonDatabase.Schema.migrate(driver, 6, 9)
 
             val repository = DrillHistoryRepository(driver)
             assertEquals(listOf("technique:serve"), repository.observeSavedTrainingSections().first().map { it.sectionId })
@@ -345,9 +347,9 @@ class SharedLogicAndroidHostTest {
                     "VALUES (1000, 'Rep Limit', 1, 12, 2.0, 4)",
                 0
             )
-            assertEquals(9L, BadmintonDatabase.Schema.version)
-            // Runs 3.sqm (session details), 4.sqm (match history), 5-7.sqm (old per-account columns) and
-            // 8.sqm (everything to the local profile) in order; the old session stays visible.
+            assertEquals(10L, BadmintonDatabase.Schema.version)
+            // Runs 3.sqm (session details), 4.sqm (match history), 5-7.sqm (old per-account columns),
+            // 8.sqm (everything to the local profile) and 9.sqm (match edits) in order; the old session stays visible.
             BadmintonDatabase.Schema.migrate(driver, 3, BadmintonDatabase.Schema.version)
             assertEquals(emptyList(), DrillHistoryRepository(driver).matches.observeAll().first(), "MatchRecord table created")
 

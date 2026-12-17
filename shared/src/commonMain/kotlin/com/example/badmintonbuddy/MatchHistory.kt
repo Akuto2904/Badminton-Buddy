@@ -26,8 +26,12 @@ data class SavedMatch(
     val config: ScoreConfig,
     val names: PlayerNames,
     val sets: List<FinishedSet>,
-    val completed: Boolean
+    val completed: Boolean,
+    /** When the scores or names were corrected in Match history; null = never. */
+    val editedAtMillis: Long? = null
 ) {
+    val edited: Boolean get() = editedAtMillis != null
+
     val setsA: Int get() = sets.count { it.winner == Side.A }
     val setsB: Int get() = sets.count { it.winner == Side.B }
     /** Winner of a completed match; null while in progress or when a continued series is level. */
@@ -76,9 +80,52 @@ data class SavedMatch(
             ),
             names = PlayerNames(listOf(row.nameA1, row.nameA2, row.nameB1, row.nameB2)),
             sets = decodeSets(row.setScores),
-            completed = row.status == STATUS_COMPLETED
+            completed = row.status == STATUS_COMPLETED,
+            editedAtMillis = row.editedAtMillis
         )
     }
+}
+
+/** Rules for correcting a saved match's game scores. */
+object MatchEdit {
+    sealed interface Result {
+        data class Saved(val match: SavedMatch) : Result
+        data class Invalid(val problems: List<String>) : Result
+    }
+
+    /**
+     * Null when [pointsA]–[pointsB] is a score a game in [config] can end on; otherwise why not.
+     * A final score is valid when it has a winner and the score one point earlier didn't, so in 3×15
+     * 15–13, 16–14 and 21–20 are valid but 15–14, 17–14 and 22–20 are not.
+     */
+    fun gameProblem(pointsA: Int, pointsB: Int, config: ScoreConfig): String? {
+        if (pointsA < 0 || pointsB < 0) return "Scores can't be negative."
+        if (pointsA == pointsB) return "A game needs exactly one winner."
+        val winner = if (pointsA > pointsB) Side.A else Side.B
+        val high = maxOf(pointsA, pointsB)
+        val low = minOf(pointsA, pointsB)
+        val cap = if (config.winByTwo) config.pointCap else config.targetPoints
+        if (high > cap) return "No game goes past $cap in this format."
+        if (ScoreRules.setWinner(pointsA, pointsB, config) != winner) {
+            return if (high < config.targetPoints) "The game isn't finished: it's played to ${config.targetPoints}."
+            else "The game isn't finished: at $high–$low the winner needs a 2-point lead."
+        }
+        val before = if (winner == Side.A) ScoreRules.setWinner(pointsA - 1, pointsB, config)
+        else ScoreRules.setWinner(pointsA, pointsB - 1, config)
+        if (before != null) return "The game would have ended earlier, so $high–$low can't be a final score."
+        return null
+    }
+
+    /** Problems with the corrected [games], each prefixed with its game number; empty = valid. */
+    fun validate(games: List<FinishedSet>, config: ScoreConfig, expectedGames: Int = games.size): List<String> {
+        if (games.size != expectedGames || games.isEmpty()) return listOf("Every game needs a score.")
+        return games.mapIndexedNotNull { index, game ->
+            gameProblem(game.pointsA, game.pointsB, config)?.let { "Game ${index + 1}: $it" }
+        }
+    }
+
+    /** Parses a score field; blank or non-numeric is null. */
+    fun parsePoints(text: String): Int? = text.trim().takeIf { it.length in 1..3 }?.toIntOrNull()
 }
 
 /** Overall record between two sides (players or doubles pairs), oriented X vs Y alphabetically. */
@@ -209,10 +256,44 @@ class MatchHistoryRepository internal constructor(
                     setsA = score.setsA.toLong(),
                     setsB = score.setsB.toLong(),
                     setScores = sets,
-                    status = status
+                    status = status,
+                    editedAtMillis = null
                 )
                 queries.lastInsertedMatchId().executeAsOne()
             }
+        }
+    }
+
+    /**
+     * Corrects a finished match: each game's final score and the player names. Every game is checked
+     * against the match's format ([MatchEdit.validate]); the match winner and set counts are then
+     * recomputed from the corrected games, so head-to-head and Progress follow. The play times are
+     * kept; [nowMillis] is stored as the edit time ("Edited").
+     */
+    suspend fun edit(
+        id: Long,
+        games: List<FinishedSet>,
+        names: PlayerNames,
+        nowMillis: Long = currentTimeMillis()
+    ): MatchEdit.Result = withContext(Dispatchers.Default) {
+        database.transactionWithResult {
+            val saved = queries.selectMatchById(id).executeAsOneOrNull()?.let(SavedMatch::from)
+                ?: return@transactionWithResult MatchEdit.Result.Invalid(listOf("This match is no longer in your history."))
+            if (!saved.completed) {
+                return@transactionWithResult MatchEdit.Result.Invalid(listOf("Only finished matches can be edited."))
+            }
+            val problems = MatchEdit.validate(games, saved.config, expectedGames = saved.sets.size)
+            if (problems.isNotEmpty()) return@transactionWithResult MatchEdit.Result.Invalid(problems)
+            val n = names.entries.map { it.trim() }
+            queries.editMatch(
+                nameA1 = n[0], nameA2 = n[1], nameB1 = n[2], nameB2 = n[3],
+                setsA = games.count { it.winner == Side.A }.toLong(),
+                setsB = games.count { it.winner == Side.B }.toLong(),
+                setScores = SavedMatch.encodeSets(games),
+                editedAtMillis = nowMillis,
+                id = id
+            )
+            MatchEdit.Result.Saved(saved.copy(names = PlayerNames(n), sets = games, editedAtMillis = nowMillis))
         }
     }
 

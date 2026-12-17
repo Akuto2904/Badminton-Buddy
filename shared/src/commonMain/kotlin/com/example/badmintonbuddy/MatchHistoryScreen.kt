@@ -24,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,12 +38,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
@@ -111,6 +117,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
     val scoreboard = scorekeepingViewModel()
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
     val match = state as? SavedMatch
 
     LazyColumn(
@@ -137,6 +144,9 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                             scoreboard.loadMatch(match, addSet = match.completed)
                             onOpenScoreboard()
                         }) { Text(if (match.completed) "Continue match / Add set" else "Resume match") }
+                        if (match.completed) {
+                            OutlinedButton(onClick = { editing = true }) { Text("Edit scores") }
+                        }
                         OutlinedButton(onClick = { confirmDelete = true }) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)
                         }
@@ -155,6 +165,25 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                 }
             }
         }
+    }
+
+    if (editing && match != null && repository != null) {
+        EditMatchDialog(
+            match = match,
+            onSave = { games, names, onProblems ->
+                scope.launch {
+                    when (val result = runCatching { repository.edit(match.id, games, names) }
+                        .getOrElse { MatchEdit.Result.Invalid(listOf("Couldn't save: ${it.message}")) }) {
+                        is MatchEdit.Result.Saved -> {
+                            scoreboard.refreshEditedMatch(result.match)
+                            editing = false
+                        }
+                        is MatchEdit.Result.Invalid -> onProblems(result.problems)
+                    }
+                }
+            },
+            onDismiss = { editing = false }
+        )
     }
 
     if (confirmDelete && match != null) {
@@ -184,6 +213,106 @@ private fun ScreenHeader(title: String, onBack: () -> Unit) {
     }
 }
 
+/**
+ * Corrects a finished match: each game's final score and the player names. Games are checked against
+ * the match's own format as you type; the winner shown is recomputed from the corrected games.
+ */
+@Composable
+private fun EditMatchDialog(
+    match: SavedMatch,
+    onSave: (List<FinishedSet>, PlayerNames, onProblems: (List<String>) -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val type = match.config.matchType
+    var scoresA by remember(match.id) { mutableStateOf(match.sets.map { it.pointsA.toString() }) }
+    var scoresB by remember(match.id) { mutableStateOf(match.sets.map { it.pointsB.toString() }) }
+    var names by remember(match.id) { mutableStateOf(match.names) }
+    var saveProblems by remember(match.id) { mutableStateOf(emptyList<String>()) }
+
+    val parsed = match.sets.indices.map { i ->
+        val a = MatchEdit.parsePoints(scoresA[i])
+        val b = MatchEdit.parsePoints(scoresB[i])
+        if (a == null || b == null) null else FinishedSet(a, b)
+    }
+    val problems = parsed.mapIndexed { i, game ->
+        if (game == null) "Game ${i + 1}: enter both scores."
+        else MatchEdit.gameProblem(game.pointsA, game.pointsB, match.config)?.let { "Game ${i + 1}: $it" }
+    }
+    val games = parsed.filterNotNull().takeIf { problems.all { it == null } }
+    val winner = games?.let(ScoreRules::leader)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit scores") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "${match.config.formatSummary()}. Each game must have one winner and can't go past the cap.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                match.sets.indices.forEach { i ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Game ${i + 1}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        ScoreField(scoresA[i], "${names.short(Side.A, type)} game ${i + 1}") { v ->
+                            scoresA = scoresA.toMutableList().also { it[i] = v }
+                        }
+                        Text("–")
+                        ScoreField(scoresB[i], "${names.short(Side.B, type)} game ${i + 1}") { v ->
+                            scoresB = scoresB.toMutableList().also { it[i] = v }
+                        }
+                    }
+                    problems[i]?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
+                }
+                HorizontalDivider()
+                val fields = if (type == MatchType.SINGLES) listOf(0 to Side.A, 2 to Side.B)
+                else listOf(0 to Side.A, 1 to Side.A, 2 to Side.B, 3 to Side.B)
+                fields.forEach { (index, side) ->
+                    OutlinedTextField(
+                        value = names.entries[index],
+                        onValueChange = { names = names.withName(index, it) },
+                        label = { Text(if (type == MatchType.SINGLES) "Side ${side.name}" else "Team ${side.name} player") },
+                        placeholder = { Text(PlayerNames().player(side, index % 2, type)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (games != null) {
+                    Text(
+                        winner?.let { "${names.team(it, type)} wins ${games.count { g -> g.winner == it }}–${games.count { g -> g.winner == it.other }}" }
+                            ?: "Level on games",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                saveProblems.forEach {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { games?.let { onSave(it, names) { p -> saveProblems = p } } }, enabled = games != null) {
+                Text("Save")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun ScoreField(value: String, description: String, onValueChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(it.filter(Char::isDigit).take(3)) },
+        modifier = Modifier.width(72.dp).semantics { contentDescription = description },
+        singleLine = true,
+        textStyle = MaterialTheme.typography.titleMedium.copy(textAlign = TextAlign.Center),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+    )
+}
+
 private fun statusLabel(match: SavedMatch): String = when {
     !match.completed -> "IN PROGRESS"
     match.winner == null -> "LEVEL"
@@ -201,6 +330,7 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+                if (match.edited) StatusPill("EDITED", highlighted = false)
                 StatusPill(statusLabel(match), highlighted = !match.completed)
             }
             Text(
@@ -209,8 +339,7 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "${match.config.matchType.label} • to ${match.config.targetPoints}" +
-                    (if (match.config.winByTwo) " (win by 2)" else "") + " • " +
+                "${match.config.matchType.label} • ${match.config.formatSummary()} • " +
                     match.sets.joinToString("  ") { "${it.pointsA}–${it.pointsB}" },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
