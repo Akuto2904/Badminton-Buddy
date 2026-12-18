@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
@@ -251,7 +252,7 @@ private fun ProfileSectionCard(
 }
 
 @Composable
-fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
+fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpenAbout: () -> Unit = {}) {
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
@@ -375,6 +376,17 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium
                 )
                 ResetAppDataRow(onReset = onAppDataReset)
+            }
+        }
+        item {
+            SettingsSection("About", { Icon(Icons.Default.Info, contentDescription = null) }) {
+                Text(
+                    "Version, privacy policy, contact and open-source licences.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                OutlinedButton(onClick = onOpenAbout, modifier = Modifier.fillMaxWidth()) {
+                    Text("About Badminton Buddy")
+                }
             }
         }
     }

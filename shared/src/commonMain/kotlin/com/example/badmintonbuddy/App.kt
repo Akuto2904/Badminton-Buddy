@@ -325,12 +325,16 @@ fun App(youtubeApiKey: String = "") {
                                         )
                                     }
                                 }
-                                currentDestination == "Settings" -> ProfileSettingsScreen(
+                                currentDestination == SETTINGS_DESTINATION -> ProfileSettingsScreen(
                                     onBack = { destination = null },
                                     onAppDataReset = {
                                         destination = null
                                         selectedTabIndex = HOME_TAB
-                                    }
+                                    },
+                                    onOpenAbout = { destination = ABOUT_DESTINATION }
+                                )
+                                currentDestination == ABOUT_DESTINATION -> AboutScreen(
+                                    onBack = { destination = SETTINGS_DESTINATION }
                                 )
                                 currentDestination == "Saved Bookmarks" -> SavedItemsScreen(
                                     onBack = { destination = null },

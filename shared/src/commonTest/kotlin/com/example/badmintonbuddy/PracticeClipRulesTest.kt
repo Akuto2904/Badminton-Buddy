@@ -63,6 +63,7 @@ class PracticeClipRulesTest {
         assertEquals(PRACTICE_CLIPS_DESTINATION, backDestinationFor(practiceClipDestination("abc")))
         assertNull(backDestinationFor(PRACTICE_CLIPS_DESTINATION))
         assertNull(backDestinationFor("Settings"))
+        assertEquals(SETTINGS_DESTINATION, backDestinationFor(ABOUT_DESTINATION))
         assertNull(backDestinationFor(RULES_DESTINATION))
         assertNull(backDestinationFor(SCOREKEEPING_DESTINATION))
         assertEquals(EQUIPMENT_DESTINATION, backDestinationFor("Racquets"))

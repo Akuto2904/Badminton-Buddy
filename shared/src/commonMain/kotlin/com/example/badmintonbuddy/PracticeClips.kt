@@ -13,13 +13,15 @@ fun practiceClipDestination(id: String) = PRACTICE_CLIP_DESTINATION_PREFIX + id
 
 /**
  * Where system Back goes from [destination]: clip playback → clip list, a training session → Training
- * History, an equipment guide → the Equipment screen, everything else → the current tab root.
+ * History, an equipment guide → the Equipment screen, About → Settings, everything else → the current
+ * tab root.
  */
 fun backDestinationFor(destination: String?): String? = when {
     destination?.startsWith(PRACTICE_CLIP_DESTINATION_PREFIX) == true -> PRACTICE_CLIPS_DESTINATION
     destination?.startsWith(TRAINING_SESSION_DESTINATION_PREFIX) == true -> TRAINING_HISTORY_DESTINATION
     destination?.startsWith(MATCH_DESTINATION_PREFIX) == true -> MATCH_HISTORY_DESTINATION
     destination in equipmentSections -> EQUIPMENT_DESTINATION
+    destination == ABOUT_DESTINATION -> SETTINGS_DESTINATION
     else -> null
 }
 
