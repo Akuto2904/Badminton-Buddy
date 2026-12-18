@@ -191,7 +191,7 @@ Device run (2026-11-29, Pixel 7, Android 17 / API 37, Google on-device recognise
 
 **Automatic backup (Android Auto Backup)**
 
-Run on a Pixel 7 on 2026-11-30 (results below the steps). Package: `com.example.badmintonbuddy`. APK: `androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk`. The phone needs a screen lock (cloud backup is only uploaded when Google can encrypt it end to end) and Google backup on (Settings › Google › Backup).
+Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `com.example.badmintonbuddy` (now `app.badmintonbuddy.android`; the commands below use the new ID). APK: `androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk`. The phone needs a screen lock (cloud backup is only uploaded when Google can encrypt it end to end) and Google backup on (Settings › Google › Backup).
 
 1. Check the backup service and transport:
    ```
@@ -201,34 +201,34 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package: `com.example.
    ```
 2. Install the APK, finish onboarding (name "Dana", level Advanced), turn on high contrast, complete two drills, save a match, save a preset and a bookmark. Wait ~30 s (or press Home, which writes any pending change), then check the snapshot:
    ```
-   adb shell run-as com.example.badmintonbuddy ls -l files/auto_backup
-   adb shell run-as com.example.badmintonbuddy cat files/auto_backup/snapshot.json
+   adb shell run-as app.badmintonbuddy.android ls -l files/auto_backup
+   adb shell run-as app.badmintonbuddy.android cat files/auto_backup/snapshot.json
    adb logcat -s AutoBackup
    ```
    Expected: `snapshot.json` and `settings.json`, no `staging/` leftovers, counts matching what you did, and "Snapshot written" in logcat.
 3. Back up now:
    ```
-   adb shell bmgr backupnow com.example.badmintonbuddy
+   adb shell bmgr backupnow app.badmintonbuddy.android
    ```
-   Expected: "Package com.example.badmintonbuddy with result: Success". A result of "Transport rejected" / "not allowed" usually means no screen lock.
+   Expected: "Package app.badmintonbuddy.android with result: Success". A result of "Transport rejected" / "not allowed" usually means no screen lock.
 4. Uninstall, then reinstall:
    ```
-   adb uninstall com.example.badmintonbuddy
+   adb uninstall app.badmintonbuddy.android
    adb install "androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk"
    ```
    Open the app. Expected: a brief loading spinner, **no onboarding**, Home greets "Dana", "Welcome back: restored 2 drills and 1 match from your Google backup. Form videos aren't included in automatic backups." shows once, and Training History, Match History, presets, bookmarks, skill level and high contrast are all back. Logcat: `Startup restore check: Restored(...)`.
 5. Restore explicitly with a token:
    ```
    adb shell dumpsys backup | grep -i -A2 "token"     # "Current: <token>" / "Ancestral: <token>"
-   adb uninstall com.example.badmintonbuddy
+   adb uninstall app.badmintonbuddy.android
    adb install "androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk"   # don't open it yet
-   adb shell bmgr restore <token> com.example.badmintonbuddy
+   adb shell bmgr restore <token> app.badmintonbuddy.android
    ```
    Then open the app: same result as step 4.
 6. Edge cases:
    - [ ] With data on the phone, run `bmgr restore` from step 5 without uninstalling: the app keeps its live data (logcat `LiveDataKept`), and the next refresh overwrites the snapshot.
    - [ ] "Reset all app data", then force-stop and reopen: onboarding appears and nothing is restored (the snapshot was rewritten empty).
-   - [ ] Corrupt snapshot: on an installed app with an **empty** database (fresh install, before onboarding), run `adb shell run-as com.example.badmintonbuddy sh -c 'mkdir -p files/auto_backup && echo broken > files/auto_backup/snapshot.json && echo {} > files/auto_backup/settings.json'`, force-stop and reopen. Expected: onboarding runs, no crash, logcat "Automatic restore skipped", and `files/auto_backup/unrestored/` holds the bad copy. (Also covered by `AutoBackupHostTest`.)
+   - [ ] Corrupt snapshot: on an installed app with an **empty** database (fresh install, before onboarding), run `adb shell run-as app.badmintonbuddy.android sh -c 'mkdir -p files/auto_backup && echo broken > files/auto_backup/snapshot.json && echo {} > files/auto_backup/settings.json'`, force-stop and reopen. Expected: onboarding runs, no crash, logcat "Automatic restore skipped", and `files/auto_backup/unrestored/` holds the bad copy. (Also covered by `AutoBackupHostTest`.)
    - [ ] Form videos are not restored; Settings → Backup shows the read-only note and Export form videos.
    - [ ] Settings → Backup: Export form videos to Downloads, uninstall/reinstall, Import form videos: every video plays with its title, tag, date and Recorded/Uploaded label; the restored history isn't duplicated.
 

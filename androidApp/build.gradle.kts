@@ -31,11 +31,13 @@ base {
 val youtubeApiKey =providers.gradleProperty("YOUTUBE_API_KEY").orElse("").get()
 
 android {
+    // The Kotlin package and namespace stay com.example.badmintonbuddy; only the Play application ID
+    // (permanent once published) differs. Everything else derives it from ${applicationId} or packageName.
     namespace = "com.example.badmintonbuddy"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {
-        applicationId = "com.example.badmintonbuddy"
+        applicationId = "app.badmintonbuddy.android"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
