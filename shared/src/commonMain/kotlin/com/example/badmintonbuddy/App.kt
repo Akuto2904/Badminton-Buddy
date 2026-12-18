@@ -1,7 +1,9 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
@@ -201,8 +203,12 @@ fun App(youtubeApiKey: String = "") {
                             }
                         }
                     ) { innerPadding ->
+                        // Edge-to-edge: the Scaffold pads for the system bars; imePadding keeps text
+                        // fields (player name, backup passwords) above the keyboard without counting
+                        // the navigation bar twice.
                         Surface(
-                            modifier = Modifier.padding(innerPadding).fillMaxSize(),
+                            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
+                                .imePadding().fillMaxSize(),
                             color = MaterialTheme.colorScheme.background
                         ) {
                             val currentDestination = destination
