@@ -507,7 +507,7 @@ class ScorekeepingViewModel(
                 val id = runCatching {
                     repository.save(recordIds[snapshotToken], snapshotScore, snapshotNames)
                 }.getOrElse {
-                    println("Unable to save match history: ${it.message}")
+                    logWarning("Scorekeeping", "Unable to save match history: ${it.message}")
                     return@withLock
                 }
                 if (id == null) recordIds.remove(snapshotToken) else recordIds[snapshotToken] = id

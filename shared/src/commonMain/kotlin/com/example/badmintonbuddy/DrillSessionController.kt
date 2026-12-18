@@ -108,7 +108,7 @@ class DrillSessionController internal constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            println("Drill stopped after an error: $error")
+            logWarning("DrillSession", "Drill stopped after an error: $error")
             stopDrill(announce = false)
         }
     }
@@ -131,7 +131,7 @@ class DrillSessionController internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                println("Unable to prepare drill sounds: $error")
+                logWarning("DrillSession", "Unable to prepare drill sounds: $error")
             }
         }
     }
@@ -328,7 +328,7 @@ class DrillSessionController internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                println("Unable to save completed drill history: ${error.message}")
+                logWarning("DrillSession", "Unable to save completed drill history: ${error.message}")
             } finally {
                 if (finished == generation) background.ended()
             }

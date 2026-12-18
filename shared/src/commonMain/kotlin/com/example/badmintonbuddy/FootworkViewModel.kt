@@ -120,7 +120,7 @@ class FootworkViewModel(
         val safeName = name.trim().ifEmpty { "Custom Drill" }
         viewModelScope.launch {
             runCatching { repository.saveDrillPreset(safeName, config) }
-                .onFailure { println("Unable to save drill preset: ${it.message}") }
+                .onFailure { logWarning("Footwork", "Unable to save drill preset: ${it.message}") }
         }
     }
 
@@ -128,7 +128,7 @@ class FootworkViewModel(
         val repository = DatabaseProvider.repository ?: return
         viewModelScope.launch {
             runCatching { repository.deleteDrillPreset(id) }
-                .onFailure { println("Unable to delete drill preset: ${it.message}") }
+                .onFailure { logWarning("Footwork", "Unable to delete drill preset: ${it.message}") }
         }
     }
 
