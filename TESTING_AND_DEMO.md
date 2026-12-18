@@ -276,6 +276,58 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Rules screen: both systems are described (3×15 standard from January 2027; 3×21 still allowed), and Read Aloud reads them.
 - [ ] Editing a saved match updates head-to-head: finish a match between two named players, open it in Match history, tap **Edit scores**, change the games so the other side wins (try 22–20 in a 3×15 game first: it's refused), and save. The match shows "EDITED" and the new winner, the Head-to-head tab shows the corrected record, and Progress match results follow. Correcting a player's name moves the match to that pairing.
 
+**Release build (R8) device check** (not yet run on a phone)
+
+R8 renames and removes code, so some failures (serialization, Ktor engine lookup, reflection, missing
+resources) only happen in release builds. Run this before every Play upload, on Android 15 or newer if
+possible, with a real `YOUTUBE_API_KEY`.
+
+1. Build and install the release APK (debug-signed unless `keystore.properties` exists, so uninstall any
+   other signed copy first):
+   ```
+   .\gradlew.bat :androidApp:assembleRelease
+   adb install -r "androidApp\build\outputs\apk\release\Badminton Buddy-release.apk"
+   adb logcat -c
+   ```
+2. Keep `adb logcat *:W` running throughout and watch for `FATAL EXCEPTION`, `ClassNotFoundException`,
+   `NoSuchMethodException`, `SerializationException` and `Failed to find HTTP client engine`.
+
+- [ ] `adb shell dumpsys package app.badmintonbuddy.android | findstr /i "versionName flags"`: version 1.0.0, and
+      the flags don't include `DEBUGGABLE`. `adb shell run-as app.badmintonbuddy.android ls` fails with "not
+      debuggable".
+- [ ] Onboarding: the name field and Continue stay above the keyboard; in landscape the card scrolls and
+      nothing is under the status bar or camera cutout.
+- [ ] Home: every card opens its screen; Quick Start starts a drill.
+- [ ] Footwork: start a drill with spoken calls and the split-step tick; group mode; lock the screen (pocket
+      mode): calls continue and the notification's Pause and End work; finish a drill and the completion
+      dialog shows movement stats; save, load and delete a preset; focus-corner drill from Progress.
+- [ ] Scorekeeping: singles and doubles in 3×15, 3×21 and Custom; interval and change-ends prompts; undo;
+      switch server; voice scoring (grant mic, "Point to …", "Undo", "What's the score?", "Stop
+      listening"). The match appears in Match History; edit scores; head-to-head.
+- [ ] Technique: a category loads **video results from the API** (the Ktor + kotlinx.serialization path), a
+      video plays in the embedded player, "Watch on YouTube" opens, Read Aloud reads the guide, and
+      airplane mode shows the offline notice with cached results.
+- [ ] Warm-Up: the countdown auto-advances.
+- [ ] Form videos: record with the camera (FileProvider), upload from the photo picker, play, rename, tag
+      and delete.
+- [ ] Progress, Training History (open a session), Rules, Equipment (every category and level), Saved
+      bookmarks.
+- [ ] Settings: change every preference (dark mode, high contrast, text size, drill calls); restart the app
+      and they persist. Daily reminder on: the notification permission prompt appears, and the
+      reminder notification arrives at its scheduled time and opens the app.
+- [ ] Backup: export form videos (password), import them back; export history CSV and open it.
+      `adb shell bmgr backupnow app.badmintonbuddy.android` succeeds (see the automatic backup steps above).
+- [ ] Settings › About: the version shows "1.0.0 (1)", the privacy policy and email buttons open a browser
+      and mail app (or do nothing, without crashing, if none is installed), and the licences list shows.
+      Back returns to Settings, then Home.
+- [ ] Predictive back (Android 15+, gesture navigation): swiping back from a sub-screen shows the in-app
+      transition and returns to its parent; on the Home tab root, the back-to-home preview animation
+      shows and the app closes; during a drill, back pauses and then ends it.
+- [ ] Edge-to-edge: on every screen, nothing sits under the status bar, the gesture bar or the camera
+      cutout, including with the keyboard open in Settings (player name) and in the backup password
+      dialog.
+- [ ] Reset all app data, then onboarding again: no crash.
+
 ## User testing
 
 Record short sessions (3–5 people) here before submission: who tested (role only), the tasks given, what went wrong, and what was changed as a result.

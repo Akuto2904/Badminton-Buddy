@@ -1,0 +1,159 @@
+# Badminton Buddy: Privacy Policy
+
+_Last updated: [DATE]_
+
+> **Draft.** Fill in the bracketed placeholders, publish this page at a public URL (for example GitHub
+> Pages), then put that URL in `PRIVACY_POLICY_URL` in `AboutScreen.kt` and in Play Console › App content ›
+> Privacy policy. Re-check it whenever the app starts using a new permission, service or library.
+
+Badminton Buddy ("the app") is a badminton training app made by [DEVELOPER NAME] ("we"). This policy
+explains what the app does with your information. In short: **there is no account, no advertising and no
+analytics, and your training data stays on your phone.** We don't run any servers, and we never receive
+your data.
+
+## No accounts
+
+You don't sign up or sign in. The name you enter during setup (optional) and your skill level are stored
+only on your phone and are only used to personalise the app (for example "Welcome back, Sam" and equipment
+advice for your level).
+
+## No analytics, no ads, no tracking
+
+The app contains no advertising, no analytics or crash-reporting SDKs, and no tracking. We don't collect
+usage statistics. The app doesn't access your contacts, location, photos library (except a video you pick
+yourself, see below), or advertising ID.
+
+## What is stored on your phone
+
+Everything you create is kept in the app's private storage, which other apps can't read:
+
+- Footwork drill history (date, duration, sets and reps, and movement figures such as average speed),
+  saved drill presets and bookmarks.
+- Matches you score: player and team names you type, scores, and head-to-head records.
+- Your settings (name, skill level, theme, text size, drill call options and similar).
+- Form videos you record or import (see below), stored **encrypted** with a key held in your phone's
+  secure hardware (Android Keystore).
+- A cache of YouTube search results (video titles, descriptions and thumbnail links) for 24 hours, so
+  the Technique screen loads quickly and works offline.
+
+**Movement sensing:** during a footwork drill the app can read the phone's motion sensors (accelerometer)
+to estimate how fast you move. The raw sensor readings are processed on the phone and thrown away; only
+the summary figures (moves, average and top speed) are saved with the drill.
+
+## Android's automatic backup
+
+If Google backup is turned on for your phone, Android's built-in Auto Backup copies a small snapshot of
+the app's data to your Google account, and restores it when you install the app on a new phone or
+reinstall it. This is a feature of Android and your Google account: **we can't see or access these
+backups.**
+
+- **Included:** a snapshot of your drill and match history, presets, bookmarks and settings (including
+  the name you entered).
+- **Excluded:** form videos (they are encrypted with a key that only exists on your current phone), the
+  YouTube cache, temporary files and the app's live database files.
+- On Android 9 and newer, the app only allows the cloud backup when Google can **end-to-end encrypt** it
+  with your screen lock, so Google can't read the contents either; phones without a screen lock don't
+  upload it. Android 7 and 8 don't support this check, so there the backup follows Android's standard
+  backup encryption.
+- You control it in your phone's Settings › Google › Backup. Turning it off, or deleting the backup there,
+  removes the copy from your Google account.
+
+You can also, if you choose, **export** your form videos to a password-encrypted backup file, or your
+history to a CSV spreadsheet file. These files are saved wherever you pick (for example your Downloads
+folder or a cloud drive). The CSV file is not encrypted. What happens to an exported file after that is
+up to you and the place you saved it.
+
+## YouTube videos
+
+The Technique screen shows tutorial videos from YouTube. When you open a technique category while online:
+
+1. **Search (YouTube Data API):** the app asks Google's YouTube Data API for videos matching a fixed search
+   phrase for that category (for example a phrase about the badminton smash). The request contains that
+   phrase and the app's API key. It doesn't contain your name, your training data or anything you typed.
+   As with any internet request, Google receives your phone's IP address and basic technical information.
+2. **Playback (YouTube embedded player):** videos play in YouTube's own embedded player inside the app.
+   When a video loads, YouTube receives the information it normally gets when you watch a video on the
+   web, which can include your IP address, device and browser information, what you watch, and **cookies**
+   (the app allows YouTube's player to use cookies so playback works normally). The app doesn't sign you
+   into YouTube.
+
+YouTube's use of this information is covered by the
+[YouTube Terms of Service](https://www.youtube.com/t/terms) and the
+[Google Privacy Policy](https://policies.google.com/privacy). The written technique guides work without
+an internet connection and send nothing.
+
+## Microphone (voice scoring)
+
+Voice scoring lets you keep score hands-free ("Point to Sam", "Undo"). It is **off until you turn it on**
+on the Scorekeeping screen, and Android asks for microphone permission the first time.
+
+- The microphone is used **only while voice scoring is switched on and you are on the Scorekeeping
+  screen.** It stops when you switch voice scoring off or leave the screen.
+- **Nothing is recorded or saved.** The audio is passed straight to your phone's speech recognition
+  service, which turns it into text; the app only looks for score commands in that text and then discards
+  it.
+- The app asks for **on-device recognition** wherever the phone supports it (Android 12 and newer with an
+  on-device recogniser), and otherwise asks the recogniser to prefer working offline. On phones without
+  on-device recognition, the phone's speech service (usually provided by Google) may process the audio on
+  its servers under its own privacy policy. We never receive it.
+
+## Spoken calls and Read Aloud
+
+Drill calls ("Front left!") and Read Aloud use your phone's text-to-speech engine. The app only sends it
+the text to be spoken (drill calls, rules and guide text), never your personal data.
+
+## Camera and form videos
+
+- **Recording:** "Record" opens your phone's camera app. The video it records is passed back to Badminton
+  Buddy, encrypted into the app's private storage, and the temporary copy is deleted. The app itself
+  doesn't use the camera directly and doesn't ask for camera permission.
+- **Importing ("Upload"):** "Upload" opens Android's photo picker, where you choose one video. Only that
+  video is shared with the app, which makes an encrypted copy; your original is left untouched. "Upload"
+  means adding the video to the app on your phone: **it is never uploaded to the internet.**
+- Form videos stay on your phone. They aren't included in Android's automatic backup.
+
+## Notifications
+
+- **Daily practice reminder (optional):** a local notification scheduled on your phone when you turn
+  reminders on in Settings. No server is involved.
+- **Running drill:** while a footwork drill runs with the screen off, Android shows an ongoing notification
+  with Pause and End controls, so the drill can keep timing and calling.
+
+On Android 13 and newer the app asks for permission before showing notifications; you can change this at
+any time in your phone's settings.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Internet, network state | YouTube searches and playback; showing "You're offline" when there is no connection. |
+| Microphone | Voice scoring only, when you turn it on. |
+| Notifications | Daily reminder and the running-drill notification. |
+| Run at startup | Re-schedules your daily reminder after the phone restarts. |
+| Foreground service (media playback), keep awake | Keeps a footwork drill timing and calling while the screen is off or the phone is in your pocket. |
+
+## Children
+
+The app is intended for people aged 13 and over. It doesn't knowingly collect personal information from
+anyone, and it has no accounts, chat or sharing features.
+
+## Deleting your data
+
+- **In the app:** Settings › App data › **Reset all app data** erases your history, matches, presets,
+  bookmarks, form videos and settings from the phone.
+- **Uninstalling** the app removes everything stored on the phone.
+- **Google backup:** to remove the automatic backup copy, go to your phone's Settings › Google › Backup (or
+  Google Drive › Backups) and delete it, or turn off backup.
+- **Exported files** (backup or CSV files you saved) aren't touched by the app; delete them where you
+  saved them.
+
+Because we never receive your data, there's nothing for us to delete on our side.
+
+## Changes
+
+If this policy changes, we'll update this page and the "Last updated" date, and describe significant
+changes in the app's release notes.
+
+## Contact
+
+Questions about this policy: [CONTACT EMAIL]

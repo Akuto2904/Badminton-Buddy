@@ -201,9 +201,51 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 | Run shared tests (Android host; iOS simulator on macOS only) | `.\gradlew.bat :shared:allTests` |
 | Assemble shared module | `.\gradlew.bat :shared:assemble` |
 | Build Android debug APK | `.\gradlew.bat :androidApp:assembleDebug` |
+| Build Android release bundle (for Play) | `.\gradlew.bat :androidApp:bundleRelease` |
+| Build installable release APK (R8, for testing) | `.\gradlew.bat :androidApp:assembleRelease` |
 | iOS app | Open `iosApp/` in Xcode and run |
 
 See [TESTING_AND_DEMO.md](./TESTING_AND_DEMO.md) for test coverage, the manual demo checklist and the bugs fixed.
+
+## Release builds
+
+The Play application ID is **`app.badmintonbuddy.android`** and can't change after the first upload. The
+Kotlin package and namespace stay `com.example.badmintonbuddy`. Release builds run **R8** (code and
+resource shrinking; rules in `androidApp/proguard-rules.pro`), aren't debuggable, and strip `Log.v/d/i`.
+Set `versionCode` (raise it by 1 for every upload) and `versionName` in `androidApp/build.gradle.kts`.
+Play paperwork is in [`docs/`](./docs): privacy policy, Data safety, store listing and the release checklist.
+
+**Upload key (once).** Create it outside the repository (`*.jks` is git-ignored anyway). `keytool` ships with
+the JDK (Android Studio's is `"C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe"`):
+
+```powershell
+keytool -genkeypair -v -keystore ..\badmintonbuddy-upload.jks -storetype PKCS12 `
+  -alias upload -keyalg RSA -keysize 4096 -validity 10000 `
+  -dname "CN=Your Name, O=Badminton Buddy, C=GB"
+```
+
+It asks for a keystore password (with PKCS12 the key password is the same). Then copy
+`keystore.properties.example` to `keystore.properties` in the project root (git-ignored) and fill it in:
+
+```properties
+storeFile=../badmintonbuddy-upload.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+**Back up the `.jks` file and both passwords in a password manager** (and keep a copy of the file somewhere
+other than this PC). With Play App Signing, Google holds the app signing key, so a lost upload key can be
+reset through Play support, but that takes days and blocks updates in the meantime.
+
+For CI, set `BB_KEYSTORE_FILE`, `BB_KEYSTORE_PASSWORD`, `BB_KEY_ALIAS` and `BB_KEY_PASSWORD` instead
+(decode the keystore from a secret into a file first). Without `keystore.properties` or those variables,
+release builds are **signed with the debug key** and Gradle warns about it. They install and run, but Play
+rejects them.
+
+Outputs: `androidApp/build/outputs/bundle/release/Badminton Buddy-release.aab` (upload this) and
+`androidApp/build/outputs/apk/release/Badminton Buddy-release.apk` (sideload for testing). Keep
+`androidApp/build/outputs/mapping/release/mapping.txt` for each released version.
 
 ## Continuous integration
 
