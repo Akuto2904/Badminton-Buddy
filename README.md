@@ -17,6 +17,8 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
 | Progress | **Your progress** (from Profile, or the progress card on Home, which shows the headline or the current streak) shows whether you're improving, using only data the app already records (no new permissions or tracking). Pick **4 weeks / 12 weeks / All time** (remembered, and included in the automatic backup). It shows: a headline such as "Average speed up 0.3 m/s compared with the previous 4 weeks"; tiles for this week, current and longest streak, and totals; weekly line charts of average/top speed and moves per minute; a six-corner speed comparison that names your weakest corner, with **Train this corner**; and monthly win rate plus records against regular opponents. See [Progress](#progress). |
 | Profile | Training history, saved presets and bookmarks, daily practice reminders (an on/off toggle; the app does not show a reminder time), accessibility settings, and **Reset all app data** (behind a confirmation dialog). |
+| Health Connect | Off by default, Android 9+. Settings → **Health Connect** → "Save workouts to Health Connect" adds each finished drill and match as a badminton workout with its start and end time. Write-only: the app asks only to write exercise and can't read health data. A one-off **Add my last 30 days** follows. See [Health Connect](#health-connect). |
+| Share results | **Share** after a drill or match, and in session and match details, makes a 1080×1350 image card plus the same result as text, and opens the share sheet (Android). Drills: corners, reps and sets, top speed if measured, and the streak. Matches: game scores, winner and format. "Include names" is on for matches; "Include my name" is off for drills. |
 | Automatic backup | Nothing to set up: drills, matches, presets, bookmarks and settings are backed up by the phone's Google backup (Android Auto Backup) and restored automatically when the app is installed on a new phone or reinstalled; onboarding is skipped and a one-time "Welcome back" message says what came back. Form videos aren't included. Settings → **Backup** shows a read-only note, plus optional **Export / Import form videos** (a password-encrypted `.bbbackup` file) and **Export history as CSV**. Android only; iOS shows "Backup is available on Android". |
 | Onboarding | The first launch asks for a player name (optional) and skill level, then opens Home. Later launches open Home directly. |
 
@@ -25,7 +27,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 - **`shared`**: almost all of the app. This is the Compose UI, view models (`FootworkViewModel`, `WarmUpViewModel`, `PracticeClipsViewModel`), and the repositories.
   - `commonMain`: shared UI and logic, with `expect` declarations for platform APIs (audio, text-to-speech, database driver, reminders, movement sensor, practice-clip storage/camera/player).
   - `androidMain` / `iosMain`: the `actual` implementations.
-- **`androidApp`**: Android entry point. It reads `YOUTUBE_API_KEY` into `BuildConfig` and passes it to `App()`. Its manifest declares the `FileProvider` used for camera capture.
+- **`androidApp`**: Android entry point. It reads `YOUTUBE_API_KEY` into `BuildConfig` and passes it to `App()`. Its manifest declares the `FileProvider` used for camera capture and shared result cards.
 - **`iosApp`**: Xcode/SwiftUI entry point that hosts the shared Compose UI.
 - **SQLDelight**: the app-private SQLite database for drill history, saved presets/bookmarks and cached YouTube results. The schema is at version 10. Migration `9.sqm` adds `MatchRecord.editedAtMillis` (NULL for existing rows) for corrected matches. Migration `8.sqm` moves every row to one fixed local owner (`'local'`): an older build that had per-account data (`5.sqm`–`7.sqm` added an `ownerEmail` column) keeps all of its history, matches, presets, bookmarks and cached tutorials, visible without signing in. The column is kept so old databases upgrade in place, but queries no longer filter on it. Where two old owners had the same bookmark, or both cached a tutorial category, the newest copy is kept. Migration `4.sqm` added the `MatchRecord` table (match history, one row per match/series; continuing a match updates the same row). Migration `3.sqm` added per-session details (active time, goal, zones, fake cues, movements, moves per minute, average/top/per-direction speed).
   - Every new column has a default, so existing installs upgrade in place. The tutorial cache is the exception: it starts empty after `7.sqm` and refills on the next online visit.
@@ -69,6 +71,18 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 - **iOS** has beeps only, and says spoken calls and screen-off drills are Android only.
 
 **Before release:** Play Console needs a foreground service declaration for `mediaPlayback` (App content → Foreground service permissions), with a description and a short video of the feature.
+
+## Health Connect
+
+- **What is written.** One `ExerciseSessionRecord` (`EXERCISE_TYPE_BADMINTON`) per finished drill or match, titled "Footwork drill" or "Badminton match", with start and end times and the zone offset in force at each. Names, scores and speeds are never included. The only permission is `android.permission.health.WRITE_EXERCISE`.
+- **Times.** The database stores when a drill finished and when a match was saved, not when they started. `HealthConnect` watches the drill engine from outside and `ScorekeepingViewModel` notes the first and last rally, so new workouts have real times. A match starts at the end of its first rally. Older ones get an estimated start, and their note says "Start time estimated". A set added to a match more than an hour later is its own workout.
+- **No duplicates.** Record IDs are `drill-<finish time>` and `match-<first save time>` (`-2`, `-3` for later sittings), not database row IDs: row IDs restart after a reinstall and are renumbered by a restore, which would overwrite the wrong workout. An estimate has version 0, so it never replaces a recorded time.
+- **Syncing.** `HealthSync` compares the history with what it already wrote, after every change and at app start. It retries after 10 s, 1 min and 5 min, then at the next change or launch. Deleting a match, or **Reset all app data**, deletes the records too, even with the switch off (as long as the permission is still allowed). Turning the switch off keeps what was written.
+- **State** (the switch, play times and record IDs) is in its own preferences file and isn't in the automatic backup, so a new phone starts with the switch off.
+- **Android versions.** On Android 14+ Health Connect is built in. On Android 9–13 it is an app, and the switch offers to install or update it. The library needs API 26, but `minSdk` stays 24: the manifest overrides the library's minimum and nothing calls it on older versions, where Settings says it isn't available.
+- **Privacy screen.** `HealthPrivacyActivity` opens from Health Connect's permission screen (through an activity alias on Android 14+). It summarises the Health Connect part of the privacy policy and links to the full one.
+
+**Before release:** complete the **Health apps declaration** in Play Console (App content), declaring write access to exercise. See `docs/release-checklist.md`.
 
 ## Automatic backup
 
@@ -130,6 +144,7 @@ Code: `BackupModels.kt`, `BackupCrypto.kt`, `BackupZip.kt`, `BackupArchive.kt`, 
 
 ## Security and privacy
 
+- **Result cards** are written to `cacheDir/result_cards/` and shared through the non-exported `FileProvider`, which grants read access to that one image. The receiving app may read it after the share sheet closes, so files are deleted once they are ten minutes old: by a timer, at the next share or at the next app start.
 - **No personal account data**: the app collects no email address or password. The player name is optional.
 - **Practice clips**: stored only in `filesDir/practice_clips/`, never in the gallery or shared storage. Each file is encrypted in 256 KB AES-256-GCM chunks with a random per-clip key, and only that key is encrypted with a Keystore key (envelope encryption). This keeps playback fast, while the file still can't be decrypted without the device's Keystore. The per-clip key is held in app memory while a clip is being saved or played. Each chunk is bound to its position, so a tampered or cut-short file fails to play. Playback decrypts in memory, so no unencrypted copy is written to disk. The clip list (titles, tags, dates) is encrypted too.
 - **System backup covers the snapshot only**: `android:allowBackup="true"`, but the backup rules include only `filesDir/auto_backup/` (see Automatic backup). Cloud copies are end-to-end encrypted by Google with the screen lock, and aren't uploaded at all without one. Keystore-encrypted form videos, the live database, preferences and caches are never backed up.
@@ -268,7 +283,7 @@ No secrets are needed. There is no iOS job: macOS minutes cost 10 times as much 
 
 ## Known limitations and platform scope
 
-- **Android is the primary target.** On iOS, practice-clip recording/upload/playback, the accelerometer, spoken drill calls and screen-off drills are stubs that explain they are unavailable. The rest of the app is shared.
+- **Android is the primary target.** On iOS, practice-clip recording/upload/playback, the accelerometer, spoken drill calls, screen-off drills, Health Connect and result cards are stubs that explain they are unavailable. The rest of the app is shared.
 - **Backup relies on Google backup**: the app has no cloud sync of its own. Training data and settings come back on a new phone or after a reinstall only if Google backup is on and the phone has a screen lock. Auto Backup runs about once a day (when the phone is idle, charging and on Wi-Fi), so the newest changes may not be in it yet. Form videos are never in it; use Export form videos. Backup is Android-only for now. Form-video exports over 4 GB (plain ZIP limit) are refused.
 - **Recording depends on the device's camera app.** Devices without a camera or camera app show a message instead of the Record button working.
 - **Video search depends on the YouTube API key and its daily quota.** Cached results are listed offline; otherwise the written guides are the offline content.

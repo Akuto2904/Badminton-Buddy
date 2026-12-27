@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 328 test functions (298 common + 30 Android host), 0 failures. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
+| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 355 test functions (321 common + 34 Android host), 0 failures. Health Connect and result cards added 27: `HealthWorkoutsTest` (8), `HealthSyncTest` (8), `ShareCardsTest` (7) and `HealthConnectHostTest` (4). Before that, 328. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
 | `:shared:allTests` | Passed earlier: 260 test functions run on the Android host (234 common + 26 Android host), 0 failures. The text-size slider changes added two `SettingsStoreTest` cases, and the Footwork preset summary added `DrillPresetSummaryTest` (3). The Progress screen added 30: `ProgressStatsTest` (21), `FocusDrillTest` (5), one `SettingsStoreTest` case and `ProgressDataHostTest` (3). Before that: 225 (202 common + 23 Android host). Automatic backup added 16: snapshot format checks (7, common) and host database/file tests (9: round trip, settings, never over existing data, empty snapshot, corrupt/partial/newer skipped and kept, mid-import rollback, atomic write, throttle, change observer). Backup & restore had added 35 before that |
 | `:androidApp:lintDebug` | Passed, no findings for `backup_rules.xml` or `data_extraction_rules.xml` |
 | `:androidApp:assembleDebug` | Passed |
@@ -35,6 +35,9 @@
 | `DrillTimingTest` | 10 | Split-step lead limits and shrinking on short gaps, the 350 ms minimum between cues, fake-cue timing, whether a call fits the pace and the fastest pace that does |
 | `DrillSessionControllerTest` | 17 | The drill engine on a virtual clock with fake sounds, sensor and background service: cues, rests, sets, pause and resume, ending, announcements, group mode and release of resources |
 | `WavClipTest` | 7 | WAV length, silence trimming and the generated tick |
+| `HealthWorkoutsTest` | 8 | Drill and match mapping for Health Connect: observed and estimated start times, a zone offset for each end of a workout (including a clock change in the middle), end always after start, unfinished matches skipped, no names, stable IDs, a set added much later becomes its own workout, a recorded time outranks an estimate |
+| `HealthSyncTest` | 8 | With a fake Health Connect: off by default, only new workouts after turning it on, a retry after a lost answer makes no duplicates, deleting from the app deletes the records (retried, and with the switch off), a reopened match keeps its record, the 30-day backfill, and Reset |
+| `ShareCardsTest` | 7 | Card text for drills and matches, singles and doubles, with and without names; unmeasured figures left out; level series; the streak on the day of the workout |
 | `FocusDrillTest` | 5 | The focus corner gets 40% ± 5% of 10,000 picks (three seeds) and the other five about 12% each; never an immediate repeat, with or without a focus (two corners alternate, which caps the focus at 50%); a null focus gives exactly the original pick sequence for the same seed; a focus outside the selected corners is ignored; defaults and Quick Start have no focus |
 | `DrillPresetSummaryTest` | 3 | Pace values round to one decimal rather than truncating (0.79999995 shows as 0.8); saved presets are summarised in plain words for rep, time and endless goals ("20 reps × 2 sets • 1.5 s between changes • 2 corners: Front-Left, Back-Right"); unknown stored goal or direction names are skipped, not shown raw |
 | `SettingsStoreTest` | 15 | New installs start on 3×15 without the tip; an upgraded phone keeps 3×21 and sees the tip until dismissed; the last-used format and the prompts setting persist and Reset returns to 3×15; fresh-install defaults need onboarding, settings persist across restarts, a text-size preview applies live but is only saved when the drag ends, slider stops are 0.2× apart and include 1.0× (later launches skip onboarding), the player name is optional, the reminder schedule follows the toggle, Reset clears everything and returns to onboarding; upgrades keep one profile's settings: a single old account, an onboarded one when there were several, the earlier no-accounts build's profile, or device-wide settings from before accounts (including old key names); the Progress range persists, travels in backups, is left alone by older backups and falls back to 12 weeks if unreadable |
@@ -63,6 +66,8 @@ The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memor
 - invalid corrections (past the cap, unfinished, a game removed) are refused and change nothing; a valid one recomputes the winner and set counts, keeps the play time, updates names, and head-to-head and the Progress loader read the corrected row;
 - in-progress matches can't be edited;
 - the edit time travels in the automatic-backup snapshot (now format 3) and survives a restore, and a format-1 snapshot without the field still imports.
+
+`HealthConnectHostTest` (4 tests, `androidHostTest`) checks the real `ExerciseSessionRecord` (exercise type, title, times, offsets, ID, version), that the only permission is write exercise, and that the scoreboard reports when a match was played, not when it was saved. Writing to Health Connect itself needs a phone.
 
 The older migration tests now migrate to version 9 only, since `Schema.create` already includes `9.sqm`'s column.
 
@@ -275,6 +280,27 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Fresh install: Match settings show **BWF 3×15 (from 2027)** selected and no tip. Install over an older build: the scoreboard starts on 3×21 and shows the tip; **Switch to 3×15** switches and the tip never returns. The chosen format is still selected after closing and reopening the app.
 - [ ] Rules screen: both systems are described (3×15 standard from January 2027; 3×21 still allowed), and Read Aloud reads them.
 - [ ] Editing a saved match updates head-to-head: finish a match between two named players, open it in Match history, tap **Edit scores**, change the games so the other side wins (try 22–20 in a 3×15 game first: it's refused), and save. The match shows "EDITED" and the new winner, the Head-to-head tab shows the corrected record, and Progress match results follow. Correcting a player's name moves the match to that pairing.
+
+**Health Connect** (not yet run on a phone)
+- [ ] Settings → Health Connect: the switch is off on a new install. Turn it on: Health Connect asks only to **write exercise**, nothing to read. Allow it: the switch is on.
+- [ ] On that permission screen, tap the privacy policy link: "Privacy: Health Connect" opens, and "Read the full privacy policy" opens the published page (a placeholder until `PRIVACY_POLICY_URL` is set). On Android 14+, also open it from the phone's Settings → Health Connect → App permissions → Badminton Buddy.
+- [ ] Finish a drill and a match, wait a few seconds, then open Health Connect → Data and access → Exercise: both show as badminton, titled "Footwork drill" and "Badminton match", with the right start and end times and no names.
+- [ ] Finish a drill with the screen off: it appears too, with its start time from before the pauses and rests.
+- [ ] Delete the match in Match History: within a few seconds it is gone from Health Connect, and the drill is still there.
+- [ ] Tap **Add my last 30 days**: the message gives a number, older drills and matches appear with "Start time estimated", and nothing appears twice. The button goes away.
+- [ ] Turn the switch off, finish a drill: it isn't added, and earlier workouts stay.
+- [ ] Refuse the permission: the switch stays off, with "Ask again" and "Open Health Connect". Take the permission away in Health Connect while the switch is on: Settings says workouts aren't being added; allow it again and the missed ones are added.
+- [ ] Reset all app data: the dialog mentions Health Connect, and the app's workouts disappear from it.
+- [ ] Android 9–13 without Health Connect: turning the switch on offers **Get Health Connect**, which opens the Play Store. After installing, come back and the switch works.
+
+**Share cards** (not yet run on a phone)
+- [ ] Finish a drill → Share: the preview shows reps, sets, corners, top speed (only if measured) and streak. "Include my name" is off; tick it and your name appears.
+- [ ] Finish a match with names → Share: "Include names" is ticked. Untick it: the card says Player 1 / Player 2 (Team A / Team B in doubles).
+- [ ] Share both to WhatsApp: the image arrives with the text as its caption, and it reads well with WhatsApp and the phone in dark mode, and in light mode.
+- [ ] Share from Training History → a session, and from Match History → a match.
+- [ ] Share to a text-only app (e.g. Messages or Notes): the text makes sense without the image.
+- [ ] TalkBack: the preview reads out the whole result, and the names checkbox reads its state.
+- [ ] Set the text size to 2×: the card itself doesn't change.
 
 **Release build (R8) device check** (run on an emulator on 2026-12-27; not yet run on a phone)
 

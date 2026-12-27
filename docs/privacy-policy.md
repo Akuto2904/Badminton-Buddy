@@ -8,7 +8,8 @@ _Last updated: [DATE]_
 
 Badminton Buddy ("the app") is a badminton training app made by [DEVELOPER NAME] ("we"). This policy
 explains what the app does with your information. In short: **there is no account, no advertising and no
-analytics, and your training data stays on your phone and in your own Google backup.** We don't run any
+analytics, and your training data stays on your phone, in your own Google backup and, if you turn it on, in
+Health Connect.** We don't run any
 servers, and we never receive your data.
 
 ## No accounts
@@ -66,6 +67,32 @@ You can also, if you choose, **export** your form videos to a password-encrypted
 history to a CSV spreadsheet file. These files are saved wherever you pick (for example your Downloads
 folder or a cloud drive). The CSV file is not encrypted. What happens to an exported file after that is
 up to you and the place you saved it.
+
+## Health Connect
+
+Health Connect is Android's place for health and fitness data on your phone. Saving workouts to it is **off
+until you turn it on** in Settings › Health Connect, and Android asks for your permission first.
+
+- **What is added:** each footwork drill and match you finish, as a badminton workout with a start time, an end
+  time and a general title ("Footwork drill" or "Badminton match"). If you choose "Add my last 30 days", recent
+  ones are added too. Player names, scores and movement figures are never included.
+- **The app only writes.** It asks only for permission to write exercise and can't read any of your health data.
+- **Where it goes:** straight to Health Connect on your phone, never to us. Other apps you allow in Health
+  Connect can read these workouts, under their own privacy policies. We don't use this data for advertising or
+  share it with anyone.
+- **Removing it:** deleting a match, or resetting all app data, in Badminton Buddy also deletes its workouts
+  from Health Connect while the app still has permission. Turning the setting off stops new workouts; those
+  already saved stay until you delete them in Health Connect. Uninstalling the app doesn't remove them.
+- To know when a workout started, the app keeps the start and end times of recent drills and matches on your
+  phone for about 60 days, whether or not this setting is on.
+
+## Sharing results
+
+"Share" on a drill or match makes a picture and a short text of the result and opens Android's share sheet.
+Nothing is shared until you pick an app there; what happens next is up to that app and the people you send it
+to. "Include names" is ticked for matches with names, so untick it to leave them out. Your own name is only on a
+drill card if you tick "Include my name". The app deletes its temporary copy of the picture after about ten
+minutes, or the next time it opens.
 
 ## YouTube videos
 
@@ -135,6 +162,7 @@ any time in your phone's settings.
 |---|---|
 | Internet, network state | YouTube searches and playback; showing "You're offline" when there is no connection. |
 | Microphone | Voice scoring only, when you turn it on. |
+| Health Connect: write exercise | Saves finished drills and matches as workouts, only if you turn it on. |
 | Notifications | Daily reminder and the running-drill notification. |
 | Run at startup | Re-schedules your daily reminder after the phone restarts. |
 | Foreground service (media playback), keep awake | Keeps a footwork drill timing and calling while the screen is off or the phone is in your pocket. |
@@ -142,7 +170,7 @@ any time in your phone's settings.
 ## Children
 
 The app is intended for people aged 13 and over. It doesn't knowingly collect personal information from
-anyone, and it has no accounts, chat or sharing features.
+anyone, and it has no accounts, chat or social features. Results can be sent to other apps with "Share".
 
 ## Deleting your data
 
@@ -150,7 +178,9 @@ anyone, and it has no accounts, chat or sharing features.
   bookmarks, form videos and settings from the phone. It doesn't clear cookies saved by YouTube's player; to
   remove those too, use your phone's Settings › Apps › Badminton Buddy › Storage › **Clear storage**, or
   uninstall the app.
-- **Uninstalling** the app removes everything stored on the phone.
+  It also deletes the workouts the app saved to Health Connect, if the app still has permission.
+- **Uninstalling** the app removes everything the app stored on the phone. Workouts already saved to Health
+  Connect stay there; delete them in Health Connect.
 - **Google backup:** to remove the automatic backup copy, go to your phone's Settings › Google › Backup (or
   Google Drive › Backups) and delete it, or turn off backup.
 - **Exported files** (backup or CSV files you saved) aren't touched by the app; delete them where you
