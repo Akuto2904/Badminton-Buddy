@@ -231,6 +231,7 @@ fun ScorekeepingScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (score.finished) {
                     Button(onClick = viewModel::continueMatch) { Text("Continue match / Add set") }
+                    ShareMatchButton(config, score.finishedSets, score.winner, names, viewModel.lastPlayedMillis)
                 }
                 OutlinedButton(onClick = viewModel::undo, enabled = viewModel.canUndo) { Text("Undo") }
                 OutlinedButton(onClick = viewModel::switchServer, enabled = !score.finished) { Text("Switch server") }

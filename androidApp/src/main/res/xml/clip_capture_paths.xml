@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Only the transient capture folder is exposed; encrypted clips in filesDir are never shared. -->
+    <!-- Only transient cache folders are exposed; encrypted clips in filesDir are never shared. -->
     <cache-path name="clip_capture" path="clip_capture/" />
+    <!-- Result cards being shared (see SharedCardFiles). -->
+    <cache-path name="result_cards" path="result_cards/" />
 </paths>

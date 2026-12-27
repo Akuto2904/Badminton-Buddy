@@ -60,6 +60,7 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
             }
             else -> {
                 item { SummaryCard(detail) }
+                item { ShareDrillButton(detail) }
                 item { SessionSection("Drill", drillRows(detail)) }
                 item { SessionSection("Movement", movementRows(detail)) }
                 if (detail.perDirection.isNotEmpty()) {

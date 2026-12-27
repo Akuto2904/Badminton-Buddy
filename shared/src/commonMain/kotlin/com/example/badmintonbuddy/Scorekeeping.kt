@@ -385,6 +385,9 @@ class ScorekeepingViewModel(
         prompt = raised
     }
 
+    /** When the match on the scoreboard was last played. */
+    val lastPlayedMillis: Long get() = sittings[token]?.end ?: clock()
+
     private fun noteRally() {
         val now = clock()
         val sitting = sittings[token]?.takeIf { now - it.end <= HealthWorkouts.SAME_SITTING_MILLIS }

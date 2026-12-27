@@ -386,7 +386,7 @@ open class SettingsStore internal constructor(
         const val SKILL_BEGINNER = "Beginner"
         val SKILL_LEVELS = listOf(SKILL_BEGINNER, "Intermediate", "Advanced")
 
-        private const val DEFAULT_PLAYER_NAME = "Player"
+        const val DEFAULT_PLAYER_NAME = "Player"
         private const val DEFAULT_BUDGET = "Value"
         private val BUDGETS = listOf("Value", "Balanced", "Premium")
         private const val DEFAULT_TEXT_SCALE = 1.0f
