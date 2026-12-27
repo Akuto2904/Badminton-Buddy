@@ -41,6 +41,13 @@
 -keep class com.example.badmintonbuddy.db.** { *; }
 -dontwarn app.cash.sqldelight.**
 
+# --- WorkManager (Room) -------------------------------------------------------------------------
+# WorkManager opens its own Room database at startup by calling WorkDatabase_Impl's no-argument
+# constructor through reflection. Room 2.6.1's bundled rule keeps the class but not the constructor, and
+# AGP 9's R8 no longer keeps it implicitly, so without this the release app crashes on every launch
+# (NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init>).
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+
 # --- Debug logging ------------------------------------------------------------------------------
 # Strip verbose, debug and info logs from release builds. Warnings and errors stay (they contain no
 # personal data) so field problems can still be diagnosed with logcat.
