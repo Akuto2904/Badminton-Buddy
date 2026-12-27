@@ -28,7 +28,10 @@ import kotlinx.coroutines.withContext
  */
 object AutoBackup {
     private const val TAG = "AutoBackup"
-    /** Device-local state; SharedPreferences are excluded from backup, so a new install starts unchecked. */
+    /**
+     * Device-local state. SharedPreferences are excluded from backup and go when the app is deleted,
+     * so only a new install starts unchecked. "Reset all app data" leaves it set.
+     */
     private const val PREFS = "auto_backup_state"
     private const val KEY_RESTORE_CHECKED = "restore_checked"
     private const val DAILY_WORK = "auto-backup-daily-snapshot"
@@ -48,9 +51,10 @@ object AutoBackup {
         val engine = engine(app) ?: return
         AutoRestoreStatus.begin()
         scope.launch {
-            val result = engine.restoreIfNeeded()
+            val result = engine.restoreIfNeeded(firstLaunch = !restoreChecked(app))
             Log.i(TAG, "Startup restore check: $result")
-            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RESTORE_CHECKED, true).apply()
+            // Saved before the "Welcome back" message shows, so closing the app can't make it show again.
+            app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_RESTORE_CHECKED, true).commit()
             withContext(Dispatchers.Main) {
                 AutoRestoreStatus.finish((result as? AutoRestoreResult.Restored)?.let { AutoBackupFormat.welcomeBackMessage(it.counts) })
                 if (result is AutoRestoreResult.Restored) AppDataEvents.notifyRestored()
