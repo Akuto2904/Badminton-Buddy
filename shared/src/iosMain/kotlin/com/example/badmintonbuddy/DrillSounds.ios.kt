@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.StateFlow
 actual object PlatformDrillSounds : DrillSounds {
     override val spokenSupported: Boolean = false
     override val clipsVersion: StateFlow<Int> = MutableStateFlow(0)
-    override suspend fun prepare(): Boolean = false
-    override suspend fun refresh(): Boolean = false
+    override suspend fun prepare(packs: Set<CuePack>): Boolean = false
+    override suspend fun refresh(packs: Set<CuePack>): Boolean = false
     override fun prepareTick() = Unit
     override fun clipMillis(phrase: CuePhrase): Long? = null
     override fun play(phrase: CuePhrase, left: Float, right: Float, lowerMusic: Boolean): Boolean = false

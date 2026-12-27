@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
  * What a `.bbbackup` file holds once decrypted: a ZIP with
  * - `manifest.json`  — [BackupManifest]
  * - `settings.json`  — [BackupSettings]
- * - `data.json`      — [BackupData] (history, matches, presets, bookmarks)
+ * - `data.json`      — [BackupData] (history, matches, presets, bookmarks, patterns)
  * - `clips/index.json` + `clips/<id>.mp4` — only when form videos are included.
  *
  * Every field has an explicit JSON name and a default, so a backup written by an older format version
@@ -60,7 +60,8 @@ data class BackupCounts(
     @SerialName("matches") val matches: Int = 0,
     @SerialName("presets") val presets: Int = 0,
     @SerialName("bookmarks") val bookmarks: Int = 0,
-    @SerialName("videos") val videos: Int = 0
+    @SerialName("videos") val videos: Int = 0,
+    @SerialName("patterns") val patterns: Int = 0
 )
 
 @Serializable
@@ -144,14 +145,27 @@ data class BackupBookmark(
     @SerialName("subtitle") val subtitle: String = ""
 )
 
+/** One of the player's own footwork patterns; [steps] is in the stored form of [PatternRules.encodeSteps]. */
+@Serializable
+data class BackupPattern(
+    @SerialName("id") val id: String,
+    @SerialName("name") val name: String = "",
+    @SerialName("description") val description: String = "",
+    @SerialName("steps") val steps: String = "",
+    @SerialName("version") val version: Long = 1,
+    @SerialName("createdAtMillis") val createdAtMillis: Long = 0
+)
+
 @Serializable
 data class BackupData(
     @SerialName("drills") val drills: List<BackupDrill> = emptyList(),
     @SerialName("matches") val matches: List<BackupMatch> = emptyList(),
     @SerialName("presets") val presets: List<BackupPreset> = emptyList(),
-    @SerialName("bookmarks") val bookmarks: List<BackupBookmark> = emptyList()
+    @SerialName("bookmarks") val bookmarks: List<BackupBookmark> = emptyList(),
+    /** Added in auto-backup format 4 / schema 11. */
+    @SerialName("patterns") val patterns: List<BackupPattern> = emptyList()
 ) {
-    fun counts(videos: Int) = BackupCounts(drills.size, matches.size, presets.size, bookmarks.size, videos)
+    fun counts(videos: Int) = BackupCounts(drills.size, matches.size, presets.size, bookmarks.size, videos, patterns.size)
 }
 
 /**
@@ -178,7 +192,11 @@ data class BackupSettings(
     @SerialName("drillSplitStepLeadMs") val drillSplitStepLeadMillis: Long? = null,
     @SerialName("drillLowerMusic") val drillLowerMusic: Boolean? = null,
     @SerialName("drillKeepScreenOn") val drillKeepScreenOn: Boolean? = null,
-    @SerialName("drillGroupMode") val drillGroupMode: Boolean? = null
+    @SerialName("drillGroupMode") val drillGroupMode: Boolean? = null,
+    /** Added in auto-backup format 4. The last two are [Handedness] and [CornerLabels] names. */
+    @SerialName("drillCallShots") val drillCallShots: Boolean? = null,
+    @SerialName("drillHandedness") val drillHandedness: String? = null,
+    @SerialName("drillCornerLabels") val drillCornerLabels: String? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

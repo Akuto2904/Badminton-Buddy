@@ -33,8 +33,20 @@ data class DrillConfig(
      * selected corner equally, as before. Not stored in presets; cleared when a preset or the corner
      * selection changes.
      */
-    val focusDirection: CourtDirection? = null
-)
+    val focusDirection: CourtDirection? = null,
+
+    /**
+     * Sequence to play instead of random corners. While set, [selectedDirections], [focusDirection] and
+     * the fake cue settings are ignored (but kept, for when the pattern is cleared). Not stored in presets.
+     */
+    val pattern: DrillPattern? = null
+) {
+    /** The corners this drill really uses. */
+    val activeDirections: Set<CourtDirection> get() = pattern?.corners ?: selectedDirections
+
+    /** Fake cues exist in random drills only. */
+    val fakesActive: Boolean get() = fakeCuesEnabled && pattern == null
+}
 
 /**
  * Default drill for the Home "Quick Start Drill" button: one set of 20 reps to all six corners at a
@@ -54,6 +66,8 @@ data class DrillSessionState(
     /** Drill (or rest countdown) is frozen; cues, timers and speed tracking resume where they left off. */
     val isPaused: Boolean = false,
     val currentDirection: CourtDirection? = null,
+    /** The shot to play at [currentDirection], when shots are called; null during a fake. */
+    val currentShot: ShotType? = null,
     val isFakeActive: Boolean = false,
     /** This drill's calls and announcements are spoken (not beeps or silent). */
     val spokenCalls: Boolean = false,
@@ -134,35 +148,32 @@ class FootworkViewModel(
 
     fun loadPreset(preset: SavedDrillPreset) {
         if (uiState.session.isDrillActive) return
-        val goalMode = runCatching { DrillGoalMode.valueOf(preset.goalMode) }
-            .getOrDefault(DrillGoalMode.REPS)
-        val directions = preset.directionsCsv
-            .split(",")
-            .mapNotNull { token ->
-                runCatching { CourtDirection.valueOf(token.trim()) }.getOrNull()
-            }
-            .toSet()
-            .ifEmpty { CourtDirection.ALL }
+        controller.updateConfig { preset.toDrillConfig(it) }
+    }
 
-        controller.updateConfig {
-            it.copy(
-                goalMode = goalMode,
-                targetReps = preset.targetReps.toInt().coerceAtLeast(1),
-                targetDurationSeconds = preset.targetDurationSeconds.toInt().coerceAtLeast(1),
-                totalSets = preset.totalSets.toInt().coerceAtLeast(1),
-                intervalSeconds = preset.intervalSeconds.toFloat().coerceAtLeast(0.35f),
-                selectedDirections = directions,
-                fakeCuesEnabled = preset.fakeCuesEnabled != 0L,
-                fakeDurationMs = preset.fakeDurationMs.coerceAtLeast(0L),
-                fakeVarianceEnabled = preset.fakeVarianceEnabled != 0L,
-                fakeVarianceMs = DrillTiming.clampFakeVarianceMillis(preset.fakeVarianceMs),
-                movementVarianceEnabled = preset.movementVarianceEnabled != 0L,
-                movementVarianceSeconds = DrillTiming.clampMovementVarianceSeconds(
-                    preset.movementVarianceSeconds.toFloat()
-                ),
-                focusDirection = null
-            )
+    /** Plays [pattern] instead of random corners, or goes back to random with null. Other settings stay. */
+    fun selectPattern(pattern: DrillPattern?) {
+        if (uiState.session.isDrillActive) return
+        controller.updateConfig { it.copy(pattern = pattern, focusDirection = null) }
+    }
+
+    /** Keeps the selected drill in step after its pattern was edited. */
+    fun onPatternSaved(pattern: DrillPattern) {
+        if (uiState.config.pattern?.id == pattern.id) selectPattern(pattern)
+    }
+
+    fun deletePattern(id: String) {
+        val repository = DatabaseProvider.repository ?: return
+        if (uiState.config.pattern?.id == id) selectPattern(null)
+        viewModelScope.launch {
+            runCatching { repository.patterns.delete(id) }
+                .onFailure { logWarning("Footwork", "Unable to delete drill pattern: ${it.message}") }
         }
+    }
+
+    /** Loads an imported preset's settings. */
+    fun loadShared(config: DrillConfig) {
+        if (!uiState.session.isDrillActive) controller.updateConfig { config }
     }
 
     fun dismissCompletionDialog() = controller.dismissCompletionDialog()
@@ -201,4 +212,32 @@ class FootworkViewModel(
     fun setPresetDirections(directions: Set<CourtDirection>) {
         controller.updateConfig { it.copy(selectedDirections = directions, focusDirection = null) }
     }
+}
+
+/** The setup saved in this preset, on top of [base]. Unknown names from older data fall back to defaults. */
+internal fun SavedDrillPreset.toDrillConfig(base: DrillConfig = DrillConfig()): DrillConfig {
+    val mode = runCatching { DrillGoalMode.valueOf(goalMode) }.getOrDefault(DrillGoalMode.REPS)
+    val directions = directionsCsv
+        .split(",")
+        .mapNotNull { token -> runCatching { CourtDirection.valueOf(token.trim()) }.getOrNull() }
+        .toSet()
+        .ifEmpty { CourtDirection.ALL }
+    return base.copy(
+        goalMode = mode,
+        targetReps = targetReps.toInt().coerceAtLeast(1),
+        targetDurationSeconds = targetDurationSeconds.toInt().coerceAtLeast(1),
+        totalSets = totalSets.toInt().coerceAtLeast(1),
+        intervalSeconds = intervalSeconds.toFloat().coerceAtLeast(0.35f),
+        selectedDirections = directions,
+        fakeCuesEnabled = fakeCuesEnabled != 0L,
+        fakeDurationMs = fakeDurationMs.coerceAtLeast(0L),
+        fakeVarianceEnabled = fakeVarianceEnabled != 0L,
+        fakeVarianceMs = DrillTiming.clampFakeVarianceMillis(fakeVarianceMs),
+        movementVarianceEnabled = movementVarianceEnabled != 0L,
+        movementVarianceSeconds = DrillTiming.clampMovementVarianceSeconds(
+            movementVarianceSeconds.toFloat()
+        ),
+        focusDirection = null,
+        pattern = null
+    )
 }

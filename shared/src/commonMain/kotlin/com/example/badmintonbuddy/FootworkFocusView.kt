@@ -90,6 +90,9 @@ internal fun ActiveDrillFullScreen(
                 color = accent,
                 textAlign = TextAlign.Center
             )
+            config.pattern?.let {
+                Text(it.name, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
             if (config.goalMode != DrillGoalMode.CONTINUOUS) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
@@ -124,7 +127,7 @@ internal fun ActiveDrillFullScreen(
                     direction != null -> Icon(
                         Icons.Default.ArrowUpward,
                         // Spoken calls already say the corner; a changing label would make TalkBack repeat it.
-                        contentDescription = if (session.spokenCalls) "Direction arrow" else "Move to ${direction.displayName}",
+                        contentDescription = if (session.spokenCalls) "Direction arrow" else "Move to ${cues.naming.name(direction)}",
                         modifier = Modifier.size(cueSize).rotate(rotation),
                         tint = accent
                     )
@@ -140,7 +143,7 @@ internal fun ActiveDrillFullScreen(
                     session.isResting -> "Rest • ${session.restTimeRemaining}s"
                     direction != null -> {
                         val number = if (cues.cueStyle == CueStyle.NUMBERS) CuePhrases.number(direction).toString() + (if (group) "\n" else " • ") else ""
-                        number + direction.displayName + if (session.isFakeActive) "?" else ""
+                        number + cues.naming.name(direction) + if (session.isFakeActive) "?" else ""
                     }
                     else -> "Get ready…"
                 },
@@ -161,6 +164,21 @@ internal fun ActiveDrillFullScreen(
                 textAlign = TextAlign.Center,
                 color = if (session.isPaused) colors.onBackground else accent
             )
+
+            // Kept as an empty line during fakes and rests, so the arrow doesn't jump.
+            if (cues.callShots) {
+                Text(
+                    text = session.currentShot?.label.orEmpty(),
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (session.spokenCalls) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    ),
+                    style = if (group) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    color = colors.onBackground
+                )
+            }
 
             if (session.movementSensorActive && !session.isResting && !session.isPaused) {
                 Spacer(Modifier.height(8.dp))

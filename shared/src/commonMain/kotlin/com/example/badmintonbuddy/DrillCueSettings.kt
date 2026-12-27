@@ -25,13 +25,37 @@ data class DrillCueSettings(
     val lowerMusic: Boolean = true,
     val keepScreenOn: Boolean = true,
     /** Phone on a stand or speaker: bigger cues, no movement sensor or speed figures. */
-    val groupMode: Boolean = false
+    val groupMode: Boolean = false,
+    /** Call a shot with each corner: a sensible one in random drills, the step's own in patterns. */
+    val callShots: Boolean = false,
+    val handedness: Handedness = Handedness.RIGHT,
+    val cornerLabels: CornerLabels = CornerLabels.LEFT_RIGHT
 ) {
+    val naming: CornerNaming get() = CornerNaming(cornerLabels, handedness)
+
     fun validated() = copy(splitStepLeadMillis = DrillTiming.clampSplitStepLeadMillis(splitStepLeadMillis))
 }
 
 /** One spoken clip. [id] is also its file name in the cache. */
 data class CuePhrase(val id: String, val text: String)
+
+/**
+ * Clips that are rendered and loaded together. [CORE] is always there; the others only when the settings
+ * use them, so turning nothing on keeps the first render as short as it was.
+ */
+enum class CuePack {
+    CORE,
+    /** "Front forehand": corners with forehand/backhand labels. */
+    SIDES,
+    /** "Rear left, smash" */
+    CORNER_SHOTS,
+    /** "Rear forehand, smash" */
+    SIDE_SHOTS,
+    /** "Five, smash" */
+    NUMBER_SHOTS;
+
+    val phrases: List<CuePhrase> get() = CuePhrases.pack(this)
+}
 
 /** Everything a drill can say. Change [VERSION] when a text changes, so cached clips are rendered again. */
 object CuePhrases {
@@ -72,6 +96,70 @@ object CuePhrases {
 
     fun set(number: Int): CuePhrase = sets[number] ?: nextSet
 
+    /** Every phrase of [CuePack.CORE]. */
     val ALL: List<CuePhrase> = names.values + numbers.values + sets.values +
         listOf(nextSet, GET_READY, REST, PAUSED, RESUMING, COMPLETE, ENDED)
+
+    // --- Forehand/backhand names and shots ---
+
+    private val rows = listOf("Front", "Middle", "Rear")
+    private val rowIds = listOf("front", "middle", "rear")
+
+    /** Forehand/backhand clips are named by side, so they don't depend on the player's handedness. */
+    private fun sideId(row: Int, forehand: Boolean) = "side_${rowIds[row]}_${if (forehand) "forehand" else "backhand"}"
+    private fun sideText(row: Int, forehand: Boolean) = "${rows[row]} ${if (forehand) "forehand" else "backhand"}"
+
+    private val sides = rows.indices.flatMap { row ->
+        listOf(true, false).map { CuePhrase(sideId(row, it), sideText(row, it)) }
+    }.associateBy { it.id }
+
+    private fun withShot(corner: CuePhrase, shot: ShotType) =
+        CuePhrase("${corner.id}_${shot.name.lowercase()}", "${corner.text}, ${shot.label.lowercase()}")
+
+    private fun side(direction: CourtDirection, naming: CornerNaming) =
+        sides.getValue(sideId(direction.row, naming.isForehand(direction)))
+
+    /** Spoken corner name with the player's labels: "Rear left" or "Rear forehand". */
+    fun spokenName(direction: CourtDirection, naming: CornerNaming): String = when (naming.labels) {
+        CornerLabels.LEFT_RIGHT -> spokenName(direction)
+        CornerLabels.FOREHAND_BACKHAND -> side(direction, naming).text
+    }
+
+    /**
+     * Calls for a corner, best first: with its [shot], with the player's labels, then the plain corner.
+     * The later ones are used while the clips of a pack aren't ready. Empty when the style only beeps.
+     */
+    fun calls(direction: CourtDirection, shot: ShotType?, settings: DrillCueSettings): List<CuePhrase> {
+        val plain = corner(direction, settings.cueStyle) ?: return emptyList()
+        val named = if (settings.cueStyle == CueStyle.CORNER_NAMES && settings.cornerLabels == CornerLabels.FOREHAND_BACKHAND) {
+            side(direction, settings.naming)
+        } else plain
+        return listOfNotNull(shot?.let { withShot(named, it) }, named, plain).distinct()
+    }
+
+    /** The packs a drill with these [settings] needs. */
+    fun packsFor(settings: DrillCueSettings): Set<CuePack> = buildSet {
+        add(CuePack.CORE)
+        val bySide = settings.cornerLabels == CornerLabels.FOREHAND_BACKHAND
+        when (settings.cueStyle) {
+            CueStyle.BEEP -> Unit
+            CueStyle.CORNER_NAMES -> {
+                if (bySide) add(CuePack.SIDES)
+                if (settings.callShots) add(if (bySide) CuePack.SIDE_SHOTS else CuePack.CORNER_SHOTS)
+            }
+            CueStyle.NUMBERS -> if (settings.callShots) add(CuePack.NUMBER_SHOTS)
+        }
+    }
+
+    internal fun pack(pack: CuePack): List<CuePhrase> = when (pack) {
+        CuePack.CORE -> ALL
+        CuePack.SIDES -> sides.values.toList()
+        CuePack.CORNER_SHOTS -> cornerShots(names::getValue)
+        CuePack.NUMBER_SHOTS -> cornerShots(numbers::getValue)
+        CuePack.SIDE_SHOTS -> cornerShots { side(it, CornerNaming(CornerLabels.FOREHAND_BACKHAND)) }
+    }
+
+    private fun cornerShots(phrase: (CourtDirection) -> CuePhrase) = CourtDirection.entries.flatMap { corner ->
+        ShotType.forCorner(corner).map { withShot(phrase(corner), it) }
+    }
 }

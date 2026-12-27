@@ -59,6 +59,7 @@ internal object DrillRules {
             isResting = true,
             restTimeRemaining = restSeconds.coerceAtLeast(0),
             currentDirection = null,
+            currentShot = null,
             isFakeActive = false,
         )
 
@@ -143,7 +144,7 @@ internal object DrillTiming {
     }
 
     /** Longest fake [config] can produce, or null with fakes off. */
-    fun longestFakeMillis(config: DrillConfig): Long? = if (!config.fakeCuesEnabled) null else
+    fun longestFakeMillis(config: DrillConfig): Long? = if (!config.fakesActive) null else
         fakeCueDurationMillis(config.fakeDurationMs, config.fakeVarianceEnabled, config.fakeVarianceMs, Long.MAX_VALUE)
 
     fun clampMovementVarianceSeconds(seconds: Float): Float =

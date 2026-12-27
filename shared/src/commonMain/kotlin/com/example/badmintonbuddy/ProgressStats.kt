@@ -433,14 +433,14 @@ object ProgressText {
     fun rateSummary(range: ProgressRange, weeks: List<RateWeek>): String =
         trend("Moves per minute", "moves/min", range, weeks.mapNotNull { w -> w.movesPerMinute?.let { w.label to it } })
 
-    fun cornerSummary(range: ProgressRange, comparison: CornerComparison): String {
+    fun cornerSummary(range: ProgressRange, comparison: CornerComparison, naming: CornerNaming = CornerNaming()): String {
         val measured = comparison.corners.filter { it.averageMs != null }
         val prefix = "Average speed by corner, ${range.phrase}"
         if (measured.isEmpty()) return "$prefix: no corner speeds yet."
-        val values = measured.joinToString("; ") { "${it.direction.displayName} ${ProgressStats.oneDecimal(it.averageMs!!)} m/s" }
+        val values = measured.joinToString("; ") { "${naming.name(it.direction)} ${ProgressStats.oneDecimal(it.averageMs!!)} m/s" }
         val verdict = when (comparison.verdict) {
-            CornerVerdict.WEAKEST -> " Weakest corner: ${comparison.weakest!!.displayName}."
-            CornerVerdict.TIED -> " Slowest corners tied: ${comparison.tiedSlowest.joinToString(" and ") { it.displayName }}."
+            CornerVerdict.WEAKEST -> " Weakest corner: ${naming.name(comparison.weakest!!)}."
+            CornerVerdict.TIED -> " Slowest corners tied: ${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }}."
             CornerVerdict.ALL_EQUAL -> " All corners are equal."
             CornerVerdict.NOT_ENOUGH_DATA -> " Not enough data yet to pick a weakest corner."
         }
@@ -462,9 +462,9 @@ object ProgressText {
         else -> "Do another drill with the motion sensor on next week to see your $what."
     }
 
-    fun cornerHint(comparison: CornerComparison): String = when (comparison.verdict) {
-        CornerVerdict.WEAKEST -> "Your slowest corner is ${comparison.weakest!!.displayName}."
-        CornerVerdict.TIED -> "${comparison.tiedSlowest.joinToString(" and ") { it.displayName }} are tied as your slowest corners."
+    fun cornerHint(comparison: CornerComparison, naming: CornerNaming = CornerNaming()): String = when (comparison.verdict) {
+        CornerVerdict.WEAKEST -> "Your slowest corner is ${naming.name(comparison.weakest!!)}."
+        CornerVerdict.TIED -> "${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }} are tied as your slowest corners."
         CornerVerdict.ALL_EQUAL -> "All your measured corners are equally quick."
         CornerVerdict.NOT_ENOUGH_DATA ->
             "Not enough data yet: each corner you train needs ${ProgressStats.MIN_CORNER_MOVES} measured moves " +
