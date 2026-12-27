@@ -117,7 +117,13 @@ Scorekeeping screen. Whether the engine works offline depends on the engine and 
 - **Importing ("Upload"):** "Upload" opens Android's photo picker, where you choose one video. Only that
   video is shared with the app, which makes an encrypted copy; your original is left untouched. "Upload"
   means adding the video to the app on your phone: **it is never uploaded to the internet.**
-- Form videos stay on your phone. They aren't included in Android's automatic backup.
+- **Drawings and notes** you add to a form video are stored encrypted with it.
+- **Sharing a still:** "Share still" makes a picture of one frame, with your drawings, and passes it to the app
+  you choose. That picture is **not encrypted**, and the app you choose handles it under its own privacy
+  policy. Badminton Buddy warns you first. Its own temporary copy is deleted when you next open a form video
+  or share another still.
+- Form videos stay on your phone unless you export them or share a still. They aren't included in Android's
+  automatic backup.
 
 ## Notifications
 

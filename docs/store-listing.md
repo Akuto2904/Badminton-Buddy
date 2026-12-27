@@ -51,6 +51,9 @@ WARM-UP & COOL-DOWN
 FORM VIDEOS
 • Record yourself with the camera, or add a video from your phone
 • Stored encrypted and kept private on your device; tag, rename and replay them
+• Slow motion down to 0.1×, frame-by-frame steps, loops and mirroring
+• Draw lines, angles and circles on a frame, and add timestamped notes
+• Compare two clips side by side, lined up on the moment of the hit
 
 PROGRESS
 • Weekly charts of speed and moves per minute, streaks and totals
@@ -71,7 +74,7 @@ PRIVATE BY DESIGN
 Videos are provided by YouTube and need an internet connection. Voice scoring uses your phone's speech recognition, on-device where supported, and nothing is recorded or saved.
 ```
 
-(About 2,500 characters.)
+(About 2,800 characters.)
 
 ## Screenshots to capture (6)
 

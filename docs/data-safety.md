@@ -81,7 +81,8 @@ app shows a notice first (Play's exemption for user-initiated sharing). If the f
 tick shared too.
 
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
-the device), health/fitness (movement figures stay on the device), location, contacts, financial info.
+the device; a "Share still" picture leaves only when the user picks an app to send it to, after a warning, which
+is Play's exemption for user-initiated sharing), health/fitness (movement figures stay on the device), location, contacts, financial info.
 
 ### Decisions
 
