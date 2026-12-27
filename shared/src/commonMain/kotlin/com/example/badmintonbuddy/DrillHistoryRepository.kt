@@ -35,6 +35,9 @@ class DrillHistoryRepository private constructor(
     /** Start Match history, stored in the same app-private database. */
     val matches = MatchHistoryRepository(database)
 
+    /** The player's own footwork patterns. */
+    val patterns = DrillPatternRepository(database)
+
     /** Saves a finished drill. Without [extras] it is stored as a summary-only (legacy-style) row. */
     suspend fun logCompletedDrill(
         goalMode: String,
@@ -142,6 +145,12 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    /** Saves an imported preset under a name no other preset has, and returns that name. */
+    suspend fun importDrillPreset(name: String, config: DrillConfig): String {
+        val taken = withContext(Dispatchers.Default) { queries.selectAllDrillPresets().executeAsList().map { it.name } }
+        return PatternRules.uniqueName(name, taken).also { saveDrillPreset(it, config) }
+    }
+
     fun observeDrillPresets(): Flow<List<SavedDrillPreset>> =
         queries.selectAllDrillPresets().asFlow().mapToList(Dispatchers.Default)
 
@@ -237,20 +246,21 @@ class DrillHistoryRepository private constructor(
         }
     }
 
-    /** True when there is any history, match, preset or bookmark (the tutorial cache doesn't count). */
+    /** True when there is any history, match, preset, pattern or bookmark (the tutorial cache doesn't count). */
     suspend fun hasUserData(): Boolean = withContext(Dispatchers.Default) {
         queries.countBackedUpRows().executeAsOne() > 0L
     }
 
     /**
-     * Emits after every change to a backed-up table (drills, matches, presets, bookmarks), but not
+     * Emits after every change to a backed-up table (drills, matches, presets, patterns, bookmarks), but not
      * for the current state on collection. Nothing is queried; only table change notifications.
      */
     fun observeBackedUpChanges(): Flow<Unit> = merge(
         queries.selectAllDrills().asFlow().drop(1),
         queries.selectAllDrillPresets().asFlow().drop(1),
         queries.selectAllTrainingSections().asFlow().drop(1),
-        database.matchHistoryQueries.selectAllMatches().asFlow().drop(1)
+        database.matchHistoryQueries.selectAllMatches().asFlow().drop(1),
+        database.drillPatternsQueries.selectAllPatterns().asFlow().drop(1)
     ).map { }
 
     /** Every row that goes into a backup (not the tutorial cache), read in one consistent transaction. */
@@ -314,6 +324,9 @@ class DrillHistoryRepository private constructor(
                 },
                 bookmarks = queries.selectAllTrainingSections().executeAsList().map { b ->
                     BackupBookmark(b.sectionId, b.category, b.title, b.subtitle)
+                },
+                patterns = database.drillPatternsQueries.selectAllPatterns().executeAsList().map { p ->
+                    BackupPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
                 }
             )
         }
@@ -321,7 +334,7 @@ class DrillHistoryRepository private constructor(
 
     /**
      * Writes [plan] in ONE transaction: with [RestorePlan.wipeFirst] the current history, matches,
-     * presets and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
+     * presets, patterns and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
      * clip store moves staged videos into place there); if it or any row fails, every change rolls
      * back and the exception is rethrown. [afterRow] is a test hook called after each inserted row.
      * With [requireEmpty] the transaction first checks that there is no user data and throws
@@ -341,6 +354,7 @@ class DrillHistoryRepository private constructor(
                 queries.deleteAllDrillPresets()
                 queries.deleteAllTrainingSections()
                 database.matchHistoryQueries.deleteAllMatches()
+                database.drillPatternsQueries.deleteAllPatterns()
             }
             var rows = 0
             // Oldest first, so autoincrement ids follow the original order.
@@ -407,12 +421,16 @@ class DrillHistoryRepository private constructor(
                 queries.insertTrainingSection(b.sectionId, b.category, b.title, b.subtitle)
                 afterRow(++rows)
             }
+            plan.patterns.asReversed().forEach { p ->
+                database.drillPatternsQueries.insertPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
+                afterRow(++rows)
+            }
             beforeCommit()
         }
     }
 
     /**
-     * Erases everything stored in the database (training and match history, presets, bookmarks,
+     * Erases everything stored in the database (training and match history, presets, patterns, bookmarks,
      * tutorial cache); used by "Reset all app data".
      */
     suspend fun deleteAllData() {
@@ -423,6 +441,7 @@ class DrillHistoryRepository private constructor(
                 queries.deleteAllTrainingSections()
                 queries.deleteAllTutorialCache()
                 database.matchHistoryQueries.deleteAllMatches()
+                database.drillPatternsQueries.deleteAllPatterns()
             }
         }
     }

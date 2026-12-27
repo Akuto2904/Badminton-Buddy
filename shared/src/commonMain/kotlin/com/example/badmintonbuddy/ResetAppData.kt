@@ -17,7 +17,7 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
 /**
- * Erases everything the app stores on this device: training and match history, drill presets,
+ * Erases everything the app stores on this device: training and match history, drill presets and patterns,
  * bookmarks, the tutorial cache, form videos and settings. Settings go last, because clearing them
  * turns onboarding back on, which is what sends the app back to the welcome screen. The automatic
  * backup snapshot is then rewritten (empty), so the next launch doesn't restore what was erased.
@@ -56,7 +56,7 @@ fun ResetAppDataRow(onReset: () -> Unit) {
             title = { Text("Reset all app data?") },
             text = {
                 Text(
-                    "This permanently deletes your training and match history, drill presets, bookmarks, " +
+                    "This permanently deletes your training and match history, drill presets, patterns, bookmarks, " +
                         "form videos and settings from this device, then returns to the welcome screen. " +
                         "This can't be undone.",
                     style = MaterialTheme.typography.bodyMedium

@@ -226,4 +226,5 @@ countBackedUpRows:
 SELECT (SELECT COUNT(*) FROM DrillHistory)
      + (SELECT COUNT(*) FROM SavedDrillPreset)
      + (SELECT COUNT(*) FROM SavedTrainingSection)
-     + (SELECT COUNT(*) FROM MatchRecord);
+     + (SELECT COUNT(*) FROM MatchRecord)
+     + (SELECT COUNT(*) FROM SavedDrillPattern);
