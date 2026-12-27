@@ -1,7 +1,7 @@
 # Google Play release checklist
 
 App ID **`app.badmintonbuddy.android`** (permanent once uploaded). Follow these steps in order. Nothing
-here is done yet.
+in Play Console is done yet.
 
 ## 0. Before the first upload
 
@@ -32,7 +32,8 @@ here is done yet.
 ## 2. App content (Policy › App content)
 
 - [ ] **Privacy policy:** the published URL.
-- [ ] **Ads:** "No, my app does not contain ads".
+- [ ] **Ads:** "No, my app does not contain ads" (you add none). YouTube's embedded player can show YouTube's
+      own ads, so read the question's current wording before you answer.
 - [ ] **App access:** "All functionality is available without special access" (no login).
 - [ ] **Content rating:** complete the IARC questionnaire. Category: *Reference, News, or Educational*
       or *Utility/Productivity/Other*. Answer No to violence, sexuality, language, controlled substances,

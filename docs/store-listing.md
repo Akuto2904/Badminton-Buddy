@@ -17,14 +17,14 @@ the longer variants.
 
 > Footwork drills with spoken calls, a voice scoreboard and technique videos.
 
-(76 characters)
+(75 characters)
 
-Alternative: `Train footwork, keep score hands-free and learn technique. No account, no ads.` (79)
+Alternative: `Train footwork, keep score hands-free and learn technique. No account needed.` (77)
 
 ## Full description (under 4,000 characters)
 
 ```
-Badminton Buddy is a training partner for badminton players: footwork drills that call the corners for you, a scoreboard you can run by voice, technique videos and guides, and a record of how you're improving. There's no account, no ads and no tracking. Everything you do stays on your phone.
+Badminton Buddy is a training partner for badminton players: footwork drills that call the corners for you, a scoreboard you can run by voice, technique videos and guides, and a record of how you're improving. There's no account and no analytics, and your training data stays on your phone and in your own Google backup.
 
 FOOTWORK DRILLS
 • Six-corner shadow drills by reps, time or continuous, with sets, rests, random timing and fake cues
@@ -42,7 +42,7 @@ SCOREKEEPING
 • Every match is saved, with set-by-set scores and head-to-head records
 
 TECHNIQUE
-• Tutorial videos for each stroke, plus written step-by-step guides that work offline
+• YouTube tutorials for serving, court movement, positioning and shot selection, plus written step-by-step guides that work offline
 • Read Aloud for guides and rules
 
 WARM-UP & COOL-DOWN
@@ -64,14 +64,14 @@ MORE
 • Dark mode, high contrast, adjustable text size and TalkBack support
 
 PRIVATE BY DESIGN
-• No sign-up, no ads, no analytics
+• No sign-up, no analytics, and we never receive your data
 • Your history is backed up by your phone's Google backup and comes back on a new phone automatically
 • Export form videos to a password-protected file, or your history to a spreadsheet (CSV)
 
-Videos are provided by YouTube and need an internet connection. Voice scoring uses your phone's speech recognition, on-device where supported, and nothing is recorded.
+Videos are provided by YouTube and need an internet connection. Voice scoring uses your phone's speech recognition, on-device where supported, and nothing is recorded or saved.
 ```
 
-(About 2,300 characters.)
+(About 2,500 characters.)
 
 ## Screenshots to capture (6)
 
@@ -84,7 +84,7 @@ mode: `adb shell settings put global sysui_demo_allowed 1`), and no personal nam
 | 1 | Footwork drill, running | Full-screen arrow pointing to a corner mid-set, rep counter and Pause/End visible; group mode looks bolder | "Drills that call the corners for you" |
 | 2 | Scorekeeping | A doubles match mid-game (e.g. 11–9 in 3×15) with player names, the serving indicator and the mini court; the voice scoring panel open with a just-confirmed "Point to Sam" | "Keep score hands-free" |
 | 3 | Progress | 12-week view: headline ("Average speed up…"), streak tiles, the speed chart, and the six-corner comparison naming the weakest corner with **Train this corner** | "See yourself improve" |
-| 4 | Technique category | The smash (or clear) category: video list with thumbnails and the written guide below | "Learn every stroke" |
+| 4 | Technique category | The Shot Selection category: the list of tutorial videos (titles and descriptions; the app shows no thumbnails) and the written guide. Avoid showing other creators' branding | "Learn from tutorials and guides" |
 | 5 | Home | Quick Start button, today's recommendation, Recent Activity with a few drills and matches | "Your training at a glance" |
 | 6 | My Form Videos | A list of 3–4 tagged clips (Smash, Serve) marked Recorded/Uploaded, or a clip playing | "Film your form, privately" |
 

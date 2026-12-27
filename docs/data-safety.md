@@ -19,15 +19,16 @@ Declared in `androidApp/src/main/AndroidManifest.xml`:
 | `WAKE_LOCK` | Keep drill timers firing with the screen off (released on pause and at the end) | No |
 | `RECORD_AUDIO` | Voice scoring only, when the user switches it on | Yes |
 
-Expected additions from libraries in the **merged** manifest (all already declared above, or internal):
+Added by libraries in the **merged** manifest (all already declared above, or internal):
 
 | Permission | Source |
 |---|---|
 | `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | WorkManager (daily auto-backup snapshot job) |
 | `app.badmintonbuddy.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core: a signature-level permission internal to the app |
 
-**⚠ Verify:** I didn't read the generated merged manifest (build outputs are off-limits in this
-project's rules). Before submitting, confirm the final list from the release bundle with:
+**Verified on 2026-12-27:** the R8 release build was installed on an Android 17 (API 37) emulator, and
+`adb shell dumpsys package app.badmintonbuddy.android` listed exactly the permissions above and nothing else
+(no `AD_ID`). After changing a dependency, check again that way or with:
 
 ```
 %ANDROID_HOME%\cmdline-tools\latest\bin\apkanalyzer.bat manifest permissions "androidApp\build\outputs\apk\release\Badminton Buddy-release.apk"
@@ -47,8 +48,8 @@ contacts, activity recognition, Health Connect, advertising ID.
 | YouTube Data API v3 `search` (Ktor, HTTPS) | `YouTubeApiClient.kt` | A fixed search phrase built from the technique category (never user-typed), the app's API key, IP address, user agent | Google |
 | YouTube embedded player (`youtube.com/embed`, WebView with JavaScript, DOM storage and third-party cookies enabled) | `YouTubePlayer.android.kt` | Whatever YouTube's player collects: IP, device/browser info, video viewed, cookies, playback interactions | Google (YouTube) |
 | "Watch on YouTube" link | `YouTubePlayer.android.kt` | Opens the YouTube app/browser: from then on, that app's own policy | Google |
-| Speech recognition (`SpeechRecognizer`) | `VoiceScoreListener.android.kt` | Microphone audio, while voice scoring is on. On-device recogniser when available (Android 12+); otherwise the system recogniser with `EXTRA_PREFER_OFFLINE`, which **may** send audio to the recogniser's provider | The phone's speech service (usually Google) |
-| Text-to-speech | `TextToSpeechSpeaker.android.kt`, `DrillSounds.android.kt` | App-defined text only (drill calls, rules/guide text) | The phone's TTS engine |
+| Speech recognition (`SpeechRecognizer`) | `VoiceScoreListener.android.kt` | Microphone audio, while voice scoring is on. On Android 13+ continuous listening, the app itself reads the microphone (`AudioRecord`) and streams it, in memory only, to the recogniser; otherwise the recogniser reads the mic. On-device recogniser when available (Android 12+); otherwise the system recogniser with `EXTRA_PREFER_OFFLINE` (a hint, not a guarantee), which **may** send audio to the recogniser's provider | The phone's speech service (usually Google) |
+| Text-to-speech | `TextToSpeechSpeaker.android.kt`, `DrillSounds.android.kt` | Drill calls and rules/guide text; with voice scoring's spoken confirmations on, also the score and the **player names the user typed** (`spokenScore` in `VoiceScoring.kt`) | The phone's TTS engine (may use an online voice, depending on the phone's settings) |
 | Android Auto Backup | `backup_rules.xml`, `data_extraction_rules.xml` | Snapshot of history and settings (incl. player name) to the user's Google account, end-to-end encrypted on Android 9+ | User's Google account (not the developer) |
 | User-initiated export (`.bbbackup`, CSV) | `BackupSection.android.kt` | Only to a location the user picks via the system file picker | User's choice |
 
@@ -75,7 +76,13 @@ If you decide the YouTube embedded player must be declared, the closest Play cat
 | App activity › App interactions (videos watched) | Shared with Google (YouTube) | App functionality | Optional: only when the user opens a technique video | No (YouTube's choice) |
 | Device or other IDs (cookies) | Shared with Google (YouTube) | App functionality | Optional | No |
 
-Don't declare: name (stays on the device), audio (see below), photos/videos (form videos never leave
+If you follow decision 2, also declare:
+
+| Data type | Collected / shared | Purpose | Optional? | Ephemeral? |
+|---|---|---|---|---|
+| Audio › Voice or sound recordings | Collected | App functionality | Optional: only when the user turns on voice scoring | Yes by the app (memory only, never stored) |
+
+Don't declare: name (but see decision 4), photos/videos (form videos never leave
 the device), health/fitness (movement figures stay on the device), location, contacts, financial info.
 
 ### ⚠ Decisions for you
@@ -93,18 +100,30 @@ the device), health/fitness (movement figures stay on the device), location, con
 
    *My recommendation: declare "App interactions" and "Device or other IDs" as shared with Google for app
    functionality, optional.*
-2. **Speech recognition.** The app never receives, stores or transmits audio; the Android system
-   recogniser does the work, on-device where supported. Play generally treats data handled by the
-   platform's own services, not by your app or an SDK you bundle, as outside your declaration.
-   *My recommendation: don't declare audio, and keep the microphone section of the privacy policy that
-   explains it.* If you want zero ambiguity, declare **Audio › Voice or sound recordings**: collected,
-   ephemeral, app functionality, optional.
+2. **Speech recognition.** The app *does* handle audio: on Android 13+ it reads the microphone itself and
+   streams it to the phone's recogniser (`MicStream` in `VoiceScoreListener.android.kt`). It never stores it,
+   and with an on-device recogniser nothing leaves the phone. Without one, the audio goes to the phone's
+   speech service, which may process it on its servers. Play says audio processed only on the device needn't
+   be disclosed, but this fallback means you can't promise that for every phone. Options:
+   - **Declare it** (table above): *Audio › Voice or sound recordings*, collected, ephemeral, optional, app
+     functionality. *My recommendation: it matches what the code can do on every phone.*
+   - **Make it on-device only:** remove the fallback to the standard recogniser. Then audio never leaves the
+     phone and needn't be declared, but voice scoring stops working on phones without on-device recognition
+     (all phones below Android 12, and some newer ones).
+   - **Don't declare it**, arguing the phone's own speech service does the sending. This is the riskiest
+     option, because the app hands that service the audio.
 3. **Android Auto Backup.** It goes to the user's Google account, end-to-end encrypted, and the developer
    can't access it. Play's Data safety FAQ excludes data that isn't accessible to the developer.
    *Recommendation: don't declare it, and keep the backup section of the privacy policy.* Check the
    current wording of the Help Center article "Provide information for Google Play's Data safety
    section" before submitting.
-4. **Text-to-speech engine.** Only app-defined text is sent. Not personal data: don't declare.
+4. **Text-to-speech engine.** Mostly app-defined text, but voice scoring's spoken confirmations include the
+   player names the user typed. The app hands the text to the engine the user chose for their phone and
+   doesn't send it anywhere itself. *Recommendation: don't declare it, and keep the privacy policy's
+   explanation.* To remove the question entirely, the spoken text could say "Player 1" instead of names.
+5. **YouTube's cookies after a reset.** "Reset all app data" doesn't clear cookies saved by YouTube's player
+   (the policy says so, and points to Clear storage). *Recommendation: fine as is; clearing them in the reset
+   too would be a small code change if you'd like the simpler answer.*
 
 ### Security practices / badges
 

@@ -8,8 +8,8 @@ _Last updated: [DATE]_
 
 Badminton Buddy ("the app") is a badminton training app made by [DEVELOPER NAME] ("we"). This policy
 explains what the app does with your information. In short: **there is no account, no advertising and no
-analytics, and your training data stays on your phone.** We don't run any servers, and we never receive
-your data.
+analytics, and your training data stays on your phone and in your own Google backup.** We don't run any
+servers, and we never receive your data.
 
 ## No accounts
 
@@ -19,8 +19,9 @@ advice for your level).
 
 ## No analytics, no ads, no tracking
 
-The app contains no advertising, no analytics or crash-reporting SDKs, and no tracking. We don't collect
-usage statistics. The app doesn't access your contacts, location, photos library (except a video you pick
+We don't put any advertising, analytics or crash-reporting SDKs in the app, and we don't track you or collect
+usage statistics. (YouTube videos play in YouTube's own player, which sets its own cookies and may show
+YouTube's ads: see "YouTube videos" below.) The app doesn't access your contacts, location, photos library (except a video you pick
 yourself, see below), or advertising ID.
 
 ## What is stored on your phone
@@ -35,6 +36,7 @@ Everything you create is kept in the app's private storage, which other apps can
   secure hardware (Android Keystore).
 - A cache of YouTube search results (video titles, descriptions and thumbnail links) for 24 hours, so
   the Technique screen loads quickly and works offline.
+- Cookies and site data saved by YouTube's player when you play a video in the app.
 
 **Movement sensing:** during a footwork drill the app can read the phone's motion sensors (accelerometer)
 to estimate how fast you move. The raw sensor readings are processed on the phone and thrown away; only
@@ -55,6 +57,8 @@ backups.**
   with your screen lock, so Google can't read the contents either; phones without a screen lock don't
   upload it. Android 7 and 8 don't support this check, so there the backup follows Android's standard
   backup encryption.
+- When you set up a new phone by copying from your old one, Android can copy the same snapshot directly
+  between the two phones.
 - You control it in your phone's Settings › Google › Backup. Turning it off, or deleting the backup there,
   removes the copy from your Google account.
 
@@ -68,7 +72,7 @@ up to you and the place you saved it.
 The Technique screen shows tutorial videos from YouTube. When you open a technique category while online:
 
 1. **Search (YouTube Data API):** the app asks Google's YouTube Data API for videos matching a fixed search
-   phrase for that category (for example a phrase about the badminton smash). The request contains that
+   phrase for that category (for example "badminton footwork drills court movement"). The request contains that
    phrase and the app's API key. It doesn't contain your name, your training data or anything you typed.
    As with any internet request, Google receives your phone's IP address and basic technical information.
 2. **Playback (YouTube embedded player):** videos play in YouTube's own embedded player inside the app.
@@ -84,13 +88,14 @@ an internet connection and send nothing.
 
 ## Microphone (voice scoring)
 
-Voice scoring lets you keep score hands-free ("Point to Sam", "Undo"). It is **off until you turn it on**
-on the Scorekeeping screen, and Android asks for microphone permission the first time.
+Voice scoring lets you keep score hands-free ("Point to Sam", "Undo"). It is **off until you use it** on
+the Scorekeeping screen, and Android asks for microphone permission the first time.
 
-- The microphone is used **only while voice scoring is switched on and you are on the Scorekeeping
-  screen.** It stops when you switch voice scoring off or leave the screen.
-- **Nothing is recorded or saved.** The audio is passed straight to your phone's speech recognition
-  service, which turns it into text; the app only looks for score commands in that text and then discards
+- The microphone is used **only on the Scorekeeping screen**, while voice scoring is switched on or after
+  you tap the mic button to say one command. It stops when you switch voice scoring off, leave the screen
+  or leave the app.
+- **Nothing is recorded or saved.** The audio only passes through the phone's memory on its way to your
+  phone's speech recognition service, which turns it into text; the app only looks for score commands in that text and then discards
   it.
 - The app asks for **on-device recognition** wherever the phone supports it (Android 12 and newer with an
   on-device recogniser), and otherwise asks the recogniser to prefer working offline. On phones without
@@ -99,8 +104,10 @@ on the Scorekeeping screen, and Android asks for microphone permission the first
 
 ## Spoken calls and Read Aloud
 
-Drill calls ("Front left!") and Read Aloud use your phone's text-to-speech engine. The app only sends it
-the text to be spoken (drill calls, rules and guide text), never your personal data.
+Drill calls ("Front left!"), Read Aloud and spoken scores use your phone's text-to-speech engine (usually
+Google's). The app gives it only the text to be spoken: drill calls, rules and guide text, and, when voice
+scoring speaks the score, the score and the player names you typed. You can turn spoken scores off on the
+Scorekeeping screen. Whether the engine works offline depends on the engine and voice set on your phone.
 
 ## Camera and form videos
 
@@ -140,7 +147,9 @@ anyone, and it has no accounts, chat or sharing features.
 ## Deleting your data
 
 - **In the app:** Settings › App data › **Reset all app data** erases your history, matches, presets,
-  bookmarks, form videos and settings from the phone.
+  bookmarks, form videos and settings from the phone. It doesn't clear cookies saved by YouTube's player; to
+  remove those too, use your phone's Settings › Apps › Badminton Buddy › Storage › **Clear storage**, or
+  uninstall the app.
 - **Uninstalling** the app removes everything stored on the phone.
 - **Google backup:** to remove the automatic backup copy, go to your phone's Settings › Google › Backup (or
   Google Drive › Backups) and delete it, or turn off backup.

@@ -276,7 +276,23 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Rules screen: both systems are described (3×15 standard from January 2027; 3×21 still allowed), and Read Aloud reads them.
 - [ ] Editing a saved match updates head-to-head: finish a match between two named players, open it in Match history, tap **Edit scores**, change the games so the other side wins (try 22–20 in a 3×15 game first: it's refused), and save. The match shows "EDITED" and the new winner, the Head-to-head tab shows the corrected record, and Progress match results follow. Correcting a player's name moves the match to that pairing.
 
-**Release build (R8) device check** (not yet run on a phone)
+**Release build (R8) device check** (run on an emulator on 2026-12-27; not yet run on a phone)
+
+Emulator run (Android 17 / API 37, `assembleRelease`, debug-signed). It found one release-only crash: the app
+**crashed on every launch** because R8 removed the constructor of WorkManager's Room database
+(`NoSuchMethodException: androidx.work.impl.WorkDatabase_Impl.<init>`). It's fixed with a keep rule in
+`androidApp/proguard-rules.pro`. The build and the host tests don't catch this kind of failure, so always
+launch the release build. After the fix, with no crashes:
+
+- Passed: onboarding, Home, Quick Start drill (corner names on; sound not listened to), pocket mode (screen off, foreground service,
+  notification with Pause/End) and drill completion, YouTube search results, a full 3×15 match, match history
+  and details, Progress, Rules, Warm-Up, Equipment, form videos (upload, record, encrypt, play), form-video
+  export and re-open with the password, CSV export, About and its privacy link, the notification and
+  microphone prompts, dark mode, high contrast, back from sub-screens, and Reset followed by a relaunch.
+- **Still needs a real phone:** the embedded YouTube player (the app shows a fallback on emulators), voice
+  commands actually being recognised, movement sensing, the reminder arriving, automatic backup and restore of
+  the release build, the daily snapshot job running after 24 hours, and the predictive back animation on
+  Android 15.
 
 R8 renames and removes code, so some failures (serialization, Ktor engine lookup, reflection, missing
 resources) only happen in release builds. Run this before every Play upload, on Android 15 or newer if
@@ -292,6 +308,7 @@ possible, with a real `YOUTUBE_API_KEY`.
 2. Keep `adb logcat *:W` running throughout and watch for `FATAL EXCEPTION`, `ClassNotFoundException`,
    `NoSuchMethodException`, `SerializationException` and `Failed to find HTTP client engine`.
 
+- [ ] The app opens at all: launch it twice, with a force-stop in between.
 - [ ] `adb shell dumpsys package app.badmintonbuddy.android | findstr /i "versionName flags"`: version 1.0.0, and
       the flags don't include `DEBUGGABLE`. `adb shell run-as app.badmintonbuddy.android ls` fails with "not
       debuggable".
@@ -320,8 +337,11 @@ possible, with a real `YOUTUBE_API_KEY`.
 - [ ] Settings › About: the version shows "1.0.0 (1)", the privacy policy and email buttons open a browser
       and mail app (or do nothing, without crashing, if none is installed), and the licences list shows.
       Back returns to Settings, then Home.
-- [ ] Predictive back (Android 15+, gesture navigation): swiping back from a sub-screen shows the in-app
-      transition and returns to its parent; on the Home tab root, the back-to-home preview animation
+- [ ] Status bar: with the phone on its light theme, turn on Dark mode, then High Contrast Mode, in Settings; the
+      clock and icons stay readable. Repeat with the phone on its dark theme and the app on its light one.
+- [ ] Predictive back (Android 15+, gesture navigation; on Android 13–14 turn on "Predictive back animations" in
+      Developer options): swiping back from a sub-screen returns
+      to its parent (the app has no preview animation of its own there); on the Home tab root, the back-to-home preview animation
       shows and the app closes; during a drill, back pauses and then ends it.
 - [ ] Edge-to-edge: on every screen, nothing sits under the status bar, the gesture bar or the camera
       cutout, including with the keyboard open in Settings (player name) and in the backup password
