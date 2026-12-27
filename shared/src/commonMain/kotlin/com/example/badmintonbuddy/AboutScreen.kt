@@ -34,22 +34,54 @@ const val CONTACT_EMAIL = "support@example.com"
 data class OpenSourceLicence(val name: String, val owner: String, val licence: String, val url: String)
 
 private const val APACHE_2 = "Apache License 2.0"
+private const val MIT = "MIT License"
 
-/** Libraries bundled in the app (runtime dependencies only; build tools and test libraries are left out). */
+/** MIT requires shipping the copyright notices and licence text with the app. */
+private const val MIT_LICENCE_TEXT =
+    "SLF4J API: Copyright (c) 2004-2023 QOS.ch. All rights reserved.\n" +
+        "kotlin-codepoints: Copyright (c) 2023 cketti\n\n" +
+        "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and " +
+        "associated documentation files (the \"Software\"), to deal in the Software without restriction, " +
+        "including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, " +
+        "and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, " +
+        "subject to the following conditions:\n\n" +
+        "The above copyright notice and this permission notice shall be included in all copies or substantial " +
+        "portions of the Software.\n\n" +
+        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT " +
+        "LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN " +
+        "NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, " +
+        "WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE " +
+        "SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
+
+/**
+ * Libraries bundled in the app, including the ones other libraries bring in (build tools and test libraries
+ * are left out). Check against `:androidApp:dependencies --configuration releaseRuntimeClasspath`.
+ */
 val openSourceLicences = listOf(
     OpenSourceLicence("Kotlin standard library", "JetBrains", APACHE_2, "https://github.com/JetBrains/kotlin"),
     OpenSourceLicence("kotlinx.coroutines", "JetBrains", APACHE_2, "https://github.com/Kotlin/kotlinx.coroutines"),
     OpenSourceLicence("kotlinx.serialization", "JetBrains", APACHE_2, "https://github.com/Kotlin/kotlinx.serialization"),
+    OpenSourceLicence("kotlinx-datetime", "JetBrains", APACHE_2, "https://github.com/Kotlin/kotlinx-datetime"),
+    OpenSourceLicence("kotlinx-io", "JetBrains", APACHE_2, "https://github.com/Kotlin/kotlinx-io"),
     OpenSourceLicence("Compose Multiplatform", "JetBrains / Google", APACHE_2, "https://github.com/JetBrains/compose-multiplatform"),
     OpenSourceLicence("Material Icons", "Google", APACHE_2, "https://github.com/google/material-design-icons"),
     OpenSourceLicence(
-        "AndroidX (Activity, Core, Fragment, Lifecycle, Navigation Event, WorkManager)",
+        "AndroidX (Activity, Core, Fragment, Lifecycle, Navigation Event, Room, SQLite, Window, WorkManager)",
         "The Android Open Source Project", APACHE_2, "https://source.android.com"
     ),
     OpenSourceLicence("Ktor", "JetBrains", APACHE_2, "https://github.com/ktorio/ktor"),
     OpenSourceLicence("SQLDelight", "Cash App", APACHE_2, "https://github.com/cashapp/sqldelight"),
     OpenSourceLicence("Multiplatform Settings", "Russell Wolf", APACHE_2, "https://github.com/russhwolf/multiplatform-settings"),
     OpenSourceLicence("cryptography-kotlin", "Oleg Yukhnevich", APACHE_2, "https://github.com/whyoleg/cryptography-kotlin"),
+    OpenSourceLicence("Okio", "Square", APACHE_2, "https://github.com/square/okio"),
+    OpenSourceLicence("kaml", "Charles Korn", APACHE_2, "https://github.com/charleskorn/kaml"),
+    OpenSourceLicence("SnakeYAML Engine KMP", "SnakeYAML, Adam Krzemiński", APACHE_2, "https://github.com/krzema12/snakeyaml-engine-kmp"),
+    OpenSourceLicence("URLEncoder", "Erik C. Thauvin", APACHE_2, "https://github.com/ethauvin/urlencoder"),
+    OpenSourceLicence("Guava (ListenableFuture)", "Google", APACHE_2, "https://github.com/google/guava"),
+    OpenSourceLicence("JSpecify", "The JSpecify Authors", APACHE_2, "https://github.com/jspecify/jspecify"),
+    OpenSourceLicence("SLF4J API", "QOS.ch", MIT, "https://github.com/qos-ch/slf4j"),
+    // Copied into SnakeYAML Engine KMP rather than being a dependency of its own.
+    OpenSourceLicence("kotlin-codepoints", "cketti", MIT, "https://github.com/cketti/kotlin-codepoints"),
 )
 
 /** "1.0.0 (1)" on Android: the version name and the Play version code. Empty if it can't be read. */
@@ -88,7 +120,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 )
                 Text(
                     "Footwork drills, scorekeeping, technique guides and form videos. No account, no ads, " +
-                        "no analytics: your training data stays on this device.",
+                        "no analytics: your training data stays on this device and in your own Google backup.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -147,6 +179,11 @@ fun AboutScreen(onBack: () -> Unit) {
                     onClick = { open("https://www.apache.org/licenses/LICENSE-2.0") },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Read the full licence") }
+            }
+        }
+        item {
+            AboutCard("MIT License") {
+                Text(MIT_LICENCE_TEXT, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {

@@ -232,7 +232,8 @@ fun VoiceScoringSection(
                 Text(
                     "Badminton Buddy listens only while voice scoring is on or after you tap the mic, and only on " +
                         "this screen. Audio is used only to recognise score commands. It is never recorded or saved. " +
-                        "Where your phone supports it, recognition happens on the device."
+                        "Where your phone supports it, recognition happens on the device; otherwise your phone's speech " +
+                        "service (usually Google's) may process the audio online."
                 )
             },
             confirmButton = {

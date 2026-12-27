@@ -371,7 +371,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
         item {
             SettingsSection("App data", { Icon(Icons.Default.Settings, contentDescription = null) }) {
                 Text(
-                    "Everything is stored only on this device. Resetting erases your history, presets, " +
+                    "Everything is stored on this device (and in your Google backup, if it's on). Resetting erases your history, presets, " +
                         "bookmarks, form videos and settings.",
                     style = MaterialTheme.typography.bodyMedium
                 )
