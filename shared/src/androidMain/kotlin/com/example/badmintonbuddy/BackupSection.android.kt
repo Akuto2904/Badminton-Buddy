@@ -123,7 +123,7 @@ actual fun BackupRestoreSection() {
             style = MaterialTheme.typography.bodyLarge
         )
         Text(
-            "Drills, matches, presets, bookmarks and settings are saved to your Google backup and come back " +
+            "Drills, matches, presets, patterns, bookmarks and settings are saved to your Google backup and come back " +
                 "on their own when you install the app on a new phone or reinstall it. This needs Google backup " +
                 "turned on in your phone's Settings (Settings › Google › Backup) and a screen lock, so Google can " +
                 "encrypt the backup end to end.",

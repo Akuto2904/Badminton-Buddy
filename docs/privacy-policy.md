@@ -20,7 +20,8 @@ advice for your level).
 ## No analytics, no ads, no tracking
 
 We don't put any advertising, analytics or crash-reporting SDKs in the app, and we don't track you or collect
-usage statistics. (YouTube videos play in YouTube's own player, which sets its own cookies and may show
+usage statistics. (Google's QR scanner library may send Google technical information about itself: see "Sharing
+drills" below. YouTube videos play in YouTube's own player, which sets its own cookies and may show
 YouTube's ads: see "YouTube videos" below.) The app doesn't access your contacts, location, photos library (except a video you pick
 yourself, see below), or advertising ID.
 
@@ -29,7 +30,7 @@ yourself, see below), or advertising ID.
 Everything you create is kept in the app's private storage, which other apps can't read:
 
 - Footwork drill history (date, duration, sets and reps, and movement figures such as average speed),
-  saved drill presets and bookmarks.
+  saved drill presets, drill patterns you make or import, and bookmarks.
 - Matches you score: player and team names you type, scores, and head-to-head records.
 - Your settings (name, skill level, theme, text size, drill call options and similar).
 - Form videos you record or import (see below), stored **encrypted** with a key held in your phone's
@@ -49,7 +50,7 @@ the app's data to your Google account, and restores it when you install the app 
 reinstall it. This is a feature of Android and your Google account: **we can't see or access these
 backups.**
 
-- **Included:** a snapshot of your drill and match history, presets, bookmarks and settings (including
+- **Included:** a snapshot of your drill and match history, presets, patterns, bookmarks and settings (including
   the name you entered).
 - **Excluded:** form videos (they are encrypted with a key that only exists on your current phone), the
   YouTube cache, temporary files and the app's live database files.
@@ -119,6 +120,20 @@ Scorekeeping screen. Whether the engine works offline depends on the engine and 
   means adding the video to the app on your phone: **it is never uploaded to the internet.**
 - Form videos stay on your phone. They aren't included in Android's automatic backup.
 
+## Sharing drills
+
+You can share a drill pattern or preset as a code, through another app, by copying it, or as a QR code on your
+screen. The code contains only that drill: its name, its description and its steps or settings. It doesn't contain
+your name, history or anything else, and nothing is shared unless you choose to.
+
+- **Importing:** on the Import drill screen, the app looks at your clipboard to offer a drill code you have just
+  copied. It does this only on that screen, and what it reads stays on your phone.
+- **Scanning a QR code:** "Scan QR code" opens a scanner that belongs to Google Play services, not to this app.
+  The app never sees the camera picture, only the text in the code, and doesn't ask for camera permission. Play services
+  may download the scanner the first time, and Google's scanner library, which is part of the app, may send Google technical information such as your device type
+  and how the scanner performed, under the
+  [Google Privacy Policy](https://policies.google.com/privacy).
+
 ## Notifications
 
 - **Daily practice reminder (optional):** a local notification scheduled on your phone when you turn
@@ -142,12 +157,12 @@ any time in your phone's settings.
 ## Children
 
 The app is intended for people aged 13 and over. It doesn't knowingly collect personal information from
-anyone, and it has no accounts, chat or sharing features.
+anyone, and it has no accounts or chat. Drills can be shared only through other apps or by showing a QR code.
 
 ## Deleting your data
 
 - **In the app:** Settings › App data › **Reset all app data** erases your history, matches, presets,
-  bookmarks, form videos and settings from the phone. It doesn't clear cookies saved by YouTube's player; to
+  patterns, bookmarks, form videos and settings from the phone. It doesn't clear cookies saved by YouTube's player; to
   remove those too, use your phone's Settings › Apps › Badminton Buddy › Storage › **Clear storage**, or
   uninstall the app.
 - **Uninstalling** the app removes everything stored on the phone.

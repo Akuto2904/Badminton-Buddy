@@ -364,7 +364,8 @@ fun FootworkScreen(
                     )
                 }
             }
-            item {
+            // Keyed, so an opened row stays open when choosing a pattern hides the cards above.
+            item(key = "drill-patterns") {
                 DrillPatternsCard(
                     own = ownPatterns,
                     selectedId = config.pattern?.id,

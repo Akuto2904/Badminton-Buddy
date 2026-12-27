@@ -38,7 +38,7 @@ or in Android Studio: open `AndroidManifest.xml` › **Merged Manifest** tab (re
 in the tables above needs an entry here.
 
 Not used: camera permission (recording goes through the system camera app via `CaptureVideo` and a
-`FileProvider`), storage/media permissions (Android photo picker and the Storage Access Framework), location,
+`FileProvider`; QR codes are scanned by Google Play services' own code scanner), storage/media permissions (Android photo picker and the Storage Access Framework), location,
 contacts, activity recognition, Health Connect, advertising ID.
 
 ## 2. Network calls and SDKs
@@ -51,11 +51,14 @@ contacts, activity recognition, Health Connect, advertising ID.
 | Speech recognition (`SpeechRecognizer`) | `VoiceScoreListener.android.kt` | Microphone audio, while voice scoring is on. On Android 13+ continuous listening, the app itself reads the microphone (`AudioRecord`) and streams it, in memory only, to the recogniser; otherwise the recogniser reads the mic. On-device recogniser when available (Android 12+); otherwise the system recogniser with `EXTRA_PREFER_OFFLINE` (a hint, not a guarantee), which **may** send audio to the recogniser's provider | The phone's speech service (usually Google) |
 | Text-to-speech | `TextToSpeechSpeaker.android.kt`, `DrillSounds.android.kt` | Drill calls and rules/guide text; with voice scoring's spoken confirmations on, also the score and the **player names the user typed** (`spokenScore` in `VoiceScoring.kt`) | The phone's TTS engine (may use an online voice, depending on the phone's settings) |
 | Android Auto Backup | `backup_rules.xml`, `data_extraction_rules.xml` | Snapshot of history and settings (incl. player name) to the user's Google account, end-to-end encrypted on Android 9+ | User's Google account (not the developer) |
+| Sharing a drill (share sheet, copied code or QR code) | `DrillSharing.android.kt`, `DrillShareScreens.kt` | Only when the user shares: the drill's name, description and steps or preset settings. No history, no player name. The clipboard is read only while the Import screen is open, and stays on the phone | The app or person the user picks |
+| Scanning a drill QR code (Google code scanner, `play-services-code-scanner`) | `DrillSharing.android.kt` | Google Play services shows the camera and gives the app only the code's text. It downloads the scanner module once. **⚠ The library also adds Google's metrics uploader (`com.google.android.datatransport`) to the app, so Google may receive device information and usage metrics: see decision 5** | Google (Play services) |
 | User-initiated export (`.bbbackup`, CSV) | `BackupSection.android.kt` | Only to a location the user picks via the system file picker | User's choice |
 
 Bundled SDKs with no network or data collection of their own: Compose, AndroidX (Activity, Core,
 Fragment, Lifecycle, WorkManager, Navigation Event), kotlinx (coroutines, serialization), SQLDelight,
-Multiplatform Settings, cryptography-kotlin. **No analytics, crash reporting, ads or Firebase SDKs.**
+Multiplatform Settings, cryptography-kotlin, QRose (draws QR codes on the phone). **No analytics, crash reporting or ads SDKs of our own.** The
+QR scanner library does include Google's ML Kit common code and its metrics uploader (decision 5).
 
 ## 3. Proposed answers
 
@@ -101,7 +104,13 @@ the device), health/fitness (movement figures stay on the device), location, con
    player names the user typed. The app hands the text to the engine the user chose for their phone and
    doesn't send it anywhere itself. *Recommendation: don't declare it, and keep the privacy policy's
    explanation.* To remove the question entirely, the spoken text could say "Player 1" instead of names.
-5. **YouTube's cookies after a reset.** "Reset all app data" doesn't clear cookies saved by YouTube's player
+5. **Google's code scanner: ⚠ to check before submitting.** Added with drill sharing. The merged manifest contains
+   `MlKitInitProvider` (runs at app start) and `com.google.android.datatransport`, which sends the library's own usage
+   metrics to Google. What is sent, and when, hasn't been checked. Read Google's "ML Kit
+   Android data disclosure" page (developers.google.com/ml-kit/android-data-disclosure) for the code scanner. If it lists
+   data collected by the library, declare it here (likely device or other IDs, and app performance or diagnostics).
+   The camera picture and the code's contents are not sent to us.
+6. **YouTube's cookies after a reset.** "Reset all app data" doesn't clear cookies saved by YouTube's player
    (the policy says so, and points to Clear storage). *Recommendation: fine as is; clearing them in the reset
    too would be a small code change if you'd like the simpler answer.*
 
