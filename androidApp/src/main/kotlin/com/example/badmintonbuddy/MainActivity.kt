@@ -1,11 +1,16 @@
 package com.example.badmintonbuddy
 
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 
 /**
@@ -28,7 +33,23 @@ class MainActivity : ComponentActivity() {
         // Restores the automatic backup on a fresh install (off the main thread), then keeps it fresh.
         AutoBackup.start(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
-        setContent { App(youtubeApiKey = BuildConfig.YOUTUBE_API_KEY) }
+        setContent {
+            val darkMode by SettingsRepository.darkModeEnabled.collectAsState()
+            val highContrast by SettingsRepository.highContrastMode.collectAsState()
+            LaunchedEffect(darkMode, highContrast) { matchSystemBarsTo(darkTheme = darkMode || highContrast) }
+            App(youtubeApiKey = BuildConfig.YOUTUBE_API_KEY)
+        }
+    }
+
+    /**
+     * The app draws behind the system bars and has its own dark mode, so the bar icons must follow the
+     * app's theme. By default they follow the phone's, which leaves them unreadable when the two differ.
+     */
+    private fun matchSystemBarsTo(darkTheme: Boolean) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { darkTheme },
+            navigationBarStyle = SystemBarStyle.auto(NAV_SCRIM_LIGHT, NAV_SCRIM_DARK) { darkTheme }
+        )
     }
 
     override fun onStop() {
@@ -39,6 +60,12 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         AndroidAppContext.detach(this)
         super.onDestroy()
+    }
+
+    private companion object {
+        /** Translucent backing for three-button navigation (the same values enableEdgeToEdge uses by default). */
+        val NAV_SCRIM_LIGHT = Color.argb(0xE6, 0xFF, 0xFF, 0xFF)
+        val NAV_SCRIM_DARK = Color.argb(0x80, 0x1B, 0x1B, 0x1B)
     }
 }
 

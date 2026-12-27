@@ -24,8 +24,11 @@
         </intent>
     </queries>
 
+    <!-- enableOnBackInvokedCallback: predictive back is on by default only on Android 16+ (target 36+);
+         Android 13-15 need this opt-in. Back handling already goes through NavigationBackHandler. -->
     <application
         android:hardwareAccelerated="true"
+        android:enableOnBackInvokedCallback="true"
         android:allowBackup="true"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
