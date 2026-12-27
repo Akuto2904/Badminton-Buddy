@@ -39,6 +39,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 @Composable
 private fun practiceClipsViewModel(): PracticeClipsViewModel =
@@ -154,39 +157,72 @@ fun PracticeClipDetailScreen(
     val clip = viewModel.clip(clipId)
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var choosingOther by rememberSaveable { mutableStateOf(false) }
+    var compareWithId by rememberSaveable { mutableStateOf<String?>(null) }
+    val compareWith = compareWithId?.let(viewModel::clip)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    if (clip != null && compareWith != null) {
+        // Back leaves the comparison for this clip, not for the clip list.
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = true,
+            onBackCompleted = { compareWithId = null }
+        )
+        ClipCompareScreen(clip, compareWith, onClose = { compareWithId = null })
+        return
+    }
+
+    if (clip == null) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ClipHeader("Practice clip", onBack)
+            if (viewModel.loaded) Text("This clip is no longer available.", style = MaterialTheme.typography.bodyLarge)
+        }
+        return
+    }
+
+    val others = viewModel.clips.filter { it.id != clip.id }
+    ClipReviewScreen(
+        clip = clip,
+        onReviewChange = { viewModel.saveReview(clip.id, it) },
+        message = viewModel.reviewMessage,
+        header = { ClipHeader(clip.title, onBack) }
     ) {
-        item { ClipHeader(clip?.title ?: "Practice clip", onBack) }
-        if (clip == null) {
-            if (viewModel.loaded) {
-                item { Text("This clip is no longer available.", style = MaterialTheme.typography.bodyLarge) }
-            }
-            return@LazyColumn
+        ControlSection("Compare") {
+            Text(
+                if (others.isEmpty()) "Record or upload another clip to compare it with this one."
+                else "Play this clip in step with another one.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            ControlButton("Compare with another clip", { choosingOther = true }, enabled = others.isNotEmpty())
         }
-        item { EncryptedClipPlayer(clipId = clip.id, modifier = Modifier.fillMaxWidth()) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(clipSubtitle(clip), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (clip.tag.isNotBlank()) {
-                    Text("Tag: ${clip.tag}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(clipSubtitle(clip), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (clip.tag.isNotBlank()) {
+                Text("Tag: ${clip.tag}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editing = true }) { Text("Rename / tag") }
-                OutlinedButton(onClick = { confirmDelete = true }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+        ControlRow {
+            OutlinedButton(onClick = { editing = true }) { Text("Rename / tag") }
+            OutlinedButton(onClick = { confirmDelete = true }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
             }
         }
     }
 
-    if (clip != null && editing) {
+    if (choosingOther) {
+        ComparePickerDialog(
+            clips = others,
+            onPick = {
+                choosingOther = false
+                compareWithId = it.id
+            },
+            onDismiss = { choosingOther = false }
+        )
+    }
+    if (editing) {
         EditClipDialog(
             clip = clip,
             onDismiss = { editing = false },
@@ -196,7 +232,7 @@ fun PracticeClipDetailScreen(
             }
         )
     }
-    if (clip != null && confirmDelete) {
+    if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete clip?") },
@@ -257,7 +293,7 @@ private fun ClipHeader(title: String, onBack: () -> Unit) {
     }
 }
 
-private fun clipSubtitle(clip: PracticeClip): String = buildList {
+internal fun clipSubtitle(clip: PracticeClip): String = buildList {
     add(clip.source.label)
     add(PracticeClipStore.formatDate(clip.createdAtMillis))
     if (clip.tag.isNotBlank()) add(clip.tag)

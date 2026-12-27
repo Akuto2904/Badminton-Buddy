@@ -3,6 +3,7 @@ package com.example.badmintonbuddy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 /**
  * What a `.bbbackup` file holds once decrypted: a ZIP with
@@ -189,7 +190,9 @@ data class BackupClip(
     @SerialName("createdAtMillis") val createdAtMillis: Long = 0,
     @SerialName("tag") val tag: String = "",
     @SerialName("sizeBytes") val sizeBytes: Long = 0,
-    @SerialName("source") val source: String = ClipSource.RECORDED.name
+    @SerialName("source") val source: String = ClipSource.RECORDED.name,
+    /** Drawings and notes, exactly as stored in the clip index. Older app versions ignore this field. */
+    @SerialName("review") val review: JsonElement? = null
 ) {
     fun toPracticeClip(sizeBytes: Long = this.sizeBytes) = PracticeClip(
         id = id,
@@ -197,7 +200,8 @@ data class BackupClip(
         createdAtMillis = createdAtMillis,
         tag = PracticeClipRules.cleanTag(tag),
         sizeBytes = sizeBytes,
-        source = ClipSource.entries.firstOrNull { it.name == source } ?: ClipSource.RECORDED
+        source = ClipSource.entries.firstOrNull { it.name == source } ?: ClipSource.RECORDED,
+        review = review
     )
 
     companion object {
@@ -207,7 +211,8 @@ data class BackupClip(
             createdAtMillis = clip.createdAtMillis,
             tag = clip.tag,
             sizeBytes = clip.sizeBytes,
-            source = clip.source.name
+            source = clip.source.name,
+            review = clip.review
         )
     }
 }

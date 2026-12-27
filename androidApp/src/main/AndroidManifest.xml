@@ -52,7 +52,8 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <!-- Grants the camera app temporary write access to a private cache file for one capture. -->
+        <!-- Grants temporary access to single private cache files: write for the camera app during a
+             capture, read for the app the user shares a still to. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.clipcapture"

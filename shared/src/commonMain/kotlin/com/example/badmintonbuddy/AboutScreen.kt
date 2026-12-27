@@ -66,7 +66,7 @@ val openSourceLicences = listOf(
     OpenSourceLicence("Compose Multiplatform", "JetBrains / Google", APACHE_2, "https://github.com/JetBrains/compose-multiplatform"),
     OpenSourceLicence("Material Icons", "Google", APACHE_2, "https://github.com/google/material-design-icons"),
     OpenSourceLicence(
-        "AndroidX (Activity, Core, Fragment, Lifecycle, Navigation Event, Room, SQLite, Window, WorkManager)",
+        "AndroidX (Activity, Core, ExifInterface, Fragment, Lifecycle, Media3, Navigation Event, Room, SQLite, Window, WorkManager)",
         "The Android Open Source Project", APACHE_2, "https://source.android.com"
     ),
     OpenSourceLicence("Ktor", "JetBrains", APACHE_2, "https://github.com/ktorio/ktor"),
@@ -77,7 +77,7 @@ val openSourceLicences = listOf(
     OpenSourceLicence("kaml", "Charles Korn", APACHE_2, "https://github.com/charleskorn/kaml"),
     OpenSourceLicence("SnakeYAML Engine KMP", "SnakeYAML, Adam Krzemiński", APACHE_2, "https://github.com/krzema12/snakeyaml-engine-kmp"),
     OpenSourceLicence("URLEncoder", "Erik C. Thauvin", APACHE_2, "https://github.com/ethauvin/urlencoder"),
-    OpenSourceLicence("Guava (ListenableFuture)", "Google", APACHE_2, "https://github.com/google/guava"),
+    OpenSourceLicence("Guava", "Google", APACHE_2, "https://github.com/google/guava"),
     OpenSourceLicence("JSpecify", "The JSpecify Authors", APACHE_2, "https://github.com/jspecify/jspecify"),
     OpenSourceLicence("SLF4J API", "QOS.ch", MIT, "https://github.com/qos-ch/slf4j"),
     // Copied into SnakeYAML Engine KMP rather than being a dependency of its own.
