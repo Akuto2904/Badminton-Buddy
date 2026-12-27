@@ -325,7 +325,9 @@ class ScorekeepingViewModel(
     private val onConfigChange: (ScoreConfig) -> Unit = {},
     /** The "Interval and end-change prompts" setting. */
     private val promptsEnabled: () -> Boolean = { true },
-    private val clock: () -> Long = ::currentTimeMillis
+    private val clock: () -> Long = ::currentTimeMillis,
+    /** Called after each save with the record's id and when this sitting's first and last rallies ended. */
+    private val onPlayed: (suspend (Long, PlaySpan) -> Unit)? = null
 ) : ViewModel() {
     var score by mutableStateOf(MatchScore(config = initialConfig))
         private set
@@ -354,6 +356,8 @@ class ScorekeepingViewModel(
     private var token = 0
     private var nextToken = 1
     private val recordIds = mutableMapOf<Int, Long>()
+    /** When each match on the scoreboard was played: its record only has save times. */
+    private val sittings = mutableMapOf<Int, PlaySpan>()
     private val saveMutex = Mutex()
 
     private fun update(next: MatchScore, newToken: Int = token, save: Boolean = true) {
@@ -371,6 +375,7 @@ class ScorekeepingViewModel(
     fun addPoint(side: Side) {
         val previous = score
         val previousToken = token
+        if (!previous.finished) noteRally()
         update(ScoreRules.addPoint(score, side))
         if (score == previous) return
         val raised = if (promptsEnabled()) {
@@ -378,6 +383,12 @@ class ScorekeepingViewModel(
         } else null
         // A rally means play resumed, so an earlier interval or break prompt is over.
         prompt = raised
+    }
+
+    private fun noteRally() {
+        val now = clock()
+        val sitting = sittings[token]?.takeIf { now - it.end <= HealthWorkouts.SAME_SITTING_MILLIS }
+        sittings[token] = sitting?.copy(end = now) ?: PlaySpan(now, now)
     }
 
     fun dismissPrompt() {
@@ -502,6 +513,7 @@ class ScorekeepingViewModel(
         val snapshotScore = score
         val snapshotNames = names
         val snapshotToken = token
+        val sitting = sittings[token]
         viewModelScope.launch {
             saveMutex.withLock {
                 val id = runCatching {
@@ -512,6 +524,7 @@ class ScorekeepingViewModel(
                 }
                 if (id == null) recordIds.remove(snapshotToken) else recordIds[snapshotToken] = id
                 if (snapshotToken == token) currentRecordId = id
+                if (id != null && sitting != null) onPlayed?.invoke(id, sitting)
             }
         }
     }

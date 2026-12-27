@@ -33,6 +33,7 @@ const val CONTACT_EMAIL = "support@example.com"
 /** An open-source library the app ships, with its licence. */
 data class OpenSourceLicence(val name: String, val owner: String, val licence: String, val url: String)
 
+private const val BSD_3 = "BSD 3-Clause License"
 private const val APACHE_2 = "Apache License 2.0"
 private const val MIT = "MIT License"
 
@@ -53,6 +54,25 @@ private const val MIT_LICENCE_TEXT =
         "WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE " +
         "SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE."
 
+private const val BSD_LICENCE_TEXT =
+    "Protocol Buffers: Copyright 2008 Google Inc. All rights reserved.\n\n" +
+        "Redistribution and use in source and binary forms, with or without modification, are permitted provided " +
+        "that the following conditions are met:\n\n" +
+        "* Redistributions of source code must retain the above copyright notice, this list of conditions and the " +
+        "following disclaimer.\n" +
+        "* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and " +
+        "the following disclaimer in the documentation and/or other materials provided with the distribution.\n" +
+        "* Neither the name of Google Inc. nor the names of its contributors may be used to endorse or promote " +
+        "products derived from this software without specific prior written permission.\n\n" +
+        "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND ANY EXPRESS OR IMPLIED " +
+        "WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A " +
+        "PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR " +
+        "ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT " +
+        "LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS " +
+        "INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR " +
+        "TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF " +
+        "ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+
 /**
  * Libraries bundled in the app, including the ones other libraries bring in (build tools and test libraries
  * are left out). Check against `:androidApp:dependencies --configuration releaseRuntimeClasspath`.
@@ -66,7 +86,7 @@ val openSourceLicences = listOf(
     OpenSourceLicence("Compose Multiplatform", "JetBrains / Google", APACHE_2, "https://github.com/JetBrains/compose-multiplatform"),
     OpenSourceLicence("Material Icons", "Google", APACHE_2, "https://github.com/google/material-design-icons"),
     OpenSourceLicence(
-        "AndroidX (Activity, Core, Fragment, Lifecycle, Navigation Event, Room, SQLite, Window, WorkManager)",
+        "AndroidX (Activity, Core, Fragment, Health Connect, Lifecycle, Navigation Event, Room, SQLite, Window, WorkManager)",
         "The Android Open Source Project", APACHE_2, "https://source.android.com"
     ),
     OpenSourceLicence("Ktor", "JetBrains", APACHE_2, "https://github.com/ktorio/ktor"),
@@ -77,9 +97,11 @@ val openSourceLicences = listOf(
     OpenSourceLicence("kaml", "Charles Korn", APACHE_2, "https://github.com/charleskorn/kaml"),
     OpenSourceLicence("SnakeYAML Engine KMP", "SnakeYAML, Adam Krzemiński", APACHE_2, "https://github.com/krzema12/snakeyaml-engine-kmp"),
     OpenSourceLicence("URLEncoder", "Erik C. Thauvin", APACHE_2, "https://github.com/ethauvin/urlencoder"),
-    OpenSourceLicence("Guava (ListenableFuture)", "Google", APACHE_2, "https://github.com/google/guava"),
+    OpenSourceLicence("Guava", "Google", APACHE_2, "https://github.com/google/guava"),
     OpenSourceLicence("JSpecify", "The JSpecify Authors", APACHE_2, "https://github.com/jspecify/jspecify"),
     OpenSourceLicence("SLF4J API", "QOS.ch", MIT, "https://github.com/qos-ch/slf4j"),
+    // Bundled inside the Health Connect library.
+    OpenSourceLicence("Protocol Buffers", "Google", BSD_3, "https://github.com/protocolbuffers/protobuf"),
     // Copied into SnakeYAML Engine KMP rather than being a dependency of its own.
     OpenSourceLicence("kotlin-codepoints", "cketti", MIT, "https://github.com/cketti/kotlin-codepoints"),
 )
@@ -120,7 +142,8 @@ fun AboutScreen(onBack: () -> Unit) {
                 )
                 Text(
                     "Footwork drills, scorekeeping, technique guides and form videos. No account, no ads, " +
-                        "no analytics: your training data stays on this device and in your own Google backup.",
+                        "no analytics: your training data stays on this device, in your own Google backup and, if you turn it " +
+                        "on, in Health Connect.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }
@@ -184,6 +207,11 @@ fun AboutScreen(onBack: () -> Unit) {
         item {
             AboutCard("MIT License") {
                 Text(MIT_LICENCE_TEXT, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item {
+            AboutCard(BSD_3) {
+                Text(BSD_LICENCE_TEXT, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {

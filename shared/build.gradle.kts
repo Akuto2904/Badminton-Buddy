@@ -45,6 +45,7 @@ kotlin {
             implementation(libs.androidx.core.ktx)
             implementation(libs.sqldelight.android.driver)
             implementation(libs.androidx.work.runtime)
+            implementation(libs.androidx.health.connect.client)
             implementation(libs.ktor.client.android)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)

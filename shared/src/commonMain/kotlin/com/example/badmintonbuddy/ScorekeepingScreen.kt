@@ -69,7 +69,12 @@ fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeepi
     ScorekeepingViewModel(
         initialConfig = SettingsRepository.scoreConfig.value,
         onConfigChange = SettingsRepository::setScoreConfig,
-        promptsEnabled = { SettingsRepository.matchPromptsEnabled.value }
+        promptsEnabled = { SettingsRepository.matchPromptsEnabled.value },
+        onPlayed = { id, sitting ->
+            HealthExport.sync?.let { sync ->
+                DatabaseProvider.repository?.matches?.load(id)?.let { sync.recordMatch(it.createdAtMillis, sitting) }
+            }
+        }
     )
 }
 

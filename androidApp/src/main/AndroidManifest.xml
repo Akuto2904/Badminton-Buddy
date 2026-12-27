@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The Health Connect library needs Android 8 (API 26). The app still supports Android 7: HealthConnect.android.kt
+         never calls the library below API 26, and Health Connect itself needs Android 9 anyway. -->
+    <uses-sdk tools:overrideLibrary="androidx.health.connect.client" />
+
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -13,6 +18,9 @@
          score commands and is never recorded or saved. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Health Connect, write-only: requested when the user turns on "Save workouts to Health Connect". -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+
     <!-- Android 11+ package visibility: lets Read Aloud bind to the system text-to-speech engine. -->
     <queries>
         <intent>
@@ -22,6 +30,8 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <!-- Health Connect is a separate app on Android 13 and lower. -->
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <!-- enableOnBackInvokedCallback: predictive back is on by default only on Android 16+ (target 36+);
@@ -52,7 +62,8 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
-        <!-- Grants the camera app temporary write access to a private cache file for one capture. -->
+        <!-- Grants the camera app temporary write access to a private cache file for one capture, and the
+             app chosen in the share sheet read access to one result card. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.clipcapture"
@@ -77,6 +88,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- "Privacy policy" on Health Connect's permission screen: this activity on Android 13 and lower,
+             and the alias (which only the system can open) on Android 14 and higher. -->
+        <activity
+            android:name=".HealthPrivacyActivity"
+            android:label="Health Connect privacy"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HealthPermissionUsageActivity"
+            android:exported="true"
+            android:label="Health Connect privacy"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>
