@@ -2,6 +2,7 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,17 +11,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -29,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 private const val NOT_RECORDED = "Not recorded"
 
@@ -40,6 +49,9 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
     val state by remember(repository, sessionId) {
         repository?.observeSessionDetail(sessionId) ?: flowOf(null)
     }.collectAsState(initial = loading)
+    val scope = rememberCoroutineScope()
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var deleteFailed by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -60,7 +72,14 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
             }
             else -> {
                 item { SummaryCard(detail) }
-                item { ShareDrillButton(detail) }
+                item {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ShareDrillButton(detail)
+                        OutlinedButton(onClick = { confirmDelete = true }) {
+                            Text("Delete", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
                 item { SessionSection("Drill", drillRows(detail)) }
                 item { SessionSection("Movement", movementRows(detail)) }
                 if (detail.perDirection.isNotEmpty()) {
@@ -77,6 +96,33 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete session?") },
+            text = {
+                Text(
+                    if (deleteFailed) "Couldn't delete the session. Try again."
+                    else "This removes the drill from your history, totals and progress. This can't be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        deleteFailed = runCatching { repository?.deleteDrill(sessionId) }.isFailure
+                        if (!deleteFailed) {
+                            confirmDelete = false
+                            onBack()
+                        }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false; deleteFailed = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

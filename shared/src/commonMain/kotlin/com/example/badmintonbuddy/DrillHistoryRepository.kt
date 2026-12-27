@@ -236,6 +236,10 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    suspend fun deleteDrill(id: Long) {
+        withContext(Dispatchers.Default) { queries.deleteDrillById(id) }
+    }
+
     /** Clears training history only (presets, bookmarks and matches are kept). */
     suspend fun clearHistory() {
         withContext(Dispatchers.Default) {

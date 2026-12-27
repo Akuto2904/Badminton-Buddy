@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -60,6 +61,41 @@ class HealthConnectHostTest {
             setOf(androidx.health.connect.client.permission.HealthPermission.getWritePermission(ExerciseSessionRecord::class)),
             HEALTH_PERMISSIONS
         )
+    }
+
+    @Test
+    fun deletingOneDrillRemovesOnlyThatDrillAndItsRecord() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        BadmintonDatabase.Schema.create(driver)
+        val repository = DrillHistoryRepository(driver)
+        val written = mutableSetOf<String>()
+        val sync = HealthSync(
+            storage = object : HealthStateStorage {
+                override fun read(): String? = null
+                override fun write(value: String) = Unit
+            },
+            gateway = object : HealthGateway {
+                override suspend fun canWrite() = true
+                override suspend fun upsert(workouts: List<HealthWorkout>) { written += workouts.map { it.clientRecordId } }
+                override suspend fun delete(clientRecordId: String) { written -= clientRecordId }
+            },
+            load = { HealthSource(repository.observeAllDrills().first().map(TrainingSessionDetail::from), emptyList()) },
+            now = { 1_000L }
+        )
+        sync.setEnabled(true)
+        listOf(500_000L, 900_000L).forEach {
+            repository.logCompletedDrill("Rep Limit", totalSets = 1, totalReps = 20, paceSeconds = 2f, zonesCount = 6, completedAtMillis = it)
+        }
+        sync.sync()
+        assertEquals(setOf("drill-500000", "drill-900000"), written)
+
+        val older = repository.observeAllDrills().first().single { it.completedAtMillis == 500_000L }
+        repository.deleteDrill(older.id)
+        assertEquals(listOf(900_000L), repository.observeAllDrills().first().map { it.completedAtMillis })
+        assertEquals(20L, repository.observeLifetimeReps().first())
+        assertEquals(HealthSyncResult.Done(0, 1), sync.sync())
+        assertEquals(setOf("drill-900000"), written)
+        driver.close()
     }
 
     @Test

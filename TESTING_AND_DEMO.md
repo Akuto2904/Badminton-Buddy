@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 355 test functions (321 common + 34 Android host), 0 failures. Health Connect and result cards added 27: `HealthWorkoutsTest` (8), `HealthSyncTest` (8), `ShareCardsTest` (7) and `HealthConnectHostTest` (4). Before that, 328. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
+| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 356 test functions (321 common + 35 Android host), 0 failures. Health Connect and result cards added 28: `HealthWorkoutsTest` (8), `HealthSyncTest` (8), `ShareCardsTest` (7) and `HealthConnectHostTest` (5). Before that, 328. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
 | `:shared:allTests` | Passed earlier: 260 test functions run on the Android host (234 common + 26 Android host), 0 failures. The text-size slider changes added two `SettingsStoreTest` cases, and the Footwork preset summary added `DrillPresetSummaryTest` (3). The Progress screen added 30: `ProgressStatsTest` (21), `FocusDrillTest` (5), one `SettingsStoreTest` case and `ProgressDataHostTest` (3). Before that: 225 (202 common + 23 Android host). Automatic backup added 16: snapshot format checks (7, common) and host database/file tests (9: round trip, settings, never over existing data, empty snapshot, corrupt/partial/newer skipped and kept, mid-import rollback, atomic write, throttle, change observer). Backup & restore had added 35 before that |
 | `:androidApp:lintDebug` | Passed, no findings for `backup_rules.xml` or `data_extraction_rules.xml` |
 | `:androidApp:assembleDebug` | Passed |
@@ -67,7 +67,7 @@ The 10 SQLDelight repository tests run in `androidHostTest` with JDBC's in-memor
 - in-progress matches can't be edited;
 - the edit time travels in the automatic-backup snapshot (now format 3) and survives a restore, and a format-1 snapshot without the field still imports.
 
-`HealthConnectHostTest` (4 tests, `androidHostTest`) checks the real `ExerciseSessionRecord` (exercise type, title, times, offsets, ID, version), that the only permission is write exercise, and that the scoreboard reports when a match was played, not when it was saved. Writing to Health Connect itself needs a phone.
+`HealthConnectHostTest` (5 tests, `androidHostTest`) checks the real `ExerciseSessionRecord` (exercise type, title, times, offsets, ID, version), that the only permission is write exercise, and that the scoreboard reports when a match was played, not when it was saved. It also deletes one drill from real SQLite and checks that only that drill and its Health Connect record go. Writing to Health Connect itself needs a phone.
 
 The older migration tests now migrate to version 9 only, since `Schema.create` already includes `9.sqm`'s column.
 
@@ -286,7 +286,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] On that permission screen, tap the privacy policy link: "Privacy: Health Connect" opens, and "Read the full privacy policy" opens the published page (a placeholder until `PRIVACY_POLICY_URL` is set). On Android 14+, also open it from the phone's Settings → Health Connect → App permissions → Badminton Buddy.
 - [ ] Finish a drill and a match, wait a few seconds, then open Health Connect → Data and access → Exercise: both show as badminton, titled "Footwork drill" and "Badminton match", with the right start and end times and no names.
 - [ ] Finish a drill with the screen off: it appears too, with its start time from before the pauses and rests.
-- [ ] Delete the match in Match History: within a few seconds it is gone from Health Connect, and the drill is still there.
+- [ ] Delete the match in Match History: within a few seconds it is gone from Health Connect, and the drill is still there. Then open the drill in Training History → **Delete** → Cancel (nothing changes) → **Delete** again and confirm: you return to Training History, the drill and its reps are gone from the list and totals, and it is gone from Health Connect.
 - [ ] Tap **Add my last 30 days**: the message gives a number, older drills and matches appear with "Start time estimated", and nothing appears twice. The button goes away.
 - [ ] Turn the switch off, finish a drill: it isn't added, and earlier workouts stay.
 - [ ] Refuse the permission: the switch stays off, with "Ask again" and "Open Health Connect". Take the permission away in Health Connect while the switch is on: Settings says workouts aren't being added; allow it again and the missed ones are added.

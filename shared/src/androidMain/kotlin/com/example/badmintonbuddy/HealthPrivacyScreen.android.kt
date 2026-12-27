@@ -36,8 +36,8 @@ private val HEALTH_PRIVACY = listOf(
     "The app only asks for permission to write exercise. It can't read any of your health data.",
     "Workouts go straight to Health Connect on your phone, never to us or anyone else. Other apps you allow in " +
         "Health Connect can read them, under their own privacy policies.",
-    "Deleting a match, or resetting all app data, in Badminton Buddy also deletes its workouts from Health Connect. Turning the setting " +
-        "off stops new ones; those already saved stay until you delete them."
+    "Deleting a drill or match, or resetting all app data, in Badminton Buddy also deletes its workouts from " +
+        "Health Connect. Turning the setting off stops new ones; those already saved stay until you delete them."
 )
 
 /** Opened from "privacy policy" on Health Connect's permission screens. */

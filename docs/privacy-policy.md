@@ -80,7 +80,7 @@ until you turn it on** in Settings › Health Connect, and Android asks for your
 - **Where it goes:** straight to Health Connect on your phone, never to us. Other apps you allow in Health
   Connect can read these workouts, under their own privacy policies. We don't use this data for advertising or
   share it with anyone.
-- **Removing it:** deleting a match, or resetting all app data, in Badminton Buddy also deletes its workouts
+- **Removing it:** deleting a drill or match, or resetting all app data, in Badminton Buddy also deletes its workouts
   from Health Connect while the app still has permission. Turning the setting off stops new workouts; those
   already saved stay until you delete them in Health Connect. Uninstalling the app doesn't remove them.
 - To know when a workout started, the app keeps the start and end times of recent drills and matches on your
@@ -174,7 +174,8 @@ anyone, and it has no accounts, chat or social features. Results can be sent to 
 
 ## Deleting your data
 
-- **In the app:** Settings › App data › **Reset all app data** erases your history, matches, presets,
+- **One drill or match:** open it in Training History or Match History and tap **Delete**.
+- **Everything in the app:** Settings › App data › **Reset all app data** erases your history, matches, presets,
   bookmarks, form videos and settings from the phone. It doesn't clear cookies saved by YouTube's player; to
   remove those too, use your phone's Settings › Apps › Badminton Buddy › Storage › **Clear storage**, or
   uninstall the app.
