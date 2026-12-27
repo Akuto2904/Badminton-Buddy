@@ -1,8 +1,8 @@
 # Play Console: Data safety draft
 
 Proposed answers for Play Console › App content › **Data safety**, based on the code on the
-`no-accounts` branch (app ID `app.badmintonbuddy.android`, version 1.0.0). Items marked **⚠ Decide**
-need your call. Re-check this whenever a permission, SDK or network call is added.
+`no-accounts` branch (app ID `app.badmintonbuddy.android`, version 1.0.0). **Decided on
+2026-12-27: declare both voice audio and the YouTube player.** Re-check this whenever a permission, SDK or network call is added.
 
 ## 1. Permissions
 
@@ -63,55 +63,35 @@ Multiplatform Settings, cryptography-kotlin. **No analytics, crash reporting, ad
 
 | Question | Proposed answer | Reasoning |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **⚠ Decide: "No" (recommended), or "Yes" for the YouTube player** | See the decision below. Everything the app itself stores stays on the device, and Play doesn't count on-device-only processing as collection. |
-| Is all of the user data collected by your app encrypted in transit? | Yes (if you answer "Yes" above) | The YouTube API and player use HTTPS only. |
-| Do you provide a way for users to request that their data is deleted? | Yes: in-app **Reset all app data**; uninstalling removes everything | Even when answering "No collection", you can mention it in the policy. |
+| Does your app collect or share any of the required user data types? | **Yes** | Voice scoring audio and the YouTube player (below). Everything else stays on the device, which Play doesn't count as collection. |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** | The YouTube API and player use HTTPS only. The app never sends audio over the network itself; if the phone's speech service does, that connection is the service's own. |
+| Do you provide a way for users to request that their data is deleted? | **⚠ Check the form's wording** | The app can delete what's on the phone (**Reset all app data**, Clear storage or uninstalling), and we hold nothing on servers. It can't delete what YouTube or the phone's speech service received; users manage that in their Google account. Don't answer "Yes" if the form asks about that data. |
 
-### Data types (only if you end up answering "Yes")
-
-If you decide the YouTube embedded player must be declared, the closest Play categories are:
+### Data types to declare
 
 | Data type | Collected / shared | Purpose | Optional? | Ephemeral? |
 |---|---|---|---|---|
-| App activity › App interactions (videos watched) | Shared with Google (YouTube) | App functionality | Optional: only when the user opens a technique video | No (YouTube's choice) |
-| Device or other IDs (cookies) | Shared with Google (YouTube) | App functionality | Optional | No |
+| Audio › Voice or sound recordings | Collected | App functionality | Optional: only when the user uses voice scoring | **No**: the app only holds it in memory, but it can't promise what the phone's speech service does |
+| App activity › App interactions (videos watched) | Collected and shared (Google/YouTube) | App functionality | Optional: only when the user plays a technique video | No (YouTube's choice) |
+| Device or other IDs (cookies) | Collected and shared (Google/YouTube) | App functionality | Optional: as above | No |
 
-If you follow decision 2, also declare:
-
-| Data type | Collected / shared | Purpose | Optional? | Ephemeral? |
-|---|---|---|---|---|
-| Audio › Voice or sound recordings | Collected | App functionality | Optional: only when the user turns on voice scoring | Yes by the app (memory only, never stored) |
+Why "collected and shared" for YouTube: Play counts data sent off the device by a web view the app controls as
+collected, and it goes to a third party. Audio is marked collected only, because the user starts it and the
+app shows a notice first (Play's exemption for user-initiated sharing). If the form's wording doesn't fit that,
+tick shared too.
 
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
 the device), health/fitness (movement figures stay on the device), location, contacts, financial info.
 
-### ⚠ Decisions for you
+### Decisions
 
-1. **YouTube embedded player.** Play's rule is that data sent off the device *by your app, including via
-   SDKs or web content it embeds*, counts as collection. The API search carries no user data (an
-   app-chosen phrase and IP address; Play's guidance treats IP addresses as needing disclosure only when
-   they are collected as personal data). The embedded player is different: YouTube sets cookies and logs
-   what is watched. Options:
-   - **Declare it** (table above). This is the most defensible and is common for apps that embed YouTube.
-   - **Don't declare it**, on the basis that the user is interacting with YouTube's own service under
-     Google's privacy policy. This is lower friction but more exposed if a reviewer disagrees.
-   - **Reduce it:** switch the embed to `youtube-nocookie.com` and stop enabling third-party cookies.
-     That doesn't remove all collection, so I'd still declare it. Test playback first if you choose this.
-
-   *My recommendation: declare "App interactions" and "Device or other IDs" as shared with Google for app
-   functionality, optional.*
-2. **Speech recognition.** The app *does* handle audio: on Android 13+ it reads the microphone itself and
-   streams it to the phone's recogniser (`MicStream` in `VoiceScoreListener.android.kt`). It never stores it,
-   and with an on-device recogniser nothing leaves the phone. Without one, the audio goes to the phone's
-   speech service, which may process it on its servers. Play says audio processed only on the device needn't
-   be disclosed, but this fallback means you can't promise that for every phone. Options:
-   - **Declare it** (table above): *Audio › Voice or sound recordings*, collected, ephemeral, optional, app
-     functionality. *My recommendation: it matches what the code can do on every phone.*
-   - **Make it on-device only:** remove the fallback to the standard recogniser. Then audio never leaves the
-     phone and needn't be declared, but voice scoring stops working on phones without on-device recognition
-     (all phones below Android 12, and some newer ones).
-   - **Don't declare it**, arguing the phone's own speech service does the sending. This is the riskiest
-     option, because the app hands that service the audio.
+1. **YouTube embedded player: declare it (decided 2026-12-27).** YouTube's player sets cookies and logs what is
+   watched, and Play counts data sent by web content the app embeds. The API search sends only an app-chosen
+   phrase, the API key and the IP address, so it adds no data type of its own.
+2. **Speech recognition: declare it (decided 2026-12-27).** On Android 13+ the app reads the microphone itself
+   and streams it to the phone's recogniser (`MicStream` in `VoiceScoreListener.android.kt`). Nothing is stored,
+   and with an on-device recogniser nothing leaves the phone, but without one the phone's speech service may
+   process the audio on its servers. If the app ever becomes on-device only, this can be removed.
 3. **Android Auto Backup.** It goes to the user's Google account, end-to-end encrypted, and the developer
    can't access it. Play's Data safety FAQ excludes data that isn't accessible to the developer.
    *Recommendation: don't declare it, and keep the backup section of the privacy policy.* Check the
