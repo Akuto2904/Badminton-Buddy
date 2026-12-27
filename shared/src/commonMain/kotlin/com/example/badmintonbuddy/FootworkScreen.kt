@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
@@ -65,6 +66,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -86,6 +88,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.badmintonbuddy.db.SavedDrillPreset
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 private fun formatVarianceSeconds(seconds: Float): String {
     val centiseconds = (seconds * 100f).toInt().coerceAtLeast(0)
@@ -164,6 +167,7 @@ enum class DrillGoalMode(val displayName: String) {
  *    a target time limit (e.g. 2 minutes), or endless mode, across multiple sets.
  *  - Rest period countdown between sets with a skip option.
  *  - Deceptive fake cues (briefly flashing a false direction to train recovery).
+ *  - Set patterns to play in order instead ([DrillPatternsCard]), built in, made by the player or imported.
  *  - Complete customization of active directions (any subset of the 6 zones).
  *  - Beeps or spoken calls on direction changes via [DrillCues], with an optional split-step tick.
  *  - Summary completion dialog upon finishing all sets.
@@ -171,7 +175,9 @@ enum class DrillGoalMode(val displayName: String) {
 @Composable
 fun FootworkScreen(
     onBack: (() -> Unit)? = null,
-    viewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() }
+    viewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() },
+    /** Opens the pattern builder, share or import screen by destination name. */
+    onOpen: (destination: String) -> Unit = {}
 ) {
     val uiState = viewModel.uiState
     val config = uiState.config
@@ -180,6 +186,12 @@ fun FootworkScreen(
     val savedPresets by remember(repository) {
         repository?.observeDrillPresets() ?: flowOf(emptyList<SavedDrillPreset>())
     }.collectAsState(initial = emptyList())
+    val ownPatterns by remember(repository) {
+        repository?.patterns?.observeAll() ?: flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    val naming = cornerNaming()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
     var presetName by rememberSaveable { mutableStateOf("") }
     val hapticFeedback = LocalHapticFeedback.current
@@ -191,7 +203,8 @@ fun FootworkScreen(
         onPauseOrDispose { }
     }
 
-    LaunchedEffect(session.currentDirection) {
+    // A pattern can call the same corner twice in a row; each of those buzzes too.
+    LaunchedEffect(session.currentDirection, if (config.pattern != null) session.totalCompletedReps else 0) {
         if (session.currentDirection != null) {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
         }
@@ -210,7 +223,7 @@ fun FootworkScreen(
         bottomBar = {
             Button(
                 onClick = viewModel::toggleDrill,
-                enabled = session.isDrillActive || config.selectedDirections.isNotEmpty(),
+                enabled = session.isDrillActive || config.activeDirections.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (session.isDrillActive) {
@@ -233,6 +246,7 @@ fun FootworkScreen(
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
+            state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -272,6 +286,9 @@ fun FootworkScreen(
                 )
             }
 
+            config.pattern?.let { pattern ->
+                item { SelectedPatternCard(pattern, onClear = { viewModel.selectPattern(null) }) }
+            }
             config.focusDirection?.let { focus ->
                 item {
                     // Set by "Train this corner" on Progress; changing corners or loading a preset clears it.
@@ -281,7 +298,7 @@ fun FootworkScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Focus corner: ${focus.displayName} (about 40% of cues)",
+                                "Focus corner: ${naming.name(focus)} (about 40% of cues)",
                                 modifier = Modifier.weight(1f),
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -317,31 +334,46 @@ fun FootworkScreen(
                     onTotalSetsChange = viewModel::setTotalSets
                 )
             }
-            item {
-                BadmintonCourtCard(
-                    isDrillActive = session.isDrillActive,
-                    currentDirection = session.currentDirection,
-                    isFakeActive = session.isFakeActive,
-                    selectedDirections = config.selectedDirections,
-                    onToggleDirection = viewModel::toggleDirection
-                )
+            // Corner choices and fake cues only apply to random drills.
+            if (config.pattern == null) {
+                item {
+                    BadmintonCourtCard(
+                        isDrillActive = session.isDrillActive,
+                        currentDirection = session.currentDirection,
+                        isFakeActive = session.isFakeActive,
+                        selectedDirections = config.selectedDirections,
+                        onToggleDirection = viewModel::toggleDirection
+                    )
+                }
+                item {
+                    DirectionCustomizationCard(
+                        isDrillActive = session.isDrillActive,
+                        selectedDirections = config.selectedDirections,
+                        onSelectPreset = viewModel::setPresetDirections,
+                        onToggleDirection = viewModel::toggleDirection
+                    )
+                }
+                item {
+                    DeceptiveCuesCard(
+                        isDrillActive = session.isDrillActive,
+                        config = config,
+                        onFakeToggle = viewModel::setFakeCuesEnabled,
+                        onFakeDurationChange = viewModel::setFakeDuration,
+                        onFakeVarianceToggle = viewModel::setFakeVarianceEnabled,
+                        onFakeVarianceChange = viewModel::setFakeVarianceMs
+                    )
+                }
             }
             item {
-                DirectionCustomizationCard(
-                    isDrillActive = session.isDrillActive,
-                    selectedDirections = config.selectedDirections,
-                    onSelectPreset = viewModel::setPresetDirections,
-                    onToggleDirection = viewModel::toggleDirection
-                )
-            }
-            item {
-                DeceptiveCuesCard(
-                    isDrillActive = session.isDrillActive,
-                    config = config,
-                    onFakeToggle = viewModel::setFakeCuesEnabled,
-                    onFakeDurationChange = viewModel::setFakeDuration,
-                    onFakeVarianceToggle = viewModel::setFakeVarianceEnabled,
-                    onFakeVarianceChange = viewModel::setFakeVarianceMs
+                DrillPatternsCard(
+                    own = ownPatterns,
+                    selectedId = config.pattern?.id,
+                    onUse = { pattern ->
+                        viewModel.selectPattern(pattern)
+                        scope.launch { listState.scrollToItem(0) }
+                    },
+                    onDelete = { viewModel.deletePattern(it.id) },
+                    onOpen = onOpen
                 )
             }
             item {
@@ -353,7 +385,9 @@ fun FootworkScreen(
                         showSavePresetDialog = true
                     },
                     onLoadPreset = viewModel::loadPreset,
-                    onDeletePreset = viewModel::deleteSavedPreset
+                    onDeletePreset = viewModel::deleteSavedPreset,
+                    onSharePreset = { onOpen(shareDestination(SharedDrill.Preset(it.name, it.toDrillConfig()))) },
+                    patternSelected = config.pattern != null
                 )
             }
         }
@@ -442,7 +476,8 @@ internal fun drillPresetSummary(
     targetDurationSeconds: Long,
     totalSets: Long,
     intervalSeconds: Double,
-    directionsCsv: String
+    directionsCsv: String,
+    naming: CornerNaming = CornerNaming()
 ): String {
     val sets = if (totalSets == 1L) "1 set" else "$totalSets sets"
     val goal = when (runCatching { DrillGoalMode.valueOf(goalMode) }.getOrNull()) {
@@ -456,8 +491,8 @@ internal fun drillPresetSummary(
         .distinct()
     val corners = when {
         directions.isEmpty() || directions.size == CourtDirection.entries.size -> "All ${CourtDirection.entries.size} corners"
-        directions.size == 1 -> directions.single().displayName
-        else -> "${directions.size} corners: " + directions.joinToString(", ") { it.displayName }
+        directions.size == 1 -> naming.name(directions.single())
+        else -> "${directions.size} corners: " + directions.joinToString(", ") { naming.name(it) }
     }
     return "$goal • ${formatIntervalSeconds(intervalSeconds)} s between changes • $corners"
 }
@@ -468,8 +503,11 @@ private fun SavedDrillPresetsCard(
     isDrillActive: Boolean,
     onSaveClick: () -> Unit,
     onLoadPreset: (SavedDrillPreset) -> Unit,
-    onDeletePreset: (Long) -> Unit
+    onDeletePreset: (Long) -> Unit,
+    onSharePreset: (SavedDrillPreset) -> Unit,
+    patternSelected: Boolean
 ) {
+    val naming = cornerNaming()
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -479,6 +517,13 @@ private fun SavedDrillPresetsCard(
             Text("Saved drill presets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             OutlinedButton(onClick = onSaveClick, enabled = !isDrillActive) {
                 Text("Save current setup as a preset")
+            }
+            if (patternSelected) {
+                Text(
+                    "A preset saves the pace, goal, sets and corners, not the selected pattern. Loading one goes back to random corners.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             if (presets.isEmpty()) {
                 Text(
@@ -493,16 +538,17 @@ private fun SavedDrillPresetsCard(
                         Text(
                             drillPresetSummary(
                                 preset.goalMode, preset.targetReps, preset.targetDurationSeconds,
-                                preset.totalSets, preset.intervalSeconds, preset.directionsCsv
+                                preset.totalSets, preset.intervalSeconds, preset.directionsCsv, naming
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { onLoadPreset(preset) },
                                 enabled = !isDrillActive
                             ) { Text("Load setup") }
+                            TextButton(onClick = { onSharePreset(preset) }) { Text("Share") }
                             TextButton(onClick = { onDeletePreset(preset.id) }) { Text("Remove") }
                         }
                     }
@@ -604,6 +650,7 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
         Text(if (showDirections) "Hide speed by direction" else "View speed by direction")
     }
     if (showDirections) {
+        val naming = cornerNaming()
         Row(modifier = Modifier.fillMaxWidth()) {
             Text("Direction", Modifier.weight(1.4f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text("Moves", Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -613,11 +660,11 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
         summary.perDirection.forEach { row ->
             Row(
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                    contentDescription = "${row.direction.displayName}: ${row.moves} moves, " +
+                    contentDescription = "${naming.name(row.direction)}: ${row.moves} moves, " +
                         "average ${formatSpeed(row.averageMs)}, top ${formatSpeed(row.topMs)}"
                 }
             ) {
-                Text(row.direction.displayName, Modifier.weight(1.4f), style = MaterialTheme.typography.bodySmall)
+                Text(naming.name(row.direction), Modifier.weight(1.4f), style = MaterialTheme.typography.bodySmall)
                 Text("${row.moves}", Modifier.weight(0.8f), style = MaterialTheme.typography.bodySmall)
                 Text(formatSpeed(row.averageMs), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                 Text(
@@ -1189,6 +1236,7 @@ private fun CourtZoneBox(
     isDrillActive: Boolean,
     onClick: () -> Unit
 ) {
+    val naming = cornerNaming()
     val backgroundColor = when {
         isFake -> MaterialTheme.colorScheme.error
         isActive -> MaterialTheme.colorScheme.primary
@@ -1216,7 +1264,7 @@ private fun CourtZoneBox(
             .clip(RoundedCornerShape(8.dp))
             .semantics(mergeDescendants = true) {
                 contentDescription = buildString {
-                    append(direction.displayName)
+                    append(naming.name(direction))
                     when {
                         isFake -> append(", fake direction")
                         isActive -> append(", active drill target")
@@ -1245,13 +1293,13 @@ private fun CourtZoneBox(
         ) {
             Column {
                 Text(
-                    text = direction.displayName,
+                    text = naming.name(direction),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (isActive || isSelected) FontWeight.Bold else FontWeight.Normal,
                     color = contentColor
                 )
                 Text(
-                    text = direction.shortLabel,
+                    text = naming.shortName(direction),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentColor.copy(alpha = 0.8f)
                 )
@@ -1260,7 +1308,7 @@ private fun CourtZoneBox(
             if (isActive) {
                 Icon(
                     imageVector = Icons.Default.ArrowUpward,
-                    contentDescription = "Direction arrow toward ${direction.displayName}",
+                    contentDescription = "Direction arrow toward ${naming.name(direction)}",
                     modifier = Modifier
                         .size(24.dp)
                         .rotate(direction.rotationDegrees),
@@ -1341,10 +1389,10 @@ private fun DirectionCustomizationCard(
                 PresetChip("All 6", isDrillActive, selectedDirections == CourtDirection.ALL) {
                     onSelectPreset(CourtDirection.ALL)
                 }
-                PresetChip("Left Side Only", isDrillActive, selectedDirections == CourtDirection.LEFT_SIDE) {
+                PresetChip(sideLabel(0), isDrillActive, selectedDirections == CourtDirection.LEFT_SIDE) {
                     onSelectPreset(CourtDirection.LEFT_SIDE)
                 }
-                PresetChip("Right Side Only", isDrillActive, selectedDirections == CourtDirection.RIGHT_SIDE) {
+                PresetChip(sideLabel(1), isDrillActive, selectedDirections == CourtDirection.RIGHT_SIDE) {
                     onSelectPreset(CourtDirection.RIGHT_SIDE)
                 }
                 PresetChip("4 Corners", isDrillActive, selectedDirections == CourtDirection.FOUR_CORNERS) {
@@ -1375,13 +1423,14 @@ private fun DirectionCustomizationCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val naming = cornerNaming()
                 CourtDirection.entries.forEach { direction ->
                     val isChecked = selectedDirections.contains(direction)
                     FilterChip(
                         selected = isChecked,
                         onClick = { if (!isDrillActive) onToggleDirection(direction) },
                         enabled = !isDrillActive,
-                        label = { Text(direction.displayName) },
+                        label = { Text(naming.name(direction)) },
                         leadingIcon = if (isChecked) {
                             {
                                 Icon(
@@ -1396,6 +1445,14 @@ private fun DirectionCustomizationCard(
             }
         }
     }
+}
+
+/** "Left Side Only", or "Backhand Side Only" with forehand/backhand labels. */
+@Composable
+private fun sideLabel(col: Int): String {
+    val naming = cornerNaming()
+    val corner = CourtDirection.entries.first { it.col == col }
+    return "${naming.name(corner).substringAfter('-')} Side Only"
 }
 
 @Composable

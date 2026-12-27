@@ -38,7 +38,8 @@ private const val MIT = "MIT License"
 
 /** MIT requires shipping the copyright notices and licence text with the app. */
 private const val MIT_LICENCE_TEXT =
-    "SLF4J API: Copyright (c) 2004-2023 QOS.ch. All rights reserved.\n" +
+    "QRose: Copyright (c) 2023 Alexander Zhirkevich\n" +
+        "SLF4J API: Copyright (c) 2004-2023 QOS.ch. All rights reserved.\n" +
         "kotlin-codepoints: Copyright (c) 2023 cketti\n\n" +
         "Permission is hereby granted, free of charge, to any person obtaining a copy of this software and " +
         "associated documentation files (the \"Software\"), to deal in the Software without restriction, " +
@@ -79,6 +80,11 @@ val openSourceLicences = listOf(
     OpenSourceLicence("URLEncoder", "Erik C. Thauvin", APACHE_2, "https://github.com/ethauvin/urlencoder"),
     OpenSourceLicence("Guava (ListenableFuture)", "Google", APACHE_2, "https://github.com/google/guava"),
     OpenSourceLicence("JSpecify", "The JSpecify Authors", APACHE_2, "https://github.com/jspecify/jspecify"),
+    OpenSourceLicence("QRose", "Alexander Zhirkevich", MIT, "https://github.com/alexzhirkevich/qrose"),
+    OpenSourceLicence(
+        "Google Play services (code scanner)", "Google", "Android Software Development Kit License",
+        "https://developer.android.com/studio/terms"
+    ),
     OpenSourceLicence("SLF4J API", "QOS.ch", MIT, "https://github.com/qos-ch/slf4j"),
     // Copied into SnakeYAML Engine KMP rather than being a dependency of its own.
     OpenSourceLicence("kotlin-codepoints", "cketti", MIT, "https://github.com/cketti/kotlin-codepoints"),
