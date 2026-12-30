@@ -10,15 +10,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +42,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 private fun practiceClipsViewModel(): PracticeClipsViewModel =
     viewModel(key = "practice-clips") { PracticeClipsViewModel() }
 
+/** My Form Videos: record or upload a clip, and the list of clips. */
 @Composable
 fun PracticeClipsScreen(
     onBack: () -> Unit,
@@ -64,7 +60,7 @@ fun PracticeClipsScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { ClipHeader(PRACTICE_CLIPS_DESTINATION, onBack) }
+        item { ScreenHeader(PRACTICE_CLIPS_DESTINATION, onBack) }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -113,10 +109,8 @@ fun PracticeClipsScreen(
         }
         if (viewModel.clips.isEmpty()) {
             item {
-                Text(
-                    "No clips yet. Record or upload a smash, serve or footwork pattern to review your technique.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                MutedText(
+                    "No clips yet. Record or upload a smash, serve or footwork pattern to review your technique."
                 )
             }
         }
@@ -133,21 +127,16 @@ fun PracticeClipsScreen(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(clip.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(clipSubtitle(clip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MutedText(clipSubtitle(clip), style = MaterialTheme.typography.bodySmall)
                     }
-                    // Decorative chevron; the card's click label already describes the action.
-                    Text(
-                        "›",
-                        modifier = Modifier.clearAndSetSemantics {},
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Chevron(MaterialTheme.typography.headlineMedium)
                 }
             }
         }
     }
 }
 
+/** One clip with its review tools, and rename, tag and delete. */
 @Composable
 fun PracticeClipDetailScreen(
     clipId: String,
@@ -177,7 +166,7 @@ fun PracticeClipDetailScreen(
             Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            ClipHeader("Practice clip", onBack)
+            ScreenHeader("Practice clip", onBack)
             if (viewModel.loaded) Text("This clip is no longer available.", style = MaterialTheme.typography.bodyLarge)
         }
         return
@@ -188,7 +177,7 @@ fun PracticeClipDetailScreen(
         clip = clip,
         onReviewChange = { viewModel.saveReview(clip.id, it) },
         message = viewModel.reviewMessage,
-        header = { ClipHeader(clip.title, onBack) }
+        header = { ScreenHeader(clip.title, onBack) }
     ) {
         ControlSection("Compare") {
             Text(
@@ -199,7 +188,7 @@ fun PracticeClipDetailScreen(
             ControlButton("Compare with another clip", { choosingOther = true }, enabled = others.isNotEmpty())
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(clipSubtitle(clip), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MutedText(clipSubtitle(clip))
             if (clip.tag.isNotBlank()) {
                 Text("Tag: ${clip.tag}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
@@ -285,17 +274,10 @@ private fun EditClipDialog(clip: PracticeClip, onDismiss: () -> Unit, onSave: (S
     )
 }
 
-@Composable
-private fun ClipHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppBackButton(onClick = onBack)
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    }
-}
-
+/** "Recorded • 3 Nov 2026 • Smash • 12.4 MB". */
 internal fun clipSubtitle(clip: PracticeClip): String = buildList {
     add(clip.source.label)
-    add(PracticeClipStore.formatDate(clip.createdAtMillis))
+    add(formatDateTime(clip.createdAtMillis))
     if (clip.tag.isNotBlank()) add(clip.tag)
     if (clip.sizeBytes > 0) add(PracticeClipRules.formatSize(clip.sizeBytes))
 }.joinToString(" • ")

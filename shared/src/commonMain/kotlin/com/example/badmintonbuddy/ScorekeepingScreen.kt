@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
@@ -31,7 +30,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -78,6 +76,7 @@ fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeepi
     )
 }
 
+/** Start Match: the live scoreboard, its setup, and voice scoring. */
 @Composable
 fun ScorekeepingScreen(
     onBack: () -> Unit,
@@ -112,10 +111,7 @@ fun ScorekeepingScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppBackButton(onClick = onBack)
-                Text("Start Match", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
+            ScreenHeader("Start Match", onBack)
         }
 
         // Optional setup: defaults (singles, default names) let scoring start immediately.
@@ -245,10 +241,9 @@ fun ScorekeepingScreen(
         }
         if (viewModel.currentRecordId != null) {
             item {
-                Text(
+                MutedText(
                     "✓ Saved to match history after each set",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
         }
@@ -257,10 +252,9 @@ fun ScorekeepingScreen(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Match settings", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Text(
+                    MutedText(
                         "Changing the format, sets or points starts a new match.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                     val format = config.format
                     val showCustom = format == ScoringFormat.CUSTOM || customOpen
@@ -276,10 +270,9 @@ fun ScorekeepingScreen(
                             )
                         }
                     }
-                    Text(
+                    MutedText(
                         formatDescription(config),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                     if (showCustom) {
                         HorizontalDivider()
@@ -308,11 +301,10 @@ fun ScorekeepingScreen(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text("Win by 2 points", style = MaterialTheme.typography.bodyLarge)
-                                Text(
+                                MutedText(
                                     if (config.winByTwo) "Set ends at ${config.pointCap} at the latest"
                                     else "First to ${config.targetPoints} wins the set",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                             Switch(checked = config.winByTwo, onCheckedChange = null)
@@ -325,11 +317,10 @@ fun ScorekeepingScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Interval and end-change prompts", style = MaterialTheme.typography.bodyLarge)
-                            Text(
+                            MutedText(
                                 "Interval at ${config.intervalPoint}, change ends between games and at ${config.intervalPoint} " +
                                     "in the deciding game, 2-minute break between games",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                style = MaterialTheme.typography.bodySmall
                             )
                         }
                         Switch(checked = promptsOn, onCheckedChange = null)
@@ -396,7 +387,7 @@ private fun MatchPromptBanner(prompt: MatchPrompt, onDismiss: () -> Unit) {
         interval -> "Interval"
         else -> "Game over: change ends"
     }
-    val timer = if (secondsLeft > 0) "${secondsLeft / 60}:${(secondsLeft % 60).toString().padStart(2, '0')}" else "Time's up"
+    val timer = if (secondsLeft > 0) formatDuration(secondsLeft) else "Time's up"
     Card(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
@@ -574,11 +565,10 @@ private fun CourtPositionsDiagram(score: MatchScore, names: PlayerNames) {
                 }
             }
             Text(names.team(near, type), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text(
+            MutedText(
                 if (type == MatchType.SINGLES) "Even score: serve from the right. Odd: from the left."
                 else "Serving side wins: server switches courts. Receiving side wins: no one moves and they serve.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }
@@ -602,10 +592,9 @@ private fun NamesDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
+                MutedText(
                     "Optional. Leave blank to use the default.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall
                 )
                 fields.forEach { (index, side) ->
                     val placeholder = PlayerNames().player(side, index % 2, type)

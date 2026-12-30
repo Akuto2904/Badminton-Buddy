@@ -151,15 +151,7 @@ private fun PatternBuilder(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "header") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppBackButton(onClick = leave)
-                Text(
-                    title,
-                    Modifier.padding(start = 12.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            ScreenHeader(title, leave)
         }
         item(key = "name") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

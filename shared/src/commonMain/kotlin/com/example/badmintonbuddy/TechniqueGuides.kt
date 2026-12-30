@@ -19,6 +19,7 @@ data class TechniqueGuide(
     }.joinToString("\n")
 }
 
+/** The written guides, which work offline. */
 object TechniqueGuides {
     val all: List<TechniqueGuide> = listOf(
         TechniqueGuide(

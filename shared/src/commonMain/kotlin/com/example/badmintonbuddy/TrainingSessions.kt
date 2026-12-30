@@ -131,8 +131,7 @@ data class TrainingSessionDetail(
                 hasDetails = detailed,
                 activeSeconds = row.activeSeconds.takeIf { detailed },
                 goalDescription = if (detailed) goalDescription(row) else null,
-                directions = row.directionsCsv.split(',')
-                    .mapNotNull { name -> CourtDirection.entries.firstOrNull { it.name == name } },
+                directions = CourtDirection.decode(row.directionsCsv),
                 fakeCuesEnabled = (row.fakeCuesEnabled != 0L).takeIf { detailed },
                 sensorActive = sensor.takeIf { detailed },
                 movementPulses = row.movementPulses.toInt().takeIf { detailed && sensor },

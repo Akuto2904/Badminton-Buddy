@@ -22,6 +22,7 @@ data class DrillPattern(
     fun sameDrill(other: DrillPattern) = name == other.name && description == other.description && steps == other.steps
 }
 
+/** Limits, checks and the stored form of footwork patterns. */
 object PatternRules {
     const val VERSION = 1
     const val MAX_STEPS = 60

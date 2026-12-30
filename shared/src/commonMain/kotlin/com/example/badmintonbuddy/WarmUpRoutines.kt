@@ -27,6 +27,7 @@ data class WarmUpRoutine(
     val totalSeconds: Int get() = exercises.sumOf { it.timerSeconds }
 }
 
+/** The built-in warm-up and cool-down. */
 object WarmUpRoutines {
     val dynamicWarmUp = WarmUpRoutine(
         phase = RoutinePhase.WARM_UP,

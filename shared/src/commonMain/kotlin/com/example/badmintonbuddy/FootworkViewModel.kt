@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 // STATE DATA CLASSES
 // ============================================================================
 
+/** How a drill is set up. Changed on the Footwork screen and read by [DrillSessionController]. */
 data class DrillConfig(
     val goalMode: DrillGoalMode = DrillGoalMode.REPS,
     val targetReps: Int = 20,
@@ -66,6 +67,7 @@ val QUICK_START_DRILL = DrillConfig(
     selectedDirections = CourtDirection.ALL
 )
 
+/** What the running (or just finished) drill is doing. */
 data class DrillSessionState(
     val isDrillActive: Boolean = false,
     val isResting: Boolean = false,
@@ -101,6 +103,7 @@ data class DrillSessionState(
     val movesPerMinute: Float? = null
 )
 
+/** The setup and the running drill together, as the Footwork screens draw them. */
 data class FootworkUiState(
     val config: DrillConfig = DrillConfig(),
     val session: DrillSessionState = DrillSessionState()
@@ -231,11 +234,7 @@ class FootworkViewModel(
 /** The setup saved in this preset, on top of [base]. Unknown names from older data fall back to defaults. */
 internal fun SavedDrillPreset.toDrillConfig(base: DrillConfig = DrillConfig()): DrillConfig {
     val mode = runCatching { DrillGoalMode.valueOf(goalMode) }.getOrDefault(DrillGoalMode.REPS)
-    val directions = directionsCsv
-        .split(",")
-        .mapNotNull { token -> runCatching { CourtDirection.valueOf(token.trim()) }.getOrNull() }
-        .toSet()
-        .ifEmpty { CourtDirection.ALL }
+    val directions = CourtDirection.decode(directionsCsv).toSet().ifEmpty { CourtDirection.ALL }
     return base.copy(
         goalMode = mode,
         targetReps = targetReps.toInt().coerceAtLeast(1),

@@ -2,11 +2,9 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,13 +77,7 @@ internal fun ClipCompareScreen(first: PracticeClip, second: PracticeClip, onClos
     } else null
 
     val header: @Composable () -> Unit = {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppBackButton(onClick = onClose)
-            Text(
-                "Compare clips", Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
-            )
-        }
+        ScreenHeader("Compare clips", onClose)
     }
     val options: @Composable ColumnScope.(ComparePlayback?) -> Unit = { playback ->
         if (playback != null) SharedControls(playback, speed, { speed = it }, repeat, { repeat = it })
@@ -363,9 +354,8 @@ private fun SharedControls(
         )
         SpeedPicker(speed, onSpeed)
         ToggleRow("Repeat", repeat, onRepeat)
-        Text(
-            "Comparisons play without sound.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        MutedText(
+            "Comparisons play without sound."
         )
     }
 }

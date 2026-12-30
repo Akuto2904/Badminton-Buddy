@@ -9,15 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +107,7 @@ val badmintonRuleSections = listOf(
     )
 )
 
+/** Badminton Rules: short answers on lines, serves and faults, which can be read aloud. */
 @Composable
 fun RulesScreen(onBack: () -> Unit) {
     val readAloud = rememberReadAloudController()
@@ -121,15 +117,10 @@ fun RulesScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppBackButton(onClick = onBack)
-                Text(RULES_DESTINATION, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
-            Text(
+            ScreenHeader(RULES_DESTINATION, onBack)
+            MutedText(
                 "Quick answers to the BWF Laws players check most. For tournaments, the official BWF Laws of Badminton apply.",
-                modifier = Modifier.padding(top = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.padding(top = 4.dp)
             )
             ReadAloudButton(
                 controller = readAloud,

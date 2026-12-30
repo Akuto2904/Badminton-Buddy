@@ -265,8 +265,7 @@ private fun CueSwitch(title: String, detail: String, checked: Boolean, onChange:
 }
 
 @Composable
-private fun Hint(text: String) =
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Hint(text: String) = MutedText(text, style = MaterialTheme.typography.bodySmall)
 
 @Composable
 private fun Warning(text: String) = Text(

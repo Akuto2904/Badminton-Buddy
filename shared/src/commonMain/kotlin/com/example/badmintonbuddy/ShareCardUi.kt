@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -55,9 +54,7 @@ fun ShareDrillButton(session: TrainingSessionDetail) {
     val tz = UtcOffsetAt.device
     val repository = DatabaseProvider.repository
     // Null until loaded, so the card can't be shared before its streak is known.
-    val activity by remember(repository) {
-        repository?.observeActivityTimes()?.map<List<Long>, List<Long>?> { it } ?: flowOf(emptyList())
-    }.collectAsState(initial = null)
+    val activity by rememberStored(null, whenClosed = emptyList()) { observeActivityTimes().map<List<Long>, List<Long>?> { it } }
     val playerName by SettingsRepository.playerName.collectAsState()
     val name = playerName.trim().takeUnless { it.isEmpty() || it == SettingsStore.DEFAULT_PLAYER_NAME }
     val streak = activity?.let { ShareCards.streakOn(session.completedAtMillis, it, tz) } ?: return

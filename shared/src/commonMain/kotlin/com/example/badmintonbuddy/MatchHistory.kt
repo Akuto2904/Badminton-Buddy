@@ -147,6 +147,7 @@ data class HeadToHeadRecord(
     val matchesPlayed: Int get() = matchesWonX + matchesWonY + levelMatches + inProgress
 }
 
+/** Totals matches, sets and points for each pair of opponents. */
 object HeadToHead {
     /**
      * Identity of one side, ignoring case, spacing and (in doubles) partner order, so "Lin & Chen"
@@ -236,12 +237,12 @@ class MatchHistoryRepository internal constructor(
                     nameA1 = n[0], nameA2 = n[1], nameB1 = n[2], nameB2 = n[3],
                     targetPoints = config.targetPoints.toLong(),
                     bestOf = config.bestOf.toLong(),
-                    winByTwo = if (config.winByTwo) 1L else 0L,
+                    winByTwo = config.winByTwo.toDbLong(),
                     setsA = score.setsA.toLong(),
                     setsB = score.setsB.toLong(),
                     setScores = sets,
                     status = status,
-                    id = id!!
+                    id = id
                 )
                 id
             } else {
@@ -252,7 +253,7 @@ class MatchHistoryRepository internal constructor(
                     nameA1 = n[0], nameA2 = n[1], nameB1 = n[2], nameB2 = n[3],
                     targetPoints = config.targetPoints.toLong(),
                     bestOf = config.bestOf.toLong(),
-                    winByTwo = if (config.winByTwo) 1L else 0L,
+                    winByTwo = config.winByTwo.toDbLong(),
                     setsA = score.setsA.toLong(),
                     setsB = score.setsB.toLong(),
                     setScores = sets,

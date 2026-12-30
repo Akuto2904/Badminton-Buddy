@@ -68,16 +68,16 @@ expect object PracticeClipStore {
     suspend fun delete(id: String)
     /** Removes every clip and the index; used by "Reset all app data". */
     suspend fun deleteAll()
-    /** Local date/time label for a clip timestamp. */
-    fun formatDate(millis: Long): String
 }
 
+/** How recording a clip with the camera app ended. */
 sealed interface ClipCaptureResult {
     data class Saved(val clip: PracticeClip) : ClipCaptureResult
     data object Cancelled : ClipCaptureResult
     data class Failed(val message: String) : ClipCaptureResult
 }
 
+/** Starts recording or uploading a clip, or says why it can't. */
 class ClipRecorder(
     /** Null when recording is possible; otherwise a user-facing reason it is not. */
     val unavailableReason: String?,
@@ -164,22 +164,6 @@ object PracticeClipRules {
 
     private val indexJson = Json { ignoreUnknownKeys = true }
     private val indexSerializer = ListSerializer(PracticeClip.serializer())
-
-    /** UTC "d Mon yyyy" fallback for platforms without a local date formatter. */
-    fun formatUtcDate(millis: Long): String {
-        // Civil-from-days (Howard Hinnant), valid for all positive epoch days used here.
-        val z = millis.floorDiv(86_400_000L) + 719_468
-        val era = z.floorDiv(146_097)
-        val doe = z - era * 146_097
-        val yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        val mp = (5 * doy + 2) / 153
-        val day = doy - (153 * mp + 2) / 5 + 1
-        val month = if (mp < 10) mp + 3 else mp - 9
-        val year = yoe + era * 400 + if (month <= 2) 1 else 0
-        val names = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-        return "$day ${names[(month - 1).toInt()]} $year"
-    }
 
     fun formatSize(bytes: Long): String = when {
         bytes >= 1_048_576 -> "${(bytes * 10 / 1_048_576) / 10.0} MB"

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +23,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @Composable
@@ -54,15 +51,7 @@ private fun SharePage(title: String, onBack: () -> Unit, content: @Composable Co
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AppBackButton(onClick = onBack)
-            Text(
-                title,
-                Modifier.padding(start = 12.dp).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        ScreenHeader(title, onBack)
         content()
     }
 }
@@ -159,12 +148,8 @@ internal fun ImportDrillScreen(
     onUsePreset: (DrillConfig) -> Unit
 ) {
     val repository = DatabaseProvider.repository
-    val patterns by remember(repository) {
-        repository?.patterns?.observeAll() ?: flowOf(emptyList())
-    }.collectAsState(emptyList())
-    val presets by remember(repository) {
-        repository?.observeDrillPresets() ?: flowOf(emptyList())
-    }.collectAsState(emptyList())
+    val patterns by rememberStored(emptyList()) { this.patterns.observeAll() }
+    val presets by rememberStored(emptyList()) { observeDrillPresets() }
     val clipboard = LocalClipboardManager.current
     val focused = LocalWindowInfo.current.isWindowFocused
     val scope = rememberCoroutineScope()

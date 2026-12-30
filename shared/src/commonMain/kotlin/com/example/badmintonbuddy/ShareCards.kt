@@ -25,6 +25,7 @@ data class ShareCard(
 
 const val SHARE_APP_NAME = "Badminton Buddy"
 
+/** What a shared result card says, for a drill or a match. [ShareCardImage] draws it. */
 object ShareCards {
     /** [playerName] is only given when "Include my name" is ticked. */
     fun drill(session: TrainingSessionDetail, streakDays: Int, playerName: String?, tz: UtcOffsetAt): ShareCard = ShareCard(
@@ -93,7 +94,7 @@ object ShareCards {
 
     private fun date(millis: Long, tz: UtcOffsetAt): String {
         val day = LocalDays.epochDay(millis, tz)
-        return "${LocalDays.dayMonth(day)} ${LocalDays.civil(day).year}"
+        return LocalDays.fullDate(day)
     }
 
     private fun count(n: Int, noun: String) = "$n $noun${if (n == 1) "" else "s"}"

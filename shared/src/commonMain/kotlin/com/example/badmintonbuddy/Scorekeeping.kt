@@ -66,6 +66,7 @@ data class ServiceState(
     val receivingSide: Side get() = servingSide.other
 }
 
+/** The format of a match: points per game, best of, and win-by-two. */
 data class ScoreConfig(
     /** 1 or 3 sets. */
     val bestOf: Int = 3,
@@ -190,6 +191,7 @@ data class MatchScore(
         }
 }
 
+/** BWF scoring as pure functions: a rally in, the next score out. */
 object ScoreRules {
     fun setWinner(pointsA: Int, pointsB: Int, config: ScoreConfig): Side? {
         val target = config.targetPoints

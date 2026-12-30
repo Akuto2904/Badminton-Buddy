@@ -73,9 +73,9 @@ class DrillHistoryRepository private constructor(
                 activeSeconds = extras.activeSeconds.coerceAtLeast(0),
                 targetReps = extras.targetReps.toLong(),
                 targetDurationSeconds = extras.targetDurationSeconds.toLong(),
-                directionsCsv = CourtDirection.entries.filter { it in extras.directions }.joinToString(",") { it.name },
-                fakeCuesEnabled = if (extras.fakeCuesEnabled) 1L else 0L,
-                sensorActive = if (extras.sensorActive) 1L else 0L,
+                directionsCsv = CourtDirection.encode(CourtDirection.entries.filter { it in extras.directions }),
+                fakeCuesEnabled = extras.fakeCuesEnabled.toDbLong(),
+                sensorActive = extras.sensorActive.toDbLong(),
                 movementPulses = extras.movementPulses.coerceAtLeast(0).toLong(),
                 measuredMoves = (speed?.moves ?: 0).toLong(),
                 averageSpeedMs = speed?.averageMs?.toDouble(),
@@ -147,7 +147,6 @@ class DrillHistoryRepository private constructor(
     ) { drills, matches -> drills + matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) } }
 
     suspend fun saveDrillPreset(name: String, config: DrillConfig) {
-        val directionsCsv = config.selectedDirections.joinToString(",") { it.name }
         withContext(Dispatchers.Default) {
             queries.insertDrillPreset(
                 name = name,
@@ -156,12 +155,12 @@ class DrillHistoryRepository private constructor(
                 targetDurationSeconds = config.targetDurationSeconds.toLong(),
                 totalSets = config.totalSets.toLong(),
                 intervalSeconds = config.intervalSeconds.toDouble(),
-                directionsCsv = directionsCsv,
-                fakeCuesEnabled = if (config.fakeCuesEnabled) 1L else 0L,
+                directionsCsv = CourtDirection.encode(config.selectedDirections),
+                fakeCuesEnabled = config.fakeCuesEnabled.toDbLong(),
                 fakeDurationMs = config.fakeDurationMs,
-                fakeVarianceEnabled = if (config.fakeVarianceEnabled) 1L else 0L,
+                fakeVarianceEnabled = config.fakeVarianceEnabled.toDbLong(),
                 fakeVarianceMs = config.fakeVarianceMs,
-                movementVarianceEnabled = if (config.movementVarianceEnabled) 1L else 0L,
+                movementVarianceEnabled = config.movementVarianceEnabled.toDbLong(),
                 movementVarianceSeconds = config.movementVarianceSeconds.toDouble()
             )
         }
@@ -293,69 +292,9 @@ class DrillHistoryRepository private constructor(
     suspend fun backupSnapshot(): BackupData = withContext(Dispatchers.Default) {
         database.transactionWithResult {
             BackupData(
-                drills = queries.selectAllDrills().executeAsList().map { d ->
-                    BackupDrill(
-                        completedAtMillis = d.completedAtMillis,
-                        goalMode = d.goalMode,
-                        totalSets = d.totalSets,
-                        totalReps = d.totalReps,
-                        paceSeconds = d.paceSeconds,
-                        zonesCount = d.zonesCount,
-                        detailVersion = d.detailVersion,
-                        activeSeconds = d.activeSeconds,
-                        targetReps = d.targetReps,
-                        targetDurationSeconds = d.targetDurationSeconds,
-                        directionsCsv = d.directionsCsv,
-                        fakeCuesEnabled = d.fakeCuesEnabled != 0L,
-                        sensorActive = d.sensorActive != 0L,
-                        movementPulses = d.movementPulses,
-                        measuredMoves = d.measuredMoves,
-                        averageSpeedMs = d.averageSpeedMs,
-                        topSpeedMs = d.topSpeedMs,
-                        directionSpeeds = d.directionSpeeds,
-                        reactionMedianMs = d.reactionMedianMs,
-                        reactionBestMs = d.reactionBestMs,
-                        reactionValid = d.reactionValid,
-                        reactionAnticipated = d.reactionAnticipated,
-                        reactionMissed = d.reactionMissed,
-                        directionReactions = d.directionReactions,
-                        fakesShown = d.fakesShown,
-                        fakesFooled = d.fakesFooled
-                    )
-                },
-                matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { m ->
-                    BackupMatch(
-                        createdAtMillis = m.createdAtMillis,
-                        updatedAtMillis = m.updatedAtMillis,
-                        matchType = m.matchType,
-                        nameA1 = m.nameA1, nameA2 = m.nameA2, nameB1 = m.nameB1, nameB2 = m.nameB2,
-                        targetPoints = m.targetPoints,
-                        bestOf = m.bestOf,
-                        winByTwo = m.winByTwo != 0L,
-                        setsA = m.setsA,
-                        setsB = m.setsB,
-                        setScores = m.setScores,
-                        status = m.status,
-                        editedAtMillis = m.editedAtMillis
-                    )
-                },
-                presets = queries.selectAllDrillPresets().executeAsList().map { p ->
-                    BackupPreset(
-                        name = p.name,
-                        goalMode = p.goalMode,
-                        targetReps = p.targetReps,
-                        targetDurationSeconds = p.targetDurationSeconds,
-                        totalSets = p.totalSets,
-                        intervalSeconds = p.intervalSeconds,
-                        directionsCsv = p.directionsCsv,
-                        fakeCuesEnabled = p.fakeCuesEnabled != 0L,
-                        fakeDurationMs = p.fakeDurationMs,
-                        fakeVarianceEnabled = p.fakeVarianceEnabled != 0L,
-                        fakeVarianceMs = p.fakeVarianceMs,
-                        movementVarianceEnabled = p.movementVarianceEnabled != 0L,
-                        movementVarianceSeconds = p.movementVarianceSeconds
-                    )
-                },
+                drills = queries.selectAllDrills().executeAsList().map { it.toBackup() },
+                matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { it.toBackup() },
+                presets = queries.selectAllDrillPresets().executeAsList().map { it.toBackup() },
                 bookmarks = queries.selectAllTrainingSections().executeAsList().map { b ->
                     BackupBookmark(b.sectionId, b.category, b.title, b.subtitle)
                 },
@@ -393,70 +332,16 @@ class DrillHistoryRepository private constructor(
             var rows = 0
             // Oldest first, so autoincrement ids follow the original order.
             plan.drills.sortedBy { it.completedAtMillis }.forEach { d ->
-                queries.insertDrillWithDetails(
-                    completedAtMillis = d.completedAtMillis,
-                    goalMode = d.goalMode,
-                    totalSets = d.totalSets,
-                    totalReps = d.totalReps,
-                    paceSeconds = d.paceSeconds,
-                    zonesCount = d.zonesCount,
-                    detailVersion = d.detailVersion,
-                    activeSeconds = d.activeSeconds,
-                    targetReps = d.targetReps,
-                    targetDurationSeconds = d.targetDurationSeconds,
-                    directionsCsv = d.directionsCsv,
-                    fakeCuesEnabled = if (d.fakeCuesEnabled) 1L else 0L,
-                    sensorActive = if (d.sensorActive) 1L else 0L,
-                    movementPulses = d.movementPulses,
-                    measuredMoves = d.measuredMoves,
-                    averageSpeedMs = d.averageSpeedMs,
-                    topSpeedMs = d.topSpeedMs,
-                    directionSpeeds = d.directionSpeeds,
-                    reactionMedianMs = d.reactionMedianMs,
-                    reactionBestMs = d.reactionBestMs,
-                    reactionValid = d.reactionValid,
-                    reactionAnticipated = d.reactionAnticipated,
-                    reactionMissed = d.reactionMissed,
-                    directionReactions = d.directionReactions,
-                    fakesShown = d.fakesShown,
-                    fakesFooled = d.fakesFooled
-                )
+                queries.insertBackup(d)
                 afterRow(++rows)
             }
             plan.matches.sortedBy { it.createdAtMillis }.forEach { m ->
-                database.matchHistoryQueries.insertMatch(
-                    createdAtMillis = m.createdAtMillis,
-                    updatedAtMillis = m.updatedAtMillis,
-                    matchType = m.matchType,
-                    nameA1 = m.nameA1, nameA2 = m.nameA2, nameB1 = m.nameB1, nameB2 = m.nameB2,
-                    targetPoints = m.targetPoints,
-                    bestOf = m.bestOf,
-                    winByTwo = if (m.winByTwo) 1L else 0L,
-                    setsA = m.setsA,
-                    setsB = m.setsB,
-                    setScores = m.setScores,
-                    status = m.status,
-                    editedAtMillis = m.editedAtMillis
-                )
+                database.matchHistoryQueries.insertBackup(m)
                 afterRow(++rows)
             }
             // Presets list newest first (ORDER BY id DESC), so insert in reverse to keep their order.
             plan.presets.asReversed().forEach { p ->
-                queries.insertDrillPreset(
-                    name = p.name,
-                    goalMode = p.goalMode,
-                    targetReps = p.targetReps,
-                    targetDurationSeconds = p.targetDurationSeconds,
-                    totalSets = p.totalSets,
-                    intervalSeconds = p.intervalSeconds,
-                    directionsCsv = p.directionsCsv,
-                    fakeCuesEnabled = if (p.fakeCuesEnabled) 1L else 0L,
-                    fakeDurationMs = p.fakeDurationMs,
-                    fakeVarianceEnabled = if (p.fakeVarianceEnabled) 1L else 0L,
-                    fakeVarianceMs = p.fakeVarianceMs,
-                    movementVarianceEnabled = if (p.movementVarianceEnabled) 1L else 0L,
-                    movementVarianceSeconds = p.movementVarianceSeconds
-                )
+                queries.insertBackup(p)
                 afterRow(++rows)
             }
             plan.bookmarks.asReversed().forEach { b ->
@@ -489,6 +374,7 @@ class DrillHistoryRepository private constructor(
     }
 }
 
+/** Everything the Progress screen reads from the database. */
 data class ProgressData(
     val sessions: List<TrainingSessionDetail>,
     val matches: List<SavedMatch>,
@@ -498,11 +384,16 @@ data class ProgressData(
     val latestPaceSeconds: Float?
 )
 
+/** YouTube results saved for one category, and when they were fetched. */
 data class CachedTutorials(
     val videos: List<YouTubeVideoItem>,
     val cachedAtMillis: Long
 )
 
+/**
+ * Holds the one [DrillHistoryRepository] for the app. Screens read it through [rememberStored]. It is null
+ * until [init] has run at startup.
+ */
 object DatabaseProvider {
     var repository: DrillHistoryRepository? = null
         private set

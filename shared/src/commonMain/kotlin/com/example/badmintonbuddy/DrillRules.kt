@@ -72,6 +72,7 @@ internal object DrillRules {
         )
 }
 
+/** Every timing rule of a drill, as pure functions the tests can check. */
 internal object DrillTiming {
     const val MIN_MOVEMENT_VARIANCE_SECONDS = 0.05f
     const val MAX_MOVEMENT_VARIANCE_SECONDS = 0.5f

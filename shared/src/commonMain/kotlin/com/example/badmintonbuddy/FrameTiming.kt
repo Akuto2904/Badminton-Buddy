@@ -182,6 +182,7 @@ sealed interface DriftFix {
     data object Realign : DriftFix
 }
 
+/** Keeps two compared clips together by nudging the second one's speed. */
 object DriftRules {
     private const val MAX_NUDGE = 0.1f
 
