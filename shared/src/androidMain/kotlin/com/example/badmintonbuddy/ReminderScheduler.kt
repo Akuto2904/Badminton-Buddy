@@ -238,23 +238,12 @@ actual object ReminderScheduler {
         }
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle("Badminton Buddy — Daily Training")
             .setContentText("Time for your daily footwork or technique session.")
             .setAutoCancel(true)
-            .apply {
-                if (launchIntent != null) {
-                    val contentIntent = PendingIntent.getActivity(
-                        context,
-                        REQUEST_CODE + 1,
-                        launchIntent,
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                    setContentIntent(contentIntent)
-                }
-            }
+            .setContentIntent(TabIntents.opening(context, AppTab.TODAY, REQUEST_CODE + 1))
             .build()
 
         try {
