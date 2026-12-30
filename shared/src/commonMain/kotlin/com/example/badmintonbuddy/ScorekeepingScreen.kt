@@ -469,8 +469,9 @@ private fun ScorePanel(
         onClick = onAdd,
         enabled = !finished,
         modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = if (finished) "$label: ${counted(score.sets(side), "set")} won"
-            else "$label: $points points, ${score.sets(side)} sets" + (if (serving) ", serving" else "") + ". Tap to add a point."
+            val sets = counted(score.sets(side), "set")
+            contentDescription = if (finished) "$label: $sets won"
+            else "$label: ${counted(points, "point")}, $sets" + (if (serving) ", serving" else "") + ". Tap to add a point."
         },
         colors = CardDefaults.cardColors(
             containerColor = if (serving) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,

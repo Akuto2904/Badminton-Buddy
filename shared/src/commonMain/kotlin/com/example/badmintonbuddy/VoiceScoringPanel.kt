@@ -269,7 +269,7 @@ private fun MicButton(controller: VoiceScoringController, onClick: () -> Unit, m
     val buttonModifier = modifier
         .heightIn(min = 72.dp)
         .semantics(mergeDescendants = true) {
-            contentDescription = "Voice scoring, $state"
+            contentDescription = "Voice scoring"
             stateDescription = state
             role = Role.Button
         }

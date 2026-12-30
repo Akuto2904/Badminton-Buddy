@@ -214,7 +214,7 @@ private fun DirectionTable(detail: TrainingSessionDetail) {
         "By direction (est.)",
         CourtDirection.entries.mapNotNull { direction ->
             val speed = detail.directionFigures.firstOrNull { it.direction == direction }
-                ?.let { "${it.moves} moves • avg ${formatSpeed(it.averageMs)} • top ${formatSpeed(it.topMs)}" }
+                ?.let { "${counted(it.moves, "move")} • avg ${formatSpeed(it.averageMs)} • top ${formatSpeed(it.topMs)}" }
             val reaction = detail.reactions?.medianFor(direction)?.let { "reaction ${formatReaction(it)}" }
             listOfNotNull(speed, reaction).takeIf { it.isNotEmpty() }?.let { naming.name(direction) to it.joinToString(" • ") }
         }

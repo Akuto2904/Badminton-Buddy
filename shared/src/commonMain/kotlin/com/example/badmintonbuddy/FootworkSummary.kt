@@ -27,8 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -54,9 +54,10 @@ internal fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpee
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = if (isResting) "Movement sensor paused during rest, $pulses movements detected"
-                else "Current speed ${formatSpeed(currentSpeedMs)}, $pulses movements detected"
+            .clearAndSetSemantics {
+                val moves = counted(pulses, "movement")
+                contentDescription = if (isResting) "Movement sensor paused during rest, $moves detected"
+                else "Current speed ${formatSpeed(currentSpeedMs)}, $moves detected"
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -71,8 +72,7 @@ internal fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpee
                 )
         )
         MutedText(
-            text = if (isResting) "Movement sensor paused during rest • $pulses moves"
-            else "Movement sensor • $pulses moves",
+            text = (if (isResting) "Movement sensor paused during rest" else "Movement sensor") + " • ${counted(pulses, "move")}",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.labelMedium
         )
@@ -109,7 +109,7 @@ internal fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: Reac
             SpeedStat(formatSpeed(summary.topMs), "Top speed")
         }
         MutedText(
-            "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
+            "Estimated by your phone's motion sensor from ${counted(summary.moves, "measured move")} (each move's peak speed).",
             style = MaterialTheme.typography.bodySmall
         )
     }
@@ -130,8 +130,8 @@ internal fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: Reac
         SessionMetrics.directionFigures(directions, summary.perDirection).forEach { row ->
             val reaction = reactions?.medianFor(row.direction)?.let(::formatReaction)
             Row(
-                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                    contentDescription = "${naming.name(row.direction)}: ${row.moves} moves, " +
+                modifier = Modifier.fillMaxWidth().clearAndSetSemantics {
+                    contentDescription = "${naming.name(row.direction)}: ${counted(row.moves, "move")}, " +
                         "average ${formatSpeed(row.averageMs)}, top ${formatSpeed(row.topMs)}" +
                         if (reactions != null) ", reaction ${reaction ?: "not measured"}" else ""
                 }
