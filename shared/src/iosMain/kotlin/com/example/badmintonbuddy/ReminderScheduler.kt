@@ -24,6 +24,7 @@ actual object NotificationPermissionHelper {
 
 actual object ReminderScheduler {
     private const val IDENTIFIER = "badminton_buddy_weekly_reminder"
+    private const val PLAN_IDENTIFIER = "badminton_buddy_plan_reminder_"
 
     actual fun setDailyReminderEnabled(
         enabled: Boolean,
@@ -53,5 +54,29 @@ actual object ReminderScheduler {
             trigger = trigger
         )
         center.addNotificationRequest(request, withCompletionHandler = null)
+    }
+
+    /** One weekly notification for each chosen day. It can't tell that a day's session is already done. */
+    actual fun setPlanReminder(reminder: PlanReminder?) {
+        val center = UNUserNotificationCenter.currentNotificationCenter()
+        center.removePendingNotificationRequestsWithIdentifiers((0..6).map { PLAN_IDENTIFIER + it })
+        reminder?.weekdays?.forEach { day ->
+            val content = UNMutableNotificationContent().apply {
+                setTitle("Your training plan")
+                setBody(reminder.text)
+                setSound(UNNotificationSound.defaultSound())
+            }
+            val components = NSDateComponents().apply {
+                // Here Sunday is 1.
+                weekday = ((day + 1) % 7 + 1).toLong()
+                hour = (reminder.minuteOfDay / 60).toLong()
+                minute = (reminder.minuteOfDay % 60).toLong()
+            }
+            val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(components, repeats = true)
+            center.addNotificationRequest(
+                UNNotificationRequest.requestWithIdentifier(PLAN_IDENTIFIER + day, content, trigger),
+                withCompletionHandler = null
+            )
+        }
     }
 }

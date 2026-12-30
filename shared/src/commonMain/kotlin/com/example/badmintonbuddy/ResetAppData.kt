@@ -17,8 +17,8 @@ import androidx.compose.ui.Modifier
 import kotlinx.coroutines.launch
 
 /**
- * Erases everything the app stores on this device: training and match history, drill presets and patterns,
- * bookmarks, the tutorial cache, form videos and settings, plus the workouts it wrote to Health
+ * Erases everything the app stores on this device: training and match history, training plans, drill presets
+ * and patterns, bookmarks, the tutorial cache, form videos and settings, plus the workouts it wrote to Health
  * Connect. Settings go last, because clearing them
  * turns onboarding back on, which is what sends the app back to the welcome screen. The automatic
  * backup snapshot is then rewritten (empty), so the next launch doesn't restore what was erased.
@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 suspend fun resetAllAppData() {
     DrillSession.controller.reset()
     DatabaseProvider.repository?.deleteAllData()
+    ReminderScheduler.setPlanReminder(null)
     HealthExport.sync?.onAppDataReset()
     PracticeClipStore.deleteAll()
     SettingsRepository.resetAll()
@@ -59,7 +60,7 @@ fun ResetAppDataRow(onReset: () -> Unit) {
             title = { Text("Reset all app data?") },
             text = {
                 Text(
-                    "This permanently deletes your training and match history, drill presets, patterns, bookmarks, " +
+                    "This permanently deletes your training and match history, training plans, drill presets, patterns, bookmarks, " +
                         "form videos and settings from this device, then returns to the welcome screen. " +
                         (if (healthWorkouts) "Workouts it saved to Health Connect are deleted too. " else "") +
                         "This can't be undone.",
