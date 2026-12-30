@@ -122,7 +122,7 @@ object CuePhrases {
     // --- Warm-up and cool-down ---
 
     private val exercises = WarmUpRoutines.all.flatMap { it.exercises }
-        .associate { it.id to CuePhrase("exercise_${it.id}", it.name.replace("&", "and")) }
+        .associate { it.id to CuePhrase("exercise_${it.id.replace('-', '_')}", it.name.replace("&", "and")) }
     private val routinesDone = RoutinePhase.entries.associateWith { CuePhrase("done_${it.name.lowercase()}", "${it.label} done") }
     val EXERCISE_DONE = CuePhrase("exercise_done", "Done")
 

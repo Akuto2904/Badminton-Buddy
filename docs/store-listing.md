@@ -33,7 +33,7 @@ FOOTWORK DRILLS
 • Pocket mode: keeps running with the screen off, with progress, Pause and End in the notification
 • Today's session, picked from your own results, or a Quick start drill in one tap
 • Optional movement sensing estimates your speed and reaction time, overall and to each corner
-• Smart mode calls your slow corners more often
+• Smart mode calls your weaker corners more often
 
 SCOREKEEPING
 • Singles and doubles, with player names, undo, and who serves from which court
@@ -47,7 +47,7 @@ TECHNIQUE
 • Read Aloud for guides and rules
 
 WARM-UP & COOL-DOWN
-• Guided dynamic warm-ups and post-session stretches with hands-free countdowns
+• Guided dynamic warm-ups and post-session stretches with spoken, hands-free countdowns
 
 FORM VIDEOS
 • Record yourself with the camera, or add a video from your phone

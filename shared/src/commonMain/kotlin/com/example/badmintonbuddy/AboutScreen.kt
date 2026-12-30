@@ -30,8 +30,7 @@ const val CONTACT_EMAIL = "support@example.com"
 
 /** Shown before a training plan starts, and in About. */
 internal const val SAFETY_NOTE =
-    "Stop if something hurts or you feel unwell. If you have an injury or a health condition, ask a doctor before you " +
-        "start. This app gives general training ideas, not medical advice."
+    "Stop if something hurts or you feel unwell. With an injury or a health condition, ask a doctor before you start."
 
 /** An open-source library the app ships, with its licence. */
 data class OpenSourceLicence(val name: String, val owner: String, val licence: String, val url: String)
@@ -150,7 +149,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            TitledCard("Train safely") { Text(SAFETY_NOTE, style = MaterialTheme.typography.bodyMedium) }
+            TitledCard("Train safely") { Text("$SAFETY_NOTE This app gives general training ideas, not medical advice.", style = MaterialTheme.typography.bodyMedium) }
         }
         item {
             TitledCard("Privacy") {

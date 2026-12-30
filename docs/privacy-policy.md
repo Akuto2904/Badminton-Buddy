@@ -66,7 +66,7 @@ backups.**
 
 You can also, if you choose, **export** your form videos to a password-encrypted backup file, or your
 history to a CSV spreadsheet file. These files are saved wherever you pick (for example your Downloads
-folder or a cloud drive). The CSV file is not encrypted. What happens to an exported file after that is
+folder or a cloud drive). The CSV file holds your drills, training plan sessions (with how you said they felt) and matches, and is not encrypted. What happens to an exported file after that is
 up to you and the place you saved it.
 
 ## Health Connect
@@ -74,8 +74,8 @@ up to you and the place you saved it.
 Health Connect is Android's place for health and fitness data on your phone. Saving workouts to it is **off
 until you turn it on** in Settings › Health Connect, and Android asks for your permission first.
 
-- **What is added:** each footwork drill and match you finish, as a badminton workout with a start time, an end
-  time and a general title ("Footwork drill" or "Badminton match"). If you choose "Add my last 30 days", recent
+- **What is added:** each footwork drill, training plan session and match you finish, as a badminton workout with a
+  start time, an end time and a general title ("Footwork drill", "Footwork session" or "Badminton match"). If you choose "Add my last 30 days", recent
   ones are added too. Player names, scores and movement figures are never included.
 - **The app only writes.** It asks only for permission to write exercise and can't read any of your health data.
 - **Where it goes:** straight to Health Connect on your phone, never to us. Other apps you allow in Health

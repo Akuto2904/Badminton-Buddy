@@ -89,7 +89,6 @@ internal fun PlanSetUpScreen(planId: String, onBack: () -> Unit, onStarted: () -
                 MutedText("For ${plan.weeks.size} weeks. Sessions get harder only when you handle them well.")
             }
         }
-        item { TitledCard("Train safely") { Text(SAFETY_NOTE, style = MaterialTheme.typography.bodyMedium) } }
         active?.let { item { MutedText("This takes the place of ${it.plan.title}. Drills you've done stay in your history.") } }
     }
 }
@@ -155,27 +154,31 @@ private fun ScheduleScreen(
 
     Scaffold(
         bottomBar = {
-            Button(
-                onClick = {
-                    saving = true
-                    scope.launch {
-                        val done = planChange { save(it, picked, minute.takeIf { reminderOn }) }
-                        saving = false
-                        failed = !done
-                        if (done) {
-                            if (fit.goalNow != null && matchGoal) SettingsRepository.setWeeklyGoalDays(picked.size)
-                            if (fit.dailyReminder && oneReminder) SettingsRepository.setRemindersEnabled(false)
-                            if (reminderOn) NotificationPermissionHelper.requestPermissionIfNeeded()
-                            onSaved()
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Here rather than in the list, where it could be scrolled past.
+                if (isNew) MutedText(SAFETY_NOTE, style = MaterialTheme.typography.bodySmall)
+                Button(
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            val done = planChange { save(it, picked, minute.takeIf { reminderOn }) }
+                            saving = false
+                            failed = !done
+                            if (done) {
+                                if (fit.goalNow != null && matchGoal) SettingsRepository.setWeeklyGoalDays(picked.size)
+                                if (fit.dailyReminder && oneReminder) SettingsRepository.setRemindersEnabled(false)
+                                if (reminderOn) NotificationPermissionHelper.requestPermissionIfNeeded()
+                                onSaved()
+                            }
                         }
-                    }
-                },
-                enabled = ready && !saving,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 60.dp),
-                shape = RoundedCornerShape(16.dp),
-                // Says what is missing, so it has to stay readable.
-                colors = ButtonDefaults.buttonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
-            ) { Text(if (ready) button else "Pick 2 to 4 days first", style = MaterialTheme.typography.titleMedium) }
+                    },
+                    enabled = ready && !saving,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    // Says what is missing, so it has to stay readable.
+                    colors = ButtonDefaults.buttonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+                ) { Text(if (ready) button else "Pick 2 to 4 days first", style = MaterialTheme.typography.titleMedium) }
+            }
         }
     ) { innerPadding ->
         LazyColumn(

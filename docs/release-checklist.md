@@ -60,8 +60,8 @@ in Play Console is done yet.
       - Health features: tick **Activity and fitness**.
       - Health Connect data types: **Exercise, write only** (`android.permission.health.WRITE_EXERCISE`). No
         read access.
-      - Reason: "When the user turns on 'Save workouts to Health Connect', the app adds each footwork drill or
-        badminton match they finish as a badminton exercise session (start time, end time and a generic title),
+      - Reason: "When the user turns on 'Save workouts to Health Connect', the app adds each footwork drill,
+        training session or badminton match they finish as a badminton exercise session (start time, end time and a generic title),
         so it counts in their fitness history. The app doesn't read any health data."
       - The privacy policy must be live at its public URL first, and `PRIVACY_POLICY_URL` must point to it: the
         Health Connect permission screen links to it through the app. It must cover Health Connect (the draft
