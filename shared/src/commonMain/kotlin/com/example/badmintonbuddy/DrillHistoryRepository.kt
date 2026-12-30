@@ -119,8 +119,15 @@ class DrillHistoryRepository private constructor(
         queries.selectDrillById(id).asFlow().mapToOneOrNull(Dispatchers.Default)
             .map { row -> row?.let(TrainingSessionDetail::from) }
 
-    fun observeTotalSessions(): Flow<Long> =
-        queries.selectTotalSessions().asFlow().mapToOne(Dispatchers.Default)
+    /** All workouts with drills; the drills of a training plan session count as one. */
+    fun observeTotalSessions(): Flow<Long> = combine(
+        queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default), plans.observePlayed()
+    ) { times, played -> PlanWorkouts.count(times, played.map { it.log }).toLong() }
+
+    /** The plan session [logId] with its drills, or null once it or its last drill is gone. */
+    fun observePlanWorkout(logId: Long): Flow<PlanWorkout?> = combine(observeAllDrills(), plans.observePlayed()) { drills, played ->
+        played.firstOrNull { it.log.id == logId }?.let { PlanWorkouts.of(it, drills.map(TrainingSessionDetail::from)) }
+    }.flowOn(Dispatchers.Default)
 
     fun observeLifetimeReps(): Flow<Long> =
         queries.selectTotalLifetimeReps()
@@ -140,13 +147,14 @@ class DrillHistoryRepository private constructor(
             matchQueries.selectMatchesUpdatedSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
             queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
             matchQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default),
-            queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default)
-        ) { drills, matches, drillTimes, matchTimes, latestPace ->
+            combine(queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default), plans.observePlayed(), ::Pair)
+        ) { drills, matches, drillTimes, matchTimes, (latestPace, played) ->
             ProgressData(
                 sessions = drills.map(TrainingSessionDetail::from),
                 matches = matches.map(SavedMatch::from),
                 activityMillis = drillTimes + matchTimes.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) },
-                latestPaceSeconds = latestPace?.toFloat()
+                latestPaceSeconds = latestPace?.toFloat(),
+                planSessions = played.map { it.log }
             )
         }.flowOn(Dispatchers.Default)
     }
@@ -273,6 +281,11 @@ class DrillHistoryRepository private constructor(
 
     suspend fun deleteDrill(id: Long) {
         withContext(Dispatchers.Default) { queries.deleteDrillById(id) }
+    }
+
+    /** All of them or, if one fails, none. */
+    suspend fun deleteDrills(ids: List<Long>) {
+        withContext(Dispatchers.Default) { database.transaction { ids.forEach(queries::deleteDrillById) } }
     }
 
     /** Clears training history only (presets, bookmarks and matches are kept). */
@@ -404,7 +417,9 @@ data class ProgressData(
     /** Every drill and match time (all history), for streaks. */
     val activityMillis: List<Long>,
     /** Pace of the most recent drill; null with no history. */
-    val latestPaceSeconds: Float?
+    val latestPaceSeconds: Float?,
+    /** Their drills count as one workout each. */
+    val planSessions: List<PlanSessionLog> = emptyList()
 )
 
 /** YouTube results saved for one category, and when they were fetched. */

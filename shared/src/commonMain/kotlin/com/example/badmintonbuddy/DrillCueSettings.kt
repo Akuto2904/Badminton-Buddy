@@ -62,7 +62,9 @@ enum class CuePack {
     /** "Back forehand, smash" */
     SIDE_SHOTS,
     /** "Five, smash" */
-    NUMBER_SHOTS;
+    NUMBER_SHOTS,
+    /** The exercises of the warm-up and the cool-down. */
+    ROUTINES;
 
     val phrases: List<CuePhrase> get() = CuePhrases.pack(this)
 }
@@ -116,6 +118,16 @@ object CuePhrases {
     /** Every phrase of [CuePack.CORE]. */
     val ALL: List<CuePhrase> = names.values + numbers.values + sets.values +
         listOf(nextSet, GET_READY, REST, REST_ONLY, PAUSED, RESUMING, COMPLETE, ENDED)
+
+    // --- Warm-up and cool-down ---
+
+    private val exercises = WarmUpRoutines.all.flatMap { it.exercises }
+        .associate { it.id to CuePhrase("exercise_${it.id}", it.name.replace("&", "and")) }
+    private val routinesDone = RoutinePhase.entries.associateWith { CuePhrase("done_${it.name.lowercase()}", "${it.label} done") }
+    val EXERCISE_DONE = CuePhrase("exercise_done", "Done")
+
+    fun exercise(exercise: WarmUpExercise): CuePhrase = exercises.getValue(exercise.id)
+    fun routineDone(phase: RoutinePhase): CuePhrase = routinesDone.getValue(phase)
 
     // --- Forehand/backhand names and shots ---
 
@@ -172,6 +184,7 @@ object CuePhrases {
         CuePack.SIDES -> sides.values.toList()
         CuePack.CORNER_SHOTS -> cornerShots(names::getValue)
         CuePack.NUMBER_SHOTS -> cornerShots(numbers::getValue)
+        CuePack.ROUTINES -> exercises.values + routinesDone.values + EXERCISE_DONE
         CuePack.SIDE_SHOTS -> cornerShots { side(it, CornerNaming(CornerLabels.FOREHAND_BACKHAND)) }
     }
 

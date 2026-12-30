@@ -52,6 +52,18 @@ expect fun rememberCardSharer(): CardSharer?
 fun ShareDrillButton(
     session: TrainingSessionDetail,
     button: @Composable (onClick: () -> Unit) -> Unit = { OutlinedButton(onClick = it) { Text("Share") } }
+) = ShareTrainingButton(session.completedAtMillis, button) { streak, name, tz -> ShareCards.drill(session, streak, name, tz) }
+
+/** The same for a training plan session, as one result. */
+@Composable
+internal fun SharePlanWorkoutButton(workout: PlanWorkout, button: @Composable (onClick: () -> Unit) -> Unit) =
+    ShareTrainingButton(workout.played.log.finishedAtMillis, button) { streak, name, tz -> ShareCards.planWorkout(workout, streak, name, tz) }
+
+@Composable
+private fun ShareTrainingButton(
+    finishedAtMillis: Long,
+    button: @Composable (onClick: () -> Unit) -> Unit,
+    card: (streakDays: Int, playerName: String?, tz: UtcOffsetAt) -> ShareCard
 ) {
     val sharer = rememberCardSharer() ?: return
     var open by rememberSaveable { mutableStateOf(false) }
@@ -59,29 +71,36 @@ fun ShareDrillButton(
     if (!open) return
 
     val tz = UtcOffsetAt.device
-    val repository = DatabaseProvider.repository
     // Null until loaded, so the card can't be shared before its streak is known.
     val activity by rememberStored(null, whenClosed = emptyList()) { observeActivityTimes().map<List<Long>, List<Long>?> { it } }
     val playerName by SettingsRepository.playerName.collectAsState()
     val name = playerName.trim().takeUnless { it.isEmpty() || it == SettingsStore.DEFAULT_PLAYER_NAME }
-    val streak = activity?.let { ShareCards.streakOn(session.completedAtMillis, it, tz) } ?: return
+    val streak = activity?.let { ShareCards.streakOn(finishedAtMillis, it, tz) } ?: return
     ShareCardDialog(
         sharer = sharer,
         namesLabel = if (name != null) "Include my name" else null,
         namesByDefault = false,
-        card = { includeName -> ShareCards.drill(session, streak, name.takeIf { includeName }, tz) },
+        card = { includeName -> card(streak, name.takeIf { includeName }, tz) },
         onDismiss = { open = false }
     )
 }
+
+/** Share icon for a training plan session. */
+@Composable
+internal fun SharePlanWorkoutIcon(logId: Long) {
+    val workout by rememberStored<PlanWorkout?>(null, logId) { observePlanWorkout(logId) }
+    workout?.let { SharePlanWorkoutButton(it) { onClick -> ShareIconButton(onClick) } }
+}
+
+@Composable
+private fun ShareIconButton(onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.Default.Share, contentDescription = "Share") }
 
 /** Share icon for the drill that just finished, shown once its history row is saved. */
 @Composable
 fun ShareFinishedDrillButton(drill: FinishedDrill) {
     val drills by rememberStored(emptyList()) { observeAllDrills() }
     val row = drills.firstOrNull { it.completedAtMillis == drill.finishedAtMillis } ?: return
-    ShareDrillButton(TrainingSessionDetail.from(row)) { onClick ->
-        IconButton(onClick) { Icon(Icons.Default.Share, contentDescription = "Share") }
-    }
+    ShareDrillButton(TrainingSessionDetail.from(row)) { onClick -> ShareIconButton(onClick) }
 }
 
 /** "Share" for a finished match, on the scoreboard and in Match history. */

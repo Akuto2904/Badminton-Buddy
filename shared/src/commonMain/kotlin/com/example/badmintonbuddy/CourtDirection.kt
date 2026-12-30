@@ -27,6 +27,9 @@ enum class CourtDirection(
     BACK_LEFT("Back-Left", "BL", -135f, 2, 0),
     BACK_RIGHT("Back-Right", "BR", 135f, 2, 1);
 
+    /** The corner at the same depth on the other side. */
+    val opposite: CourtDirection get() = entries.first { it.row == row && it.col != col }
+
     companion object {
         /** All six court zones. */
         val ALL: Set<CourtDirection> = entries.toSet()

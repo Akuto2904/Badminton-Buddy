@@ -29,11 +29,10 @@ class TodaysSessionTest {
     }
 
     @Test
-    fun theSlowestCornerIsTrainedAtTheLastDrillsPace() {
-        assertEquals(
-            TodaysSession.SlowestCorner(CourtDirection.BACK_LEFT, 1.8f, paceSeconds = 2.5f),
-            session(drills, listOf(match(12)))
-        )
+    fun theWeakestCornerIsTrainedAtTheLastDrillsPace() {
+        val weakest = session(drills, listOf(match(12))) as TodaysSession.WeakestCorner
+        assertEquals(CourtDirection.BACK_LEFT to 2.5f, weakest.corner to weakest.paceSeconds)
+        assertEquals(0.25f, weakest.gap, 0.001f)
     }
 
     @Test

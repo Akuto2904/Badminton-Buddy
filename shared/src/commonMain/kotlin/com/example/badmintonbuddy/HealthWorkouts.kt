@@ -23,7 +23,7 @@ data class HealthWorkout(
 data class PlaySpan(val start: Long, val end: Long)
 
 /**
- * Maps finished drills and matches to Health Connect sessions.
+ * Maps finished drills, training plan sessions and matches to Health Connect sessions.
  *
  * Record IDs use the time a drill finished or a match was first saved, not the database row ID: row IDs
  * start again after a reinstall and are renumbered by a backup restore, which would overwrite or
@@ -31,6 +31,7 @@ data class PlaySpan(val start: Long, val end: Long)
  */
 object HealthWorkouts {
     const val DRILL_TITLE = "Footwork drill"
+    const val PLAN_TITLE = "Footwork session"
     const val MATCH_TITLE = "Badminton match"
 
     /** Play that resumes within this time belongs to the same workout; later play is a separate one. */
@@ -45,6 +46,8 @@ object HealthWorkouts {
 
     fun drillRecordId(completedAtMillis: Long) = "drill-$completedAtMillis"
 
+    fun planRecordId(finishedAtMillis: Long) = "plan-$finishedAtMillis"
+
     /** [sitting] 0 is the match itself; a game added on another day is 1, 2… */
     fun matchRecordId(createdAtMillis: Long, sitting: Int = 0) =
         if (sitting == 0) "match-$createdAtMillis" else "match-$createdAtMillis-${sitting + 1}"
@@ -53,10 +56,25 @@ object HealthWorkouts {
     fun sourceId(clientRecordId: String): String = clientRecordId.split('-').take(2).joinToString("-")
 
     fun fromDrill(drill: TrainingSessionDetail, observed: List<PlaySpan>, tz: UtcOffsetAt): HealthWorkout {
+        val (span, estimated) = drillSpan(drill, observed)
+        return workout(drillRecordId(span.end), DRILL_TITLE, span, estimated, tz)
+    }
+
+    /** One workout from the start of the first drill to the end of the last, with the rests between them. */
+    fun fromPlan(session: PlanWorkout, observed: List<PlaySpan>, tz: UtcOffsetAt): HealthWorkout {
+        val spans = session.drills.map { drillSpan(it, observed) }
+        val (first, estimated) = spans.minBy { (span, _) -> span.start }
+        return workout(
+            planRecordId(session.played.log.finishedAtMillis), PLAN_TITLE,
+            PlaySpan(first.start, spans.maxOf { (span, _) -> span.end }), estimated, tz
+        )
+    }
+
+    /** When a drill was played, and whether its start had to be estimated. */
+    private fun drillSpan(drill: TrainingSessionDetail, observed: List<PlaySpan>): Pair<PlaySpan, Boolean> {
         val end = drill.completedAtMillis
         val span = observed.filter { abs(it.end - end) <= DRILL_MATCH_MILLIS }.minByOrNull { abs(it.end - end) }
-        val start = span?.start ?: (end - estimatedDrillMillis(drill))
-        return workout(drillRecordId(end), DRILL_TITLE, PlaySpan(start, end), estimated = span == null, tz)
+        return PlaySpan(span?.start ?: (end - estimatedDrillMillis(drill)), end) to (span == null)
     }
 
     /** One workout per sitting; empty until the match is finished. */

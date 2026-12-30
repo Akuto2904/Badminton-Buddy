@@ -74,7 +74,8 @@ internal fun SubScreen(
         PROGRESS_DESTINATION -> ProgressScreen(onBack = close, onTrainCorner = navigation.trainCorner(footwork))
         TRAINING_HISTORY_DESTINATION -> TrainingHistoryScreen(
             onBack = close,
-            onOpenSession = { navigation.open(trainingSessionDestination(it)) }
+            onOpenDrill = { navigation.open(trainingSessionDestination(it)) },
+            onOpenPlanSession = { navigation.open(planWorkoutDestination(it)) }
         )
         SAVED_ITEMS_DESTINATION -> SavedItemsScreen(
             onBack = close,
@@ -99,11 +100,15 @@ private fun OneThingScreen(
     val technique = TechniqueDestination.from(destination)
     val matchId = destination.idAfter(MATCH_DESTINATION_PREFIX)
     val sessionId = destination.idAfter(TRAINING_SESSION_DESTINATION_PREFIX)
+    val planWorkoutId = destination.idAfter(PLAN_WORKOUT_DESTINATION_PREFIX)
     when {
         technique != null -> TechniqueVideoScreen(technique.category, youtubeApiKey, onBack = close, initialVideoId = technique.videoId)
         destination in equipmentSections -> EquipmentGuideScreen(section = destination, onBack = close)
         matchId != null -> MatchDetailScreen(matchId, onBack = close, onOpenScoreboard = { navigation.goTo(AppTab.MATCH) })
         sessionId != null -> TrainingSessionDetailScreen(sessionId, onBack = close)
+        planWorkoutId != null -> PlanWorkoutScreen(
+            planWorkoutId, onBack = close, onOpenDrill = { navigation.open(trainingSessionDestination(it)) }
+        )
         destination.startsWith(PLAN_SET_UP_PREFIX) -> PlanSetUpScreen(
             planId = destination.removePrefix(PLAN_SET_UP_PREFIX),
             onBack = close,

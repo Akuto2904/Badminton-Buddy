@@ -49,14 +49,13 @@ internal object SmartWeights {
         pool.all { (speeds[it]?.cues ?: 0) >= MIN_CUES }
 
     /**
-     * Each corner's share of cues: half the average speed means twice the share, within the limits above.
+     * Each corner's share of cues: half the speed of similar corners means twice the share, within the limits above.
      * Null (play evenly) until every corner of [pool] has enough cues, and with fewer than 3 corners,
      * where the no-repeat rule leaves nothing to choose.
      */
     fun shares(pool: List<CourtDirection>, speeds: Map<CourtDirection, CornerSpeed>): Map<CourtDirection, Double>? {
         if (pool.size < 3 || !enough(pool, speeds)) return null
-        // Below the slowest speed that counts as a move there is no real difference (and 0 can't be divided by).
-        val slowness = pool.associateWith { 1.0 / speeds.getValue(it).averageMs.coerceAtLeast(MovementSpeedTracker.MIN_MOVE_SPEED_MS.toDouble()) }
+        val slowness = slowness(pool.associateWith { speeds.getValue(it).averageMs })
         val even = 1.0 / pool.size
         val low = MIN_FACTOR * even
         val high = minOf(MAX_FACTOR * even, MAX_SHARE)
@@ -69,6 +68,22 @@ internal object SmartWeights {
             if (scaled(middle).values.sum() < 1.0) from = middle else to = middle
         }
         return scaled(to)
+    }
+
+    /**
+     * How slow the player is to each corner against the average of it and the one opposite. Middle corners are
+     * a shorter move with a lower speed, so against all corners they would nearly always look slow. A corner
+     * with nothing similar to compare with is held against the whole pool: one whose opposite isn't trained,
+     * or where the player hardly moves to either.
+     */
+    private fun slowness(averages: Map<CourtDirection, Double>): Map<CourtDirection, Double> {
+        // Below the slowest speed that counts as a move there is no real difference (and 0 can't be divided by).
+        val still = MovementSpeedTracker.MIN_MOVE_SPEED_MS.toDouble()
+        val overall = averages.values.average().coerceAtLeast(still)
+        return averages.mapValues { (corner, average) ->
+            val pair = averages[corner.opposite]?.let { (it + average) / 2 }?.takeIf { it >= still }
+            (pair ?: overall) / average.coerceAtLeast(still)
+        }
     }
 
     /**

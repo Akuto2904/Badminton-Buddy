@@ -53,14 +53,16 @@ fun TodayScreen(
     val matches by rememberStored<List<SavedMatch>?>(null, whenClosed = emptyList()) { this.matches.observeAll() }
     // The active plan, or an empty list without one. Null until loaded.
     val plan by rememberStored<List<ActivePlan>?>(null, whenClosed = emptyList()) { plans.observeActivePlan().map(::listOfNotNull) }
+    val played by rememberStored<List<PlayedPlanSession>?>(null, whenClosed = emptyList()) { plans.observePlayed() }
     val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     // Worked out when the history changes, not on every redraw. Null until then.
-    val figures by produceRetained<TodayFigures?>(null, history, matches, plan, goalDays) {
+    val figures by produceRetained<TodayFigures?>(null, history, matches, plan, played, goalDays) {
         val drills = history ?: return@produceRetained
-        val played = matches ?: return@produceRetained
+        val scored = matches ?: return@produceRetained
+        val planSessions = played ?: return@produceRetained
         val active = plan ?: return@produceRetained
         value = withContext(Dispatchers.Default) {
-            TodayFigures.of(drills.map(TrainingSessionDetail::from), played, active.firstOrNull(), goalDays)
+            TodayFigures.of(drills.map(TrainingSessionDetail::from), scored, active.firstOrNull(), planSessions.map { it.log }, goalDays)
         }
     }
     val scoreboard = scorekeepingViewModel()
@@ -106,12 +108,14 @@ fun TodayScreen(
 /** What Today works out from the history. */
 private class TodayFigures(val week: WeekGlance, val session: TodaysSession, val today: Long) {
     companion object {
-        fun of(sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, plan: ActivePlan?, goalDays: Int): TodayFigures {
+        fun of(
+            sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, plan: ActivePlan?, played: List<PlanSessionLog>, goalDays: Int
+        ): TodayFigures {
             val now = currentTimeMillis()
             val tz = UtcOffsetAt.device
             val today = LocalDays.epochDay(now, tz)
             return TodayFigures(
-                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays),
+                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays, played),
                 session = TodaysSession.of(sessions, matches, today, tz, plan),
                 today = today
             )
@@ -147,9 +151,9 @@ private fun TodayCards(
                 overline = if (isNew) "YOUR FIRST DRILL" else null,
                 onClick = onQuickStartDrill
             )
-            is TodaysSession.SlowestCorner -> MainCard(
+            is TodaysSession.WeakestCorner -> MainCard(
                 title = "Train ${cornerNaming().name(session.corner)}",
-                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
+                detail = "${ProgressText.percent(session.gap)} slower than your ${cornerNaming().name(session.corner.opposite)}\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
                 icon = Icons.Default.PlayArrow,
                 overline = TODAYS_SESSION
             ) { onTrainCorner(session.corner, session.paceSeconds) }
@@ -253,7 +257,7 @@ private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
             fun figure(count: Int?) = count?.toString() ?: "–"
             StatRow(
                 listOf(
-                    figure(week?.drills) to if (week?.drills == 1) "Drill" else "Drills",
+                    figure(week?.sessions) to if (week?.sessions == 1) "Session" else "Sessions",
                     figure(week?.reps) to if (week?.reps == 1) "Rep" else "Reps",
                     figure(week?.matches) to if (week?.matches == 1) "Match" else "Matches",
                     figure(week?.streakDays) to "Day streak"

@@ -5,8 +5,8 @@ sealed interface TodaysSession {
     /** The usual drill, while the history says nothing more useful. */
     data object QuickStart : TodaysSession
 
-    /** A drill that calls the player's slowest corner more often, at the pace of their last drill. */
-    data class SlowestCorner(val corner: CourtDirection, val averageMs: Float, val paceSeconds: Float) : TodaysSession
+    /** A drill that calls the player's weakest corner more often, at the pace of their last drill. See [CornerComparison.gap]. */
+    data class WeakestCorner(val corner: CourtDirection, val gap: Float, val paceSeconds: Float) : TodaysSession
 
     /** [everPlayed] is false when no match has been scored yet. */
     data class Match(val everPlayed: Boolean) : TodaysSession
@@ -21,7 +21,8 @@ sealed interface TodaysSession {
         const val MATCH_DUE_DAYS = 14
 
         /**
-         * A training plan comes first: its next session waits, also on other days. Without one it is the slowest corner by average speed over the last 4 weeks, as Progress works it out, or a match when
+         * A training plan comes first: its next session waits, also on other days. Without one it
+         * is the weakest corner by average speed over the last 4 weeks, as Progress works it out, or a match when
          * none was played lately. When both apply they take turns by day, so today's suggestion stays put.
          * Reaction time is never judged.
          */
@@ -37,18 +38,17 @@ sealed interface TodaysSession {
             val lastMatchDay = matches.maxOfOrNull { LocalDays.epochDay(it.updatedAtMillis, tz) }
             val match = Match(everPlayed = lastMatchDay != null)
                 .takeIf { lastMatchDay == null || todayEpochDay - lastMatchDay >= MATCH_DUE_DAYS }
-            val corner = slowestCorner(sessions, todayEpochDay, tz)
+            val corner = weakestCorner(sessions, todayEpochDay, tz)
             return when {
                 match != null && corner != null -> if (todayEpochDay % 2 == 0L) corner else match
                 else -> corner ?: match ?: QuickStart
             }
         }
 
-        private fun slowestCorner(sessions: List<TrainingSessionDetail>, todayEpochDay: Long, tz: UtcOffsetAt): SlowestCorner? {
+        private fun weakestCorner(sessions: List<TrainingSessionDetail>, todayEpochDay: Long, tz: UtcOffsetAt): WeakestCorner? {
             val from = ProgressStats.weeksFor(ProgressRange.LAST_4_WEEKS, todayEpochDay, null).first()
             val comparison = ProgressStats.cornerComparison(sessions.filter { LocalDays.epochDay(it.completedAtMillis, tz) in from..todayEpochDay })
-            val slowest = comparison.corners.firstOrNull { it.direction == comparison.weakest } ?: return null
-            return SlowestCorner(slowest.direction, slowest.averageMs ?: return null, sessions.maxBy { it.completedAtMillis }.paceSeconds)
+            return WeakestCorner(comparison.weakest ?: return null, comparison.gap, sessions.maxBy { it.completedAtMillis }.paceSeconds)
         }
     }
 }

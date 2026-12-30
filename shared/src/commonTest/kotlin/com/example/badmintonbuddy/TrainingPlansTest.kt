@@ -232,7 +232,8 @@ class TrainingPlansTest {
     private fun drill(at: Long, speed: Float?, reaction: Int?) = TrainingSessionDetail(
         id = 900 - at, completedAtMillis = at, goalMode = "Rep Limit", totalSets = 1, totalReps = 20, paceSeconds = 2f, zonesCount = 6,
         hasDetails = true, activeSeconds = 40, goalDescription = null, directions = emptyList(), fakeCuesEnabled = false, sensorActive = true,
-        movementPulses = 0, movesPerMinute = null, measuredMoves = 10, averageSpeedMs = speed, topSpeedMs = speed, perDirection = emptyList(),
+        movementPulses = 0, movesPerMinute = null, measuredMoves = 10, averageSpeedMs = speed, topSpeedMs = speed,
+        perDirection = speed?.let { listOf(DirectionSpeed(CourtDirection.FRONT_LEFT, 10, it, it)) }.orEmpty(),
         reactions = reaction?.let { ReactionSummary(it, it, 10, 0, 0, emptyList(), 0, 0) }
     )
 

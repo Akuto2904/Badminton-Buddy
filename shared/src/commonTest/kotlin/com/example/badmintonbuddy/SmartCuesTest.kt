@@ -25,7 +25,21 @@ class SmartCuesTest {
     fun slowerCornersGetALargerShare() {
         val shares = assertNotNull(SmartWeights.shares(all, speeds(3.0, 3.0, 3.0, 3.0, 3.0, 2.0)))
         assertEquals(1.0, shares.values.sum(), 1e-6)
-        assertEquals(1.5, shares.getValue(all[5]) / shares.getValue(all[0]), 1e-6)
+        assertEquals(1.5, shares.getValue(all[5]) / shares.getValue(all[4]), 1e-6)
+        assertEquals(1.25, shares.getValue(all[5]) / shares.getValue(all[0]), 1e-6)
+    }
+
+    @Test
+    fun cornersAreComparedWithTheOneOpposite() {
+        // The middle is a shorter move, so it is slower for everyone.
+        val shares = SmartWeights.shares(all, speeds(3.0, 3.0, 1.5, 1.5, 3.0, 3.0))!!
+        assertTrue(shares.values.all { abs(it - 1.0 / 6) < 1e-6 }, "$shares")
+        // Never getting to either back corner is still worth more calls there.
+        val ignored = SmartWeights.shares(all, speeds(3.0, 3.0, 3.0, 3.0, 0.0, 0.0))!!
+        assertTrue(ignored.getValue(all[4]) > 1.5 * ignored.getValue(all[0]), "$ignored")
+        // Without the corner opposite, the whole pool is all there is to compare with.
+        val alone = SmartWeights.shares(listOf(all[0], all[2], all[4]), speeds(3.0, 3.0, 1.5, 1.5, 3.0, 3.0))!!
+        assertTrue(alone.getValue(all[2]) > alone.getValue(all[0]))
     }
 
     @Test

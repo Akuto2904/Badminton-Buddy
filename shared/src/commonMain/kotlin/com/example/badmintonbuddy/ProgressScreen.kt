@@ -19,7 +19,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -52,7 +55,7 @@ fun ProgressScreen(
     val report by produceRetained<ProgressReport?>(null, data, range, playerName, goalDays) {
         val loaded = data
         value = if (loaded == null) null else withContext(Dispatchers.Default) {
-            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis, goalDays)
+            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis, goalDays, loaded.planSessions)
         }
     }
 
@@ -119,7 +122,7 @@ private fun HeadlineCard(headline: Headline?) {
     if (headline == null) {
         MutedText(
             "Your headline appears once you have ${ProgressStats.MIN_HEADLINE_SESSIONS} drills with the motion sensor on " +
-                "in the last 4 weeks and in the 4 weeks before."
+                "in the last 4 weeks and in the 4 weeks before, to the same corners."
         )
         return
     }
@@ -130,7 +133,7 @@ private fun HeadlineCard(headline: Headline?) {
         Column(Modifier.padding(16.dp)) {
             Text(headline.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "Based on ${headline.recentSessions} recent and ${headline.previousSessions} earlier drills with the motion sensor on.",
+                "On the corners you trained in both, from ${headline.recentSessions} recent and ${headline.previousSessions} earlier drills with the motion sensor on.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -143,14 +146,14 @@ private fun ConsistencyTiles(c: Consistency, range: ProgressRange) {
         SectionTitle("Consistency")
         WeeklyGoalCard(c.weeklyGoal)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("This week", counted(c.drillsThisWeek, "drill"), counted(c.matchesThisWeek, "match", "matches"), Modifier.weight(1f))
+            Tile("This week", counted(c.sessionsThisWeek, "session"), counted(c.matchesThisWeek, "match", "matches"), Modifier.weight(1f))
             Tile("Current streak", counted(c.currentStreakDays, "day"), "drill or match each day", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile("Longest streak", counted(c.longestStreakDays, "day"), "all time", Modifier.weight(1f))
             Tile(
                 "Totals, ${range.phrase}",
-                counted(c.totalSessions, "drill"),
+                counted(c.totalSessions, "session"),
                 "${c.totalReps} reps · ${c.activeMinutes} active min",
                 Modifier.weight(1f)
             )
@@ -185,30 +188,44 @@ private fun Tile(title: String, value: String, detail: String, modifier: Modifie
 
 @Composable
 private fun SpeedSection(report: ProgressReport) {
+    val naming = cornerNaming()
+    // By its corners, so the choice stays when a new drill changes the order.
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val trend = report.speed.firstOrNull { CourtDirection.encode(it.corners.sorted()) == picked } ?: report.speed.firstOrNull()
     SectionCard("Average speed") {
-        val points = report.speed.count { it.averageMs != null }
+        if (trend != null && report.speed.size > 1) {
+            ChoiceRow(report.speed.take(MAX_SPEED_TRENDS).map { it to cornerSetText(it.corners, naming) }, trend) {
+                picked = CourtDirection.encode(it.corners.sorted())
+            }
+            MutedText("Drills to other corners have a chart of their own, because the moves aren't alike.", style = MaterialTheme.typography.bodySmall)
+        }
+        val weeks = trend?.weeks.orEmpty()
+        val points = weeks.count { it.averageMs != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
             MutedText(ProgressText.emptyTrend(points, "speed trend"))
             return@SectionCard
         }
         TrendLineChart(
-            xLabels = report.speed.map { it.label },
+            xLabels = weeks.map { it.label },
             series = listOf(
-                ChartSeries("Average", report.speed.map { it.averageMs }),
-                ChartSeries("Top speed", report.speed.map { it.topMs }, dashed = true, marker = ChartMarker.SQUARE)
+                ChartSeries("Average", weeks.map { it.averageMs }),
+                ChartSeries("Top speed", weeks.map { it.topMs }, dashed = true, marker = ChartMarker.SQUARE)
             ),
             unit = "m/s",
-            summary = ProgressText.speedSummary(report.range, report.speed)
+            summary = ProgressText.speedSummary(report.range, weeks, trend?.let { cornerSetText(it.corners, naming) })
         )
         ChartTable(
             header = listOf("Week of", "Average", "Top", "Drills"),
-            rows = report.speed.map {
+            rows = weeks.map {
                 listOf(it.label, it.averageMs?.let(::speedText) ?: "–", it.topMs?.let(::speedText) ?: "–", "${it.sessions}")
             },
             toggleKey = "speed-table"
         )
     }
 }
+
+/** Room for the usual mixes; a player's one-off corner choices stay out. */
+private const val MAX_SPEED_TRENDS = 4
 
 private fun speedText(value: Float) = "${ProgressStats.oneDecimal(value)} m/s"
 

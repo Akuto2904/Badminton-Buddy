@@ -1,13 +1,16 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -22,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -127,15 +131,18 @@ private fun ResultCard(run: PlanRun, result: PlanResult, log: PlanSessionLog?) {
         colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (result.completed) "Session complete" else "Session ended early",
-                Modifier.semantics {
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (result.completed) "Session complete" else "Session ended early",
+                    Modifier.weight(1f).semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(Modifier.size(48.dp)) { log?.let { SharePlanWorkoutIcon(it.id) } }
+            }
             Text(planPositionText(run.played.plan, run.played.state, run.played.days).orEmpty(), style = MaterialTheme.typography.bodyLarge)
             log?.keepUp?.let { Text("${it.text}.", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold) }
             val changes = log?.let { listOfNotNull(paceChangeText(run.played.plan, it), stepChangeText(run.played.plan, it)) }.orEmpty()
@@ -217,7 +224,7 @@ private fun SessionFigures(run: PlanRun, result: PlanResult) {
                 titles.getOrNull(index).orEmpty() to "${counted(drill.totalReps, "rep")}$speed"
             }
         )
-        CardNote("Each drill is also in your training history.")
+        CardNote("The session is one entry in your training history, with each drill inside.")
     }
 }
 

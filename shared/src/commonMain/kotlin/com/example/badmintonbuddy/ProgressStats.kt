@@ -24,6 +24,9 @@ data class SpeedWeek(
     val sessions: Int
 )
 
+/** The weekly speeds of drills that train the same [corners]. */
+data class SpeedTrend(val corners: Set<CourtDirection>, val weeks: List<SpeedWeek>)
+
 data class RateWeek(val weekStartDay: Long, val label: String, val movesPerMinute: Float?, val sessions: Int)
 
 data class ReactionWeek(
@@ -45,18 +48,22 @@ data class CornerStat(
 
 enum class CornerVerdict { NOT_ENOUGH_DATA, WEAKEST, TIED, ALL_EQUAL }
 
+/** Each corner is only compared with the one opposite: left with right, at the same depth. */
 data class CornerComparison(
     /** All six corners in court order; [CornerStat.averageMs] is null when a corner has no measurements. */
     val corners: List<CornerStat>,
     val verdict: CornerVerdict,
     /** Set only when [verdict] is [CornerVerdict.WEAKEST]. */
     val weakest: CourtDirection?,
-    /** The corners sharing the slowest average when [verdict] is [CornerVerdict.TIED]. */
-    val tiedSlowest: List<CourtDirection> = emptyList()
+    /** The corners equally far behind the one opposite when [verdict] is [CornerVerdict.TIED]. */
+    val tiedSlowest: List<CourtDirection> = emptyList(),
+    /** How much slower the weakest or tied corners are than the ones opposite: 0.1 = 10%. */
+    val gap: Float = 0f
 )
 
 data class Consistency(
-    val drillsThisWeek: Int,
+    /** Workouts with drills; the drills of a training plan session count as one. */
+    val sessionsThisWeek: Int,
     val matchesThisWeek: Int,
     val currentStreakDays: Int,
     val longestStreakDays: Int,
@@ -94,7 +101,8 @@ data class Headline(
 
 /** What Today's "This week" card shows, worked out by [ProgressStats.weekGlance]. */
 data class WeekGlance(
-    val drills: Int,
+    /** Workouts with drills; the drills of a training plan session count as one. */
+    val sessions: Int,
     val reps: Int,
     val matches: Int,
     val streakDays: Int,
@@ -108,7 +116,8 @@ data class WeekGlance(
 data class ProgressReport(
     val range: ProgressRange,
     val todayEpochDay: Long,
-    val speed: List<SpeedWeek>,
+    /** One for each set of corners with a measured speed, the one with the most to show first. */
+    val speed: List<SpeedTrend>,
     val rate: List<RateWeek>,
     val reaction: List<ReactionWeek>,
     val corners: CornerComparison,
@@ -122,10 +131,12 @@ data class ProgressReport(
  * so every rule is covered by common tests. Days and weeks are local (weeks start on Monday).
  */
 object ProgressStats {
-    /** Weakest corner: every compared corner needs this many measured moves… */
+    /** Weakest corner: a corner and the one opposite each need this many measured moves… */
     const val MIN_CORNER_MOVES = 5
     /** …spread over at least this many sessions. */
     const val MIN_CORNER_SESSIONS = 3
+    /** …and this much between them. Less is within what the phone can measure. A starting value, not tuned on real drills. */
+    const val MIN_CORNER_GAP = 0.05f
     /** Headline: both 4-week periods need this many sessions with a measured speed. */
     const val MIN_HEADLINE_SESSIONS = 3
     const val HEADLINE_WEEKS = 4
@@ -133,8 +144,8 @@ object ProgressStats {
     const val MIN_OPPONENT_MATCHES = 3
     /** A trend chart needs this many weeks with data; fewer shows an empty state. */
     const val MIN_CHART_POINTS = 2
-    /** Corner averages closer than this are treated as equal (stored speeds have 0.1 m/s resolution). */
-    private const val TIE_EPSILON_MS = 0.001f
+    /** Corners whose gaps differ by less than this are equally weak (stored speeds have 0.1 m/s resolution). */
+    private const val TIE_EPSILON = 0.001f
 
     fun report(
         sessions: List<TrainingSessionDetail>,
@@ -145,7 +156,8 @@ object ProgressStats {
         playerName: String,
         /** Every drill/match time used for streaks; defaults to the given sessions and matches. */
         activityMillis: List<Long>? = null,
-        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS,
+        planSessions: List<PlanSessionLog> = emptyList()
     ): ProgressReport {
         val today = LocalDays.epochDay(nowMillis, tz)
         val dayOf = { millis: Long -> LocalDays.epochDay(millis, tz) }
@@ -159,11 +171,11 @@ object ProgressStats {
         return ProgressReport(
             range = range,
             todayEpochDay = today,
-            speed = speedTrend(inRange, weeks, tz),
+            speed = speedTrends(inRange, weeks, tz),
             rate = rateTrend(inRange, weeks, tz),
             reaction = reactionTrend(inRange, weeks, tz),
             corners = cornerComparison(inRange),
-            consistency = consistency(sessions, inRange, matches, activity, today, tz, goalDays),
+            consistency = consistency(sessions, inRange, matches, activity, today, tz, goalDays, planSessions),
             matches = matchTrends(matchesInRange, playerName, tz),
             headline = headline(sessions, today, tz)
         )
@@ -175,7 +187,8 @@ object ProgressStats {
         matches: List<SavedMatch>,
         nowMillis: Long,
         tz: UtcOffsetAt,
-        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS,
+        planSessions: List<PlanSessionLog> = emptyList()
     ): WeekGlance {
         val today = LocalDays.epochDay(nowMillis, tz)
         val week = LocalDays.mondayOf(today)..today
@@ -187,10 +200,11 @@ object ProgressStats {
             activityMillis = activity,
             todayEpochDay = today,
             tz = tz,
-            goalDays = goalDays
+            goalDays = goalDays,
+            planSessions = planSessions
         )
         return WeekGlance(
-            drills = thisWeek.drillsThisWeek,
+            sessions = thisWeek.sessionsThisWeek,
             reps = thisWeek.totalReps,
             matches = thisWeek.matchesThisWeek,
             streakDays = thisWeek.currentStreakDays,
@@ -225,6 +239,16 @@ object ProgressStats {
 
     private fun movesPerMinute(session: TrainingSessionDetail): Float? =
         session.movesPerMinute?.takeIf { it > 0f && session.sensorActive == true }
+
+    /** A trend for each set of corners: a different mix of corners isn't progress (see [LikeForLike]). */
+    fun speedTrends(sessions: List<TrainingSessionDetail>, weeks: List<Long>, tz: UtcOffsetAt): List<SpeedTrend> =
+        sessions.filter(::qualifiesForSpeed).groupBy(LikeForLike::corners)
+            .mapNotNull { (corners, drills) -> corners?.let { SpeedTrend(it, speedTrend(drills, weeks, tz)) } }
+            .sortedWith(
+                compareByDescending<SpeedTrend> { trend -> trend.weeks.count { it.averageMs != null } }
+                    .thenByDescending { trend -> trend.weeks.sumOf { it.sessions } }
+                    .thenByDescending { it.corners.size }
+            )
 
     fun speedTrend(sessions: List<TrainingSessionDetail>, weeks: List<Long>, tz: UtcOffsetAt): List<SpeedWeek> {
         val byWeek = sessions.filter(::qualifiesForSpeed)
@@ -266,8 +290,10 @@ object ProgressStats {
 
     /**
      * Per-corner average speed (weighted by measured moves) and median reaction time over [sessions].
-     * Only speeds are compared, and corners without any are left out. A verdict needs at least two compared
-     * corners, each with [MIN_CORNER_MOVES] moves over [MIN_CORNER_SESSIONS] sessions.
+     * Only speeds are compared, and each only with the corner opposite: a move to a middle corner is shorter
+     * than one to the back, so it would nearly always come out slowest. A pair is compared once both corners
+     * have [MIN_CORNER_MOVES] moves over [MIN_CORNER_SESSIONS] sessions. The weakest corner is the one
+     * furthest behind its opposite, by [MIN_CORNER_GAP] or more.
      */
     fun cornerComparison(sessions: List<TrainingSessionDetail>): CornerComparison {
         val reactions = ReactionStats.byCorner(sessions.mapNotNull { it.reactions?.perCorner })
@@ -284,17 +310,18 @@ object ProgressStats {
                 reaction = reactions[direction]
             )
         }
-        val compared = stats.filter { it.moves > 0 }
-        val enough = compared.size >= 2 &&
-            compared.all { it.moves >= MIN_CORNER_MOVES && it.sessions >= MIN_CORNER_SESSIONS }
-        if (!enough) return CornerComparison(stats, CornerVerdict.NOT_ENOUGH_DATA, null)
-        val slowestAverage = compared.minOf { it.averageMs!! }
-        val slowest = compared.filter { it.averageMs!! - slowestAverage < TIE_EPSILON_MS }.map { it.direction }
-        return when {
-            slowest.size == compared.size -> CornerComparison(stats, CornerVerdict.ALL_EQUAL, null)
-            slowest.size > 1 -> CornerComparison(stats, CornerVerdict.TIED, null, slowest)
-            else -> CornerComparison(stats, CornerVerdict.WEAKEST, slowest.single())
-        }
+        fun hasEnough(stat: CornerStat) = stat.moves >= MIN_CORNER_MOVES && stat.sessions >= MIN_CORNER_SESSIONS
+        val gaps = stats.groupBy { it.direction.row }.values.filter { pair -> pair.all(::hasEnough) }
+            .map { pair ->
+                val slower = pair.minBy { it.averageMs!! }
+                slower.direction to 1f - slower.averageMs!! / pair.maxOf { it.averageMs!! }
+            }
+        if (gaps.isEmpty()) return CornerComparison(stats, CornerVerdict.NOT_ENOUGH_DATA, null)
+        val widest = gaps.maxOf { it.second }
+        if (widest < MIN_CORNER_GAP) return CornerComparison(stats, CornerVerdict.ALL_EQUAL, null)
+        val slowest = gaps.filter { widest - it.second < TIE_EPSILON }.map { it.first }
+        return if (slowest.size > 1) CornerComparison(stats, CornerVerdict.TIED, null, slowest, widest)
+        else CornerComparison(stats, CornerVerdict.WEAKEST, slowest.single(), gap = widest)
     }
 
     fun consistency(
@@ -304,16 +331,18 @@ object ProgressStats {
         activityMillis: List<Long>,
         todayEpochDay: Long,
         tz: UtcOffsetAt,
-        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS,
+        planSessions: List<PlanSessionLog> = emptyList()
     ): Consistency {
         val thisWeek = LocalDays.mondayOf(todayEpochDay)..todayEpochDay
         val days = activityMillis.map { LocalDays.epochDay(it, tz) }.filter { it <= todayEpochDay }.toSet()
+        fun workouts(drills: List<TrainingSessionDetail>) = PlanWorkouts.count(drills.map { it.completedAtMillis }, planSessions)
         return Consistency(
-            drillsThisWeek = allSessions.count { LocalDays.epochDay(it.completedAtMillis, tz) in thisWeek },
+            sessionsThisWeek = workouts(allSessions.filter { LocalDays.epochDay(it.completedAtMillis, tz) in thisWeek }),
             matchesThisWeek = matches.count { LocalDays.epochDay(it.updatedAtMillis, tz) in thisWeek },
             currentStreakDays = currentStreak(days, todayEpochDay),
             longestStreakDays = longestStreak(days),
-            totalSessions = sessionsInRange.size,
+            totalSessions = workouts(sessionsInRange),
             totalReps = sessionsInRange.sumOf { it.totalReps.coerceAtLeast(0) },
             activeMinutes = sessionsInRange.sumOf { (it.activeSeconds ?: 0L).coerceAtLeast(0L) } / 60L,
             weeklyGoal = WeeklyGoal.of(days, goalDays, todayEpochDay)
@@ -396,19 +425,18 @@ object ProgressStats {
     }
 
     /**
-     * Average speed over the last 4 weeks (this week and the 3 before) compared with the 4 weeks
-     * before that. Null unless both periods have [MIN_HEADLINE_SESSIONS] sessions with a measured speed.
+     * Average speed over the last 4 weeks (this week and the 3 before) compared with the 4 weeks before that,
+     * over the corners trained in both. Null unless both periods have [MIN_HEADLINE_SESSIONS] sessions with a
+     * measured speed, and a corner in common.
      */
     fun headline(sessions: List<TrainingSessionDetail>, todayEpochDay: Long, tz: UtcOffsetAt): Headline? {
         val recentStart = LocalDays.mondayOf(todayEpochDay) - 7L * (HEADLINE_WEEKS - 1)
         val previousStart = recentStart - 7L * HEADLINE_WEEKS
-        val qualifying = sessions.filter(::qualifiesForSpeed)
-            .map { LocalDays.epochDay(it.completedAtMillis, tz) to it.averageSpeedMs!! }
+        val qualifying = sessions.filter(::qualifiesForSpeed).map { LocalDays.epochDay(it.completedAtMillis, tz) to it }
         val recent = qualifying.filter { it.first in recentStart..todayEpochDay }.map { it.second }
         val previous = qualifying.filter { it.first in previousStart until recentStart }.map { it.second }
         if (recent.size < MIN_HEADLINE_SESSIONS || previous.size < MIN_HEADLINE_SESSIONS) return null
-        val recentAverage = recent.average().toFloat()
-        val previousAverage = previous.average().toFloat()
+        val (previousAverage, recentAverage) = LikeForLike.change(previous, recent) ?: return null
         val deltaTenths = ((recentAverage - previousAverage) * 10f).roundToInt()
         val suffix = "compared with the previous $HEADLINE_WEEKS weeks"
         val text = when {
@@ -445,8 +473,8 @@ object ProgressText {
         return "$prefix: $change; best week $best."
     }
 
-    fun speedSummary(range: ProgressRange, weeks: List<SpeedWeek>): String {
-        val main = trend("Average speed", "m/s", range, weeks.mapNotNull { w -> w.averageMs?.let { w.label to it } })
+    fun speedSummary(range: ProgressRange, weeks: List<SpeedWeek>, corners: String? = null): String {
+        val main = trend("Average speed" + corners?.let { " (${it.lowercase()})" }.orEmpty(), "m/s", range, weeks.mapNotNull { w -> w.averageMs?.let { w.label to it } })
         val top = weeks.filter { it.topMs != null }.maxByOrNull { it.topMs!! } ?: return main
         return "$main Top speed peaked at ${ProgressStats.oneDecimal(top.topMs!!)} m/s in the week of ${top.label}."
     }
@@ -474,9 +502,9 @@ object ProgressText {
         if (measured.isEmpty()) return "$prefix: no corner speeds yet."
         val values = measured.joinToString("; ") { "${naming.name(it.direction)} ${ProgressStats.oneDecimal(it.averageMs!!)} m/s" }
         val verdict = when (comparison.verdict) {
-            CornerVerdict.WEAKEST -> " Weakest corner: ${naming.name(comparison.weakest!!)}."
-            CornerVerdict.TIED -> " Slowest corners tied: ${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }}."
-            CornerVerdict.ALL_EQUAL -> " All corners are equal."
+            CornerVerdict.WEAKEST -> " Weakest corner: ${naming.name(comparison.weakest!!)}, ${percent(comparison.gap)} slower than the one opposite."
+            CornerVerdict.TIED -> " Weakest corners tied: ${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }}."
+            CornerVerdict.ALL_EQUAL -> " Left and right are about equal."
             CornerVerdict.NOT_ENOUGH_DATA -> " Not enough data yet to pick a weakest corner."
         }
         return "$prefix: $values.$verdict"
@@ -498,11 +526,14 @@ object ProgressText {
     }
 
     fun cornerHint(comparison: CornerComparison, naming: CornerNaming = CornerNaming()): String = when (comparison.verdict) {
-        CornerVerdict.WEAKEST -> "Your slowest corner is ${naming.name(comparison.weakest!!)}."
-        CornerVerdict.TIED -> "${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }} are tied as your slowest corners."
-        CornerVerdict.ALL_EQUAL -> "All your measured corners are equally quick."
+        CornerVerdict.WEAKEST -> comparison.weakest!!.let {
+            "Your weakest corner is ${naming.name(it)}: ${percent(comparison.gap)} slower than ${naming.name(it.opposite)}."
+        }
+        CornerVerdict.TIED -> "${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }} are your weakest corners, " +
+            "each ${percent(comparison.gap)} slower than the one opposite."
+        CornerVerdict.ALL_EQUAL -> "You're about as quick to the left as to the right."
         CornerVerdict.NOT_ENOUGH_DATA ->
-            "Not enough data yet: each corner you train needs ${ProgressStats.MIN_CORNER_MOVES} measured moves " +
+            "Not enough data yet: a corner and the one opposite each need ${ProgressStats.MIN_CORNER_MOVES} measured moves " +
                 "over ${ProgressStats.MIN_CORNER_SESSIONS} drills with the motion sensor on."
     }
 }

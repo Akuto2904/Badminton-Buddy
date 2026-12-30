@@ -7,6 +7,11 @@ const val TRAINING_SESSION_DESTINATION_PREFIX = "training-session:"
 
 fun trainingSessionDestination(id: Long) = "$TRAINING_SESSION_DESTINATION_PREFIX$id"
 
+/** A training plan session in the history; the id of its [PlanSessionLog] follows. */
+const val PLAN_WORKOUT_DESTINATION_PREFIX = "plan-session:"
+
+fun planWorkoutDestination(logId: Long) = "$PLAN_WORKOUT_DESTINATION_PREFIX$logId"
+
 /** Movement-rate maths, safe for zero movement, no sensor and very short sessions. */
 object SessionMetrics {
     /** Below this much active time a per-minute rate would be meaningless (e.g. 2 moves in 1 s = 120/min). */

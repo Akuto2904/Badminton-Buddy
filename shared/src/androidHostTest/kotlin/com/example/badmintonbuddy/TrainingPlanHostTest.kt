@@ -207,4 +207,27 @@ class TrainingPlanHostTest {
         assertNull(repository.plans.active())
         assertEquals(1, repository.backupSnapshot().plans.size, "but it is still backed up")
     }
+
+    @Test
+    fun theHistoryHoldsASessionAsOneWorkoutUntilItsLastDrillIsDeleted() = runBlocking {
+        val repository = repository()
+        val plans = repository.plans
+        suspend fun drill(at: Long) = repository.logCompletedDrill("Rep Limit", 3, 24, 3f, 2, completedAtMillis = at)
+        listOf(5L, 10L, 20L, 30L).forEach { drill(it) }
+        val first = plans.startBeginner()
+        val log = plans.finishSession(first, true, listOf(10, 20, 30), good, 31)
+        // Starting another plan keeps the sessions of the one before.
+        plans.start(TrainingPlans.ADVANCED, days, null, 40)
+
+        assertEquals(2L, repository.observeTotalSessions().first(), "one drill and one plan session")
+        assertEquals(1, repository.observeProgressData(0).first().planSessions.size)
+        val workout = assertNotNull(repository.observePlanWorkout(log.id).first())
+        assertEquals("Front and back", workout.played.title)
+        assertEquals(72, workout.reps)
+
+        repository.deleteDrills(workout.drills.map { it.id })
+        assertNull(repository.observePlanWorkout(log.id).first())
+        assertEquals(1L, repository.observeTotalSessions().first())
+        assertEquals(1, plans.observeLogs(first.id).first().size, "the plan still knows it was done")
+    }
 }

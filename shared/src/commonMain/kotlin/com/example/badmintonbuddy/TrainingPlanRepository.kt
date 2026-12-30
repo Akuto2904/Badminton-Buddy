@@ -8,6 +8,7 @@ import com.example.badmintonbuddy.db.PlanSessionLog as LogRow
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
@@ -74,6 +75,15 @@ class TrainingPlanRepository internal constructor(private val database: Badminto
     /** Oldest first. */
     fun observeLogs(enrollmentId: String): Flow<List<PlanSessionLog>> =
         queries.selectLogs(enrollmentId).asFlow().mapToList(Dispatchers.Default).map { it.map(::fromRow) }
+
+    /** Every session that was played, of all plans this app version knows, oldest first. */
+    fun observePlayed(): Flow<List<PlayedPlanSession>> = combine(
+        queries.selectAllEnrollments().asFlow().mapToList(Dispatchers.Default),
+        queries.selectAllLogs().asFlow().mapToList(Dispatchers.Default)
+    ) { enrollments, logs ->
+        val plans = enrollments.mapNotNull { row -> TrainingPlans.byId(row.planId)?.let { row.id to it } }.toMap()
+        logs.mapNotNull { row -> plans[row.enrollmentId]?.let { PlayedPlanSession(it, fromRow(row)) } }
+    }
 
     /** Starts [plan] from the beginning. A plan that was active is stopped; its sessions stay on record. */
     suspend fun start(plan: TrainingPlan, weekdays: Set<Int>, reminderMinute: Int?, nowMillis: Long = currentTimeMillis()): PlanEnrollment =

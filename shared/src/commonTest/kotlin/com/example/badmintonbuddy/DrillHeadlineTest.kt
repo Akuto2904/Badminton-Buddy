@@ -55,7 +55,7 @@ class DrillHeadlineTest {
     fun theFastestAverageOfAllLeads() {
         val history = listOf(earlier(1, 2.0f, month = 10), earlier(2, 2.2f, month = 11), earlier(10, 2.1f))
         assertEquals(
-            DrillHeadline("Fastest average yet", "2.4 m/s, up from 2.2", isBest = true),
+            DrillHeadline("Fastest average yet", "2.4 m/s, up from 2.2 with the same corners", isBest = true),
             headline(drill(), history)
         )
     }
@@ -70,7 +70,7 @@ class DrillHeadlineTest {
     fun theFastestThisMonthIsNewsWhenOlderDrillsWereFaster() {
         val history = listOf(earlier(1, 3.0f, month = 11), earlier(3, 2.2f), earlier(10, 2.3f))
         assertEquals(
-            DrillHeadline("Fastest average this month", "2.4 m/s, up from 2.3", isBest = true),
+            DrillHeadline("Fastest average this month", "2.4 m/s, up from 2.3 with the same corners", isBest = true),
             headline(drill(), history)
         )
         // One earlier drill this month isn't much to beat.
@@ -87,11 +87,20 @@ class DrillHeadlineTest {
     }
 
     @Test
+    fun onlyDrillsToTheSameCornersAreCompared() {
+        // Three slow drills to the net only: being quicker over the whole court isn't a record.
+        val net = listOf(earlier(1), earlier(3), earlier(10)).map { it.copy(directions = CourtDirection.FRONT_ONLY.toList()) }
+        assertEquals(DrillHeadline("20 reps done", "Active for 0m 42s"), headline(drill(), net))
+        val whole = listOf(earlier(2, 2.1f), earlier(4, 2.2f), earlier(5, 2.3f))
+        assertEquals("2.4 m/s, up from 2.3 with the same corners", headline(drill(), net + whole).detail)
+    }
+
+    @Test
     fun aHandfulOfMovesNeitherSetsNorHoldsARecord() {
         val slow = listOf(earlier(1), earlier(3), earlier(10))
         assertFalse(headline(drill(average = 5f, moves = DrillHeadline.MIN_MOVES - 1), slow).isBest)
         val fluke = earlier(11, 5f, moves = DrillHeadline.MIN_MOVES - 1)
-        assertEquals("2.4 m/s, up from 2.0", headline(drill(), slow + fluke).detail)
+        assertEquals("2.4 m/s, up from 2.0 with the same corners", headline(drill(), slow + fluke).detail)
     }
 
     @Test
@@ -128,7 +137,7 @@ class DrillHeadlineTest {
     fun anOrdinaryDrillSaysWhatThereIsToBeat() {
         val history = listOf(earlier(1, 2.9f), earlier(3, 2.2f))
         assertEquals(
-            DrillHeadline("20 reps done", "2.4 m/s on average. Your best this month is 2.9."),
+            DrillHeadline("20 reps done", "2.4 m/s on average. Your best this month with the same corners is 2.9."),
             headline(drill(), history)
         )
         assertEquals("Active for 0m 42s", headline(drill(average = null), history).detail)

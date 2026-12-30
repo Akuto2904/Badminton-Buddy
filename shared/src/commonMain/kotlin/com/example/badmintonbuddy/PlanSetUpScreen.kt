@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,21 @@ private const val DEFAULT_REMINDER = 18 * 60
 /** The latest reminder: a quarter to midnight. */
 private const val LAST_REMINDER = 23 * 60 + 45
 
+/** How the weekly goal and the daily reminder can be brought in line with a plan. Null parts already are, or don't clash. */
+internal data class PlanFit(
+    /** The weekly goal, when the plan has another number of days. */
+    val goalNow: Int?,
+    /** Offer to turn the daily reminder off: with the plan's own there would be two on a training day. */
+    val dailyReminder: Boolean
+) {
+    companion object {
+        fun of(planDays: Int, goalDays: Int, planReminder: Boolean, dailyReminder: Boolean) = PlanFit(
+            goalNow = goalDays.takeIf { it != planDays && planDays in PlanRules.DAYS },
+            dailyReminder = planReminder && dailyReminder
+        )
+    }
+}
+
 /** Choosing the days and the reminder of a new plan, with what a week of it holds. */
 @Composable
 internal fun PlanSetUpScreen(planId: String, onBack: () -> Unit, onStarted: () -> Unit) {
@@ -61,6 +77,7 @@ internal fun PlanSetUpScreen(planId: String, onBack: () -> Unit, onStarted: () -
         days = DEFAULT_DAYS,
         reminder = DEFAULT_REMINDER,
         button = "Start plan",
+        isNew = true,
         onBack = onBack,
         save = { plans, days, reminder -> plans.start(plan, days, reminder) },
         onSaved = onStarted
@@ -72,6 +89,7 @@ internal fun PlanSetUpScreen(planId: String, onBack: () -> Unit, onStarted: () -
                 MutedText("For ${plan.weeks.size} weeks. Sessions get harder only when you handle them well.")
             }
         }
+        item { TitledCard("Train safely") { Text(SAFETY_NOTE, style = MaterialTheme.typography.bodyMedium) } }
         active?.let { item { MutedText("This takes the place of ${it.plan.title}. Drills you've done stay in your history.") } }
     }
 }
@@ -92,6 +110,7 @@ internal fun PlanScheduleScreen(onBack: () -> Unit) {
         days = plan.weekdays,
         reminder = plan.reminderMinute,
         button = "Save",
+        isNew = false,
         onBack = onBack,
         save = { plans, days, reminder -> plans.setSchedule(plan.id, days, reminder) },
         onSaved = onBack
@@ -108,6 +127,8 @@ private fun ScheduleScreen(
     days: Set<Int>,
     reminder: Int?,
     button: String,
+    /** A new plan suggests the changes to the weekly goal and daily reminder; an old one leaves them off. */
+    isNew: Boolean,
     onBack: () -> Unit,
     save: suspend (TrainingPlanRepository, Set<Int>, Int?) -> Unit,
     onSaved: () -> Unit,
@@ -123,6 +144,14 @@ private fun ScheduleScreen(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val ready = picked.size in PlanRules.DAYS
+    val goal by SettingsRepository.weeklyGoalDays.collectAsState()
+    val dailyReminder by SettingsRepository.remindersEnabled.collectAsState()
+    val fit = PlanFit.of(picked.size, goal, reminderOn, dailyReminder)
+    // Null until the player decides. A goal above the plan's days was set for more than this plan, so it isn't lowered unasked.
+    var goalAnswer by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val matchGoal = goalAnswer ?: (goal < picked.size && (isNew || picked.size != days.size))
+    var reminderAnswer by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val oneReminder = reminderAnswer ?: isNew
 
     Scaffold(
         bottomBar = {
@@ -134,6 +163,8 @@ private fun ScheduleScreen(
                         saving = false
                         failed = !done
                         if (done) {
+                            if (fit.goalNow != null && matchGoal) SettingsRepository.setWeeklyGoalDays(picked.size)
+                            if (fit.dailyReminder && oneReminder) SettingsRepository.setRemindersEnabled(false)
                             if (reminderOn) NotificationPermissionHelper.requestPermissionIfNeeded()
                             onSaved()
                         }
@@ -175,6 +206,16 @@ private fun ScheduleScreen(
                         )
                         PlanNotificationHint()
                     }
+                }
+            }
+            if (fit.goalNow != null || fit.dailyReminder) item {
+                TitledCard("One goal, one reminder", spacing = 8.dp) {
+                    if (fit.goalNow != null) LabelledSwitch(
+                        "Set my weekly goal to ${counted(picked.size, "day")}", "It's ${counted(fit.goalNow, "day")} now", matchGoal
+                    ) { goalAnswer = it }
+                    if (fit.dailyReminder) LabelledSwitch(
+                        "Turn off the daily reminder", "Otherwise you get two on training days", oneReminder
+                    ) { reminderAnswer = it }
                 }
             }
             below(picked.size)

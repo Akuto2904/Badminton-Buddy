@@ -412,20 +412,18 @@ data class PlanSummary(
                 sessionsCompleted = done.size,
                 paceFromTenths = done.firstOrNull()?.paceTenths ?: plan.startPaceTenths,
                 paceToTenths = state.paceTenths,
-                speedChangeMs = change(first, last) { drill -> drill.averageSpeedMs?.let { it to drill.measuredMoves } },
-                reactionChangeMs = change(first, last) { drill ->
-                    drill.reactions?.let { r -> r.medianMs?.let { it.toFloat() to r.valid } }
-                }?.roundToInt(),
+                // The sessions at each end train different corners, so only those in both are compared.
+                speedChangeMs = LikeForLike.change(first, last)?.let { it.after - it.before },
+                reactionChangeMs = reactionChange(first, last)?.roundToInt(),
                 suggested = TrainingPlans.nextLevel(plan)?.takeIf { state.paceTenths <= plan.fastestPaceTenths } ?: plan
             )
         }
 
-        /** Difference between two averages, each weighted by how many moves are behind it. */
-        private fun change(
-            first: List<TrainingSessionDetail>, last: List<TrainingSessionDetail>, value: (TrainingSessionDetail) -> Pair<Float, Int>?
-        ): Float? {
+        /** Difference between two averages, each weighted by how many reactions are behind it. */
+        private fun reactionChange(first: List<TrainingSessionDetail>, last: List<TrainingSessionDetail>): Float? {
             fun average(drills: List<TrainingSessionDetail>): Float? {
-                val values = drills.mapNotNull(value).filter { it.second > 0 }
+                val values = drills.mapNotNull { drill -> drill.reactions?.let { r -> r.medianMs?.let { it.toFloat() to r.valid } } }
+                    .filter { it.second > 0 }
                 return if (values.isEmpty()) null else values.sumOf { it.first.toDouble() * it.second }.toFloat() / values.sumOf { it.second }
             }
             return (average(last) ?: return null) - (average(first) ?: return null)

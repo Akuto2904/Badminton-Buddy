@@ -23,15 +23,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.badmintonbuddy.db.DrillHistory
 
-/** The all-time totals, then every saved drill, newest first, with a card for each month. */
+/** The all-time totals, then every drill and training plan session, newest first, with a card for each month. */
 @Composable
-fun TrainingHistoryScreen(onBack: () -> Unit, onOpenSession: (Long) -> Unit) {
+fun TrainingHistoryScreen(onBack: () -> Unit, onOpenDrill: (Long) -> Unit, onOpenPlanSession: (Long) -> Unit) {
     val drills by rememberStored(emptyList()) { observeAllDrills() }
+    val played by rememberStored(emptyList()) { plans.observePlayed() }
     val totalSessions by rememberStored(0L) { observeTotalSessions() }
     val lifetimeReps by rememberStored(0L) { observeLifetimeReps() }
-    val months = remember(drills) {
-        drills.groupBy {
-            val date = LocalDays.civil(LocalDays.epochDay(it.completedAtMillis, UtcOffsetAt.device))
+    val months = remember(drills, played) {
+        PlanWorkouts.group(drills.map(TrainingSessionDetail::from), played).groupBy {
+            val date = LocalDays.civil(LocalDays.epochDay(it.timestampMillis, UtcOffsetAt.device))
             LocalDays.monthYear(date.year, date.month)
         }
     }
@@ -44,7 +45,7 @@ fun TrainingHistoryScreen(onBack: () -> Unit, onOpenSession: (Long) -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatRow(
                             listOf(
-                                "$totalSessions" to if (totalSessions == 1L) "Drill" else "Drills",
+                                "$totalSessions" to if (totalSessions == 1L) "Session" else "Sessions",
                                 "$lifetimeReps" to if (lifetimeReps == 1L) "Rep" else "Reps"
                             )
                         )
@@ -56,12 +57,27 @@ fun TrainingHistoryScreen(onBack: () -> Unit, onOpenSession: (Long) -> Unit) {
                 item(key = month) {
                     SectionLabel(month.uppercase(), Modifier.padding(top = 18.dp, bottom = 6.dp).semantics { heading() })
                 }
-                // Looks like one card, but each drill is its own list item, so only the rows on screen
+                // Looks like one card, but each entry is its own list item, so only the rows on screen
                 // are built however long the history gets.
-                itemsIndexed(entries, key = { _, entry -> entry.id }) { index, entry ->
+                itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
                     CardSlice(first = index == 0, last = index == entries.lastIndex) {
                         if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        DrillRow(entry, onClick = { onOpenSession(entry.id) })
+                        when (entry) {
+                            is RecentActivity.Drill -> LinkRow(
+                                title = RecentActivity.drillTitle(entry.session),
+                                overline = formatDateTime(entry.timestampMillis),
+                                detail = RecentActivity.drillDetail(entry.session),
+                                onClick = { onOpenDrill(entry.session.id) }
+                            )
+                            is RecentActivity.Plan -> LinkRow(
+                                title = entry.workout.played.title,
+                                overline = formatDateTime(entry.timestampMillis),
+                                detail = RecentActivity.planDetail(entry.workout),
+                                onClick = { onOpenPlanSession(entry.workout.played.log.id) }
+                            )
+                            // Matches have a history of their own.
+                            is RecentActivity.Match -> Unit
+                        }
                     }
                 }
             }
@@ -83,16 +99,5 @@ private fun CardSlice(first: Boolean, last: Boolean, content: @Composable Column
             bottomEnd = if (last) corners.bottomEnd else square
         ),
         content = content
-    )
-}
-
-@Composable
-private fun DrillRow(entry: DrillHistory, onClick: () -> Unit) {
-    val session = remember(entry) { TrainingSessionDetail.from(entry) }
-    LinkRow(
-        title = RecentActivity.drillTitle(session),
-        overline = formatDateTime(entry.completedAtMillis),
-        detail = RecentActivity.drillDetail(session),
-        onClick = onClick
     )
 }

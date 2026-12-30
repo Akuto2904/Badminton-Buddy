@@ -91,9 +91,12 @@ object HealthConnect {
             gateway = HealthConnectGateway(app),
             load = {
                 DatabaseProvider.repository?.let { repository ->
-                    HealthSource(
+                    val planRun = TrainingPlanSession.runner.run
+                    HealthSource.of(
                         drills = repository.observeAllDrills().first().map(TrainingSessionDetail::from),
-                        matches = repository.matches.observeAll().first()
+                        matches = repository.matches.observeAll().first(),
+                        sessions = repository.plans.observePlayed().first(),
+                        playingSince = planRun?.startedAtMillis?.takeIf { planRun.stage == PlanStage.DRILLS }
                     )
                 }
             }

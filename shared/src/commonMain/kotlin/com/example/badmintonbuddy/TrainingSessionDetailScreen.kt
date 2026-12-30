@@ -32,13 +32,10 @@ private const val NOT_RECORDED = "Not recorded"
 /** Everything recorded about one drill, with Share and Delete. */
 @Composable
 fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
-    val repository = DatabaseProvider.repository
     // Sentinel distinguishes "still loading" from "session not found".
     val loading = remember { Any() }
     val state by rememberStored(loading, sessionId, whenClosed = null) { observeSessionDetail(sessionId) }
-    val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
-    var deleteFailed by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -85,56 +82,56 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete session?") },
-            text = {
-                Text(
-                    if (deleteFailed) "Couldn't delete the session. Try again."
-                    else "This removes the drill from your history, totals and progress. This can't be undone."
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        deleteFailed = runCatching { repository?.deleteDrill(sessionId) }.isFailure
-                        if (!deleteFailed) {
-                            confirmDelete = false
-                            onBack()
-                        }
-                    }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false; deleteFailed = false }) { Text("Cancel") }
+        DeleteHistoryDialog(
+            "This removes the drill from your history, totals and progress. This can't be undone.",
+            delete = { deleteDrill(sessionId) },
+            onClose = { deleted ->
+                confirmDelete = false
+                if (deleted) onBack()
             }
         )
     }
 }
 
+/** Asks before [delete] takes something out of the history. [onClose] gets whether it did. */
 @Composable
-private fun SummaryCard(detail: TrainingSessionDetail) {
+internal fun DeleteHistoryDialog(text: String, delete: suspend DrillHistoryRepository.() -> Unit, onClose: (deleted: Boolean) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { onClose(false) },
+        title = { Text("Delete session?") },
+        text = { Text(if (failed) "Couldn't delete the session. Try again." else text) },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    failed = runCatching { DatabaseProvider.repository?.delete() }.isFailure
+                    if (!failed) onClose(true)
+                }
+            }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = { onClose(false) }) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun SummaryCard(detail: TrainingSessionDetail) = HistorySummaryCard(
+    detail.completedAtMillis,
+    RecentActivity.drillTitle(detail),
+    detail.averageSpeedMs?.let { avg -> "Average speed ${formatSpeed(avg)} • Top ${formatSpeed(detail.topSpeedMs ?: avg)} (est.)" }
+)
+
+/** When it was, what it was, and one line about it. */
+@Composable
+internal fun HistorySummaryCard(finishedAtMillis: Long, title: String, detail: String?) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                formatDateTime(detail.completedAtMillis),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                RecentActivity.drillTitle(detail),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            detail.averageSpeedMs?.let { avg ->
-                Text(
-                    "Average speed ${formatSpeed(avg)} • Top ${formatSpeed(detail.topSpeedMs ?: avg)} (est.)",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
+            Text(formatDateTime(finishedAtMillis), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            detail?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
