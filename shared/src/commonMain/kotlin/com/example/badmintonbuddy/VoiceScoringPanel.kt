@@ -20,8 +20,6 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -124,98 +122,87 @@ fun VoiceScoringSection(
         }
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ExpandableCard(
+        "Voice scoring",
+        when {
+            unavailable != null -> "Not available"
+            continuousOn -> "On"
+            else -> "Off. Keep score by speaking."
+        },
+        Icons.Default.Mic,
+        // While it listens, what it heard has to be on show.
+        active = continuousOn
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.switchRow(
-                    value = continuousOn,
-                    enabled = unavailable == null,
-                    onValueChange = { on -> if (on) withMicrophone(continuous = true) else controller.setEnabled(false) }
-                ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("Voice scoring", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    MutedText(
-                        "Keep listening and score hands-free on this screen.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    MutedText(
-                        "The screen stays on while voice scoring is on.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                Switch(checked = continuousOn, onCheckedChange = null, enabled = unavailable == null)
+        Row(
+            modifier = Modifier.switchRow(
+                value = continuousOn,
+                enabled = unavailable == null,
+                onValueChange = { on -> if (on) withMicrophone(continuous = true) else controller.setEnabled(false) }
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Keep listening", style = MaterialTheme.typography.bodyLarge)
+                MutedText("Score hands-free on this screen.", style = MaterialTheme.typography.bodySmall)
             }
+            Switch(checked = continuousOn, onCheckedChange = null, enabled = unavailable == null)
+        }
 
-            if (unavailable != null) {
-                Text(unavailable, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-            } else {
-                // The mic button gets the full width so its label ("Listening for one command…")
-                // has room; "What to say" sits underneath instead of squeezing it.
-                MicButton(
-                    controller = controller,
-                    onClick = {
-                        when {
-                            controller.enabled -> controller.setEnabled(false)
-                            controller.singleCommand -> controller.cancelSingleCommand()
-                            else -> withMicrophone(continuous = false)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                TextButton(onClick = { showHelp = true }) {
-                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
-                    Text("What to say")
-                }
-                Row(
-                    modifier = Modifier.switchRow(
-                        value = speakConfirmations,
-                        onValueChange = SettingsRepository::setVoiceConfirmationsSpoken
-                    ),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Speak the new score after each command", Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = speakConfirmations, onCheckedChange = null)
-                }
-            }
-
-            if (permissionDenied) {
-                Text(
-                    "Microphone access is off, so voice scoring can't listen. Tap scoring still works. To use voice " +
-                        "scoring, open Settings › Permissions › Microphone and choose Allow.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-                permission.openSettings?.let { open ->
-                    OutlinedButton(onClick = open) { Text("Open settings") }
-                }
-            }
-
-            // Always composed so TalkBack announces each new confirmation through the live region.
-            val feedback = controller.feedback
-            Column(
-                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                if (feedback != null) {
-                    HorizontalDivider()
-                    Text(
-                        feedback.message,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (feedback.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (feedback.undoable && scoreboard.canUndo) {
-                            TextButton(onClick = controller::undoLast) { Text("Undo") }
-                        }
-                        TextButton(onClick = controller::dismissFeedback) { Text("Dismiss") }
+        if (unavailable != null) {
+            Text(unavailable, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else {
+            // The mic button gets the full width so its label ("Listening for one command…")
+            // has room; "What to say" sits underneath instead of squeezing it.
+            MicButton(
+                controller = controller,
+                onClick = {
+                    when {
+                        controller.enabled -> controller.setEnabled(false)
+                        controller.singleCommand -> controller.cancelSingleCommand()
+                        else -> withMicrophone(continuous = false)
                     }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            TextButton(onClick = { showHelp = true }) {
+                Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text("What to say")
+            }
+            LabelledSwitch("Speak the new score after each command", null, speakConfirmations, SettingsRepository::setVoiceConfirmationsSpoken)
+        }
+
+        if (permissionDenied) {
+            Text(
+                "Microphone access is off, so voice scoring can't listen. Tap scoring still works. To use voice " +
+                    "scoring, open Settings › Permissions › Microphone and choose Allow.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            permission.openSettings?.let { open ->
+                OutlinedButton(onClick = open) { Text("Open settings") }
+            }
+        }
+
+        // Always composed so TalkBack announces each new confirmation through the live region.
+        val feedback = controller.feedback
+        Column(
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (feedback != null) {
+                HorizontalDivider()
+                Text(
+                    feedback.message,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (feedback.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (feedback.undoable && scoreboard.canUndo) {
+                        TextButton(onClick = controller::undoLast) { Text("Undo") }
+                    }
+                    TextButton(onClick = controller::dismissFeedback) { Text("Dismiss") }
                 }
             }
         }

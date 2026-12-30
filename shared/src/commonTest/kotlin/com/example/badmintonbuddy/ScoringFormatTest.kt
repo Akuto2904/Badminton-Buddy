@@ -266,4 +266,11 @@ class ScoringFormatTest {
         vm.setMatchType(MatchType.DOUBLES)
         assertEquals(listOf(bwf15, bwf15.copy(matchType = MatchType.DOUBLES)), changes)
     }
+
+    @Test
+    fun theClosedSettingsCardSaysHowTheMatchIsSetUp() {
+        val names = PlayerNames().withName(0, "Dillon").withName(2, "Sam")
+        assertEquals("Singles • BWF 3×15 • Dillon v Sam", matchSetupSummary(bwf15, names))
+        assertEquals("Singles • Best of 1 to 11 • Dillon v Sam", matchSetupSummary(bwf15.copy(bestOf = 1, targetPoints = 11), names))
+    }
 }
