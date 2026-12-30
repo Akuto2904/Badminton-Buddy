@@ -1,9 +1,11 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.retain.retain
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -23,5 +25,18 @@ internal fun <T> rememberStored(
     query: DrillHistoryRepository.() -> Flow<T>
 ): State<T> {
     val repository = DatabaseProvider.repository
-    return remember(repository, *keys) { repository?.query() ?: flowOf(whenClosed) }.collectAsState(initial)
+    return produceRetained(initial, repository, *keys) {
+        (repository?.query() ?: flowOf(whenClosed)).collect { value = it }
+    }
+}
+
+/**
+ * Like Compose's `produceState`, but the last value is still there when the player returns from another tab.
+ * A list that had to load again would be short for a moment, and lose its scroll position.
+ */
+@Composable
+internal fun <T> produceRetained(initial: T, vararg keys: Any?, producer: suspend MutableState<T>.() -> Unit): State<T> {
+    val result = retain { mutableStateOf(initial) }
+    LaunchedEffect(*keys) { result.producer() }
+    return result
 }

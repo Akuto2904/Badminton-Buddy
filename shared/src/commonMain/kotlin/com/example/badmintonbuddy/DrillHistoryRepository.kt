@@ -32,7 +32,7 @@ class DrillHistoryRepository private constructor(
 
     private val queries = database.drillHistoryQueries
 
-    /** Start Match history, stored in the same app-private database. */
+    /** Match history, stored in the same app-private database. */
     val matches = MatchHistoryRepository(database)
 
     /** The player's own footwork patterns. */

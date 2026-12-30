@@ -162,9 +162,4 @@ class MatchHistoryTest {
         assertEquals(1, record.matchesWonX)
         assertEquals(1, record.matchesWonY)
     }
-
-    @Test
-    fun backFromMatchDetailReturnsToHistory() {
-        assertEquals(MATCH_HISTORY_DESTINATION, backDestinationFor(matchDestination(9)))
-    }
 }

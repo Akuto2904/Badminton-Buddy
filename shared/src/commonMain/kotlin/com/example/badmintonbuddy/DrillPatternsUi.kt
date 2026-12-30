@@ -38,7 +38,7 @@ internal data class PatternBuilderTarget(val patternId: String?, val asCopy: Boo
     }
 }
 
-/** Opens the pattern and sharing screens from Footwork; each takes a destination name. */
+/** Opens the pattern and sharing screens from Train; each takes a destination name. */
 internal fun shareDestination(drill: SharedDrill): String = SHARE_DRILL_PREFIX + DrillShareCode.encode(drill)
 
 internal fun DrillPattern.toShared() = SharedDrill.Pattern(name, description, steps)

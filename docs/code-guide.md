@@ -22,6 +22,8 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Need | Use | File |
 |---|---|---|
 | Colours and text size | `AppTheme`, then `MaterialTheme.colorScheme` (never a fixed colour) | `Theme.kt` |
+| Title of a tab's first screen | `TabTitle(title)` | `SharedUi.kt` |
+| Tapping the tab again scrolls to the top | `ScrollToTopOnReselect(list)` | `AppTabs.kt` |
 | Back button and title of a sub-screen | `ScreenHeader(title, onBack)` | `SharedUi.kt` |
 | Small capitals label above a group | `SectionLabel("RECENT ACTIVITY")` | `SharedUi.kt` |
 | Card with a heading, with or without an icon | `TitledCard(title, icon) { … }` | `SharedUi.kt` |
@@ -31,7 +33,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Rows that open something, together on one card | `RowsCard(rows) { LinkRow(…) }` | `SharedUi.kt` |
 | Row that picks something, with less common actions behind "⋮" | `PickRow(…)` | `SharedUi.kt` |
 | Removing a row with Undo | `rememberRemovals { … }`, `RemovedRow` | `SharedUi.kt` |
-| Equal tiles, as on Home | `TileGrid(listOf(TileItem(…)))` | `SharedUi.kt` |
+| Equal tiles, as at the top of Train | `TileGrid(listOf(TileItem(…)))` | `SharedUi.kt` |
 | Figures that open the screen behind them | `FiguresCard(label, onOpen) { StatRow(…) }` | `SharedUi.kt` |
 | Week against the goal, as seven circles | `WeeklyGoalRow(goal)` | `WeeklyGoal.kt` |
 | Drop-down menu, or sheet from the bottom | `AppMenu`, `AppSheet` (plain Material ones lose the app's text size) | `SharedUi.kt` |
@@ -62,8 +64,14 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 
 | Area | Files |
 |---|---|
-| Start-up, tabs, Back and opening sub-screens | `App.kt`; `backDestinationFor` in `PracticeClips.kt` |
-| Home, Profile, Settings | `HomeDashboardScreen.kt` (its main button is chosen by `TodaysSession.kt`), `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
+| Start-up, and what Back does | `App.kt` |
+| Where the player is: the tab, and the open sub-screens of each | `AppNavigator.kt` (the rules, with no UI), `NavigationState.kt` (holds and saves it, and keeps each screen's scroll position) |
+| Tabs along the bottom or down the side | `AppTabs.kt` |
+| Which screen each destination opens | `AppScreens.kt` |
+| Tabs opened from a notification | `TabRequests` in `AppNavigator.kt`, `TabIntents.kt` (Android) |
+| Today | `TodayScreen.kt`; its main button is chosen by `TodaysSession.kt`, and **Continue match** by `UnfinishedMatch.kt` |
+| Learn | `LearnScreen.kt`, `TechniqueVideoScreen.kt`, `EquipmentScreen.kt`, `RulesScreen.kt` |
+| You, Settings | `YouScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
 | Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |
 | Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt`; the summary's one result is chosen by `DrillHeadline.kt` |
 | Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |
@@ -76,7 +84,11 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 
 ## Common changes
 
-**Add a sub-screen.** Give it a `…_DESTINATION` constant next to the screen, add a branch in `App.kt`, and open it with that constant, never the text. If Back should go somewhere other than the tab it was opened from, add it to `backDestinationFor`. Start the screen with `ScreenHeader`.
+**Add a sub-screen.** Give it a `…_DESTINATION` constant next to the screen, add a branch to `SubScreen` in `AppScreens.kt`, and open it with `navigation.open` and that constant, never the text. Start the screen with `ScreenHeader(title, onBack = close)`. Back, the tab it belongs to and its scroll position need nothing more: it opens in the tab it was tapped in.
+
+**Switching to another tab** is `navigation.goTo(AppTab.MATCH)`. Use it when the player moves on to something else, such as starting a drill, not to show a page they will want to come back from.
+
+**Keep what a screen was doing.** Use `rememberSaveable` for what the player opened or typed, and `rememberStored` for data. Both are still there when they return to the tab; plain `remember` isn't.
 
 **Add a setting.** Add the key, flow and setter in `SettingsRepository.kt`. If it should survive a new phone, add it to `BackupSettings` too, with a default so older backups still load.
 

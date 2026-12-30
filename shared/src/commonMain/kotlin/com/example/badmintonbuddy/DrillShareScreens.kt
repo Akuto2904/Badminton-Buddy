@@ -121,7 +121,7 @@ internal fun ShareDrillScreen(code: String, onBack: () -> Unit) {
         note?.let { Message(it) }
         Text("QR code", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(
-            "On the other phone, open Footwork › Import drill › Scan QR code.",
+            "On the other phone, open Train › Saved setups › Import a shared drill › Scan QR code.",
             style = MaterialTheme.typography.bodyMedium
         )
         // Always black on white with a clear margin: scanners need it, whatever the app's theme.
@@ -214,7 +214,7 @@ internal fun ImportDrillScreen(
         val saved = savedName
         when {
             saved != null -> {
-                Message("Saved “$saved”. You'll find it in Footwork, under ${if (drill is SharedDrill.Preset) "Saved drill presets" else "Drill patterns"}.")
+                Message("Saved “$saved”. You'll find it on the Train tab, under ${if (drill is SharedDrill.Preset) "Saved setups" else "Pattern"}.")
                 useSaved?.let { use -> Button(onClick = use, modifier = Modifier.fillMaxWidth()) { Text("Use it now") } }
                 OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Done") }
             }

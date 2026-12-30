@@ -4,7 +4,7 @@
 
 | Check | Result |
 |---|---|
-| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 497 test functions (446 common + 51 Android host), 0 failures. The new layouts added `FootworkSetupTest` (7), four `FormattingTest` cases, and one case each in `ProgressStatsTest`, `RecentActivityTest` and `ScoringFormatTest`. Before that, 483. Sharing the date, number and corner formatting added `FormattingTest` (4) and removed one `PracticeClipRulesTest` case it replaces. Before that, 480. Listing every drilled direction added one `TrainingSessionsTest` case. Before that, 479. Smart mode going by average speed, and learning during a drill, added two `SmartCuesTest` cases, one `MovementSpeedTest` case and one `DrillSessionControllerTest` case. Before that, 475. Leftover speed no longer going to the next corner added two `MovementSpeedTest` cases. Before that, 473. Reaction times and Smart mode added 29: `ReactionTimeTest` (13), `SmartCuesTest` (5), `ReactionTimeHostTest` (3), five `DrillSessionControllerTest` cases, two `ProgressStatsTest` cases and one `ShareCardsTest` case. Before that, 444. The "Welcome back" fix added 3 to `AutoBackupHostTest` (now 12): a new user is never told data was restored, a restore is reported once per install, and a backup that couldn't be read still comes back after an update. Video review added 52: `FrameTimingTest` (14), `ClipSyncTest` (16), `ClipReviewTest` (18) and `ClipEncryptionHostTest` (4). Before that, 389. Health Connect and result cards added 28: `HealthWorkoutsTest` (8), `HealthSyncTest` (8), `ShareCardsTest` (7) and `HealthConnectHostTest` (5). Before that, 361. Drill patterns and sharing added 33: `CueSourceTest` (5), `ShotTypeTest` (4), `DrillPatternsTest` (6), `DrillShareCodeTest` (8), `DrillPatternHostTest` (6) and more cases in existing classes. Before that, 328. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
+| `:shared:testAndroidHostTest` (as CI runs it) | Passed: 558 test functions (507 common + 51 Android host), 0 failures. The five tabs added `AppNavigatorTest` (19) and `UnfinishedMatchTest` (4); the three Back cases in `PracticeClipRulesTest`, `TrainingSessionsTest` and `MatchHistoryTest` moved into the first. Before that, 538. The new layouts added `FootworkSetupTest` (7), four `FormattingTest` cases, and one case each in `ProgressStatsTest`, `RecentActivityTest` and `ScoringFormatTest`. Before that, 483. Sharing the date, number and corner formatting added `FormattingTest` (4) and removed one `PracticeClipRulesTest` case it replaces. Before that, 480. Listing every drilled direction added one `TrainingSessionsTest` case. Before that, 479. Smart mode going by average speed, and learning during a drill, added two `SmartCuesTest` cases, one `MovementSpeedTest` case and one `DrillSessionControllerTest` case. Before that, 475. Leftover speed no longer going to the next corner added two `MovementSpeedTest` cases. Before that, 473. Reaction times and Smart mode added 29: `ReactionTimeTest` (13), `SmartCuesTest` (5), `ReactionTimeHostTest` (3), five `DrillSessionControllerTest` cases, two `ProgressStatsTest` cases and one `ShareCardsTest` case. Before that, 444. The "Welcome back" fix added 3 to `AutoBackupHostTest` (now 12): a new user is never told data was restored, a restore is reported once per install, and a backup that couldn't be read still comes back after an update. Video review added 52: `FrameTimingTest` (14), `ClipSyncTest` (16), `ClipReviewTest` (18) and `ClipEncryptionHostTest` (4). Before that, 389. Health Connect and result cards added 28: `HealthWorkoutsTest` (8), `HealthSyncTest` (8), `ShareCardsTest` (7) and `HealthConnectHostTest` (5). Before that, 361. Drill patterns and sharing added 33: `CueSourceTest` (5), `ShotTypeTest` (4), `DrillPatternsTest` (6), `DrillShareCodeTest` (8), `DrillPatternHostTest` (6) and more cases in existing classes. Before that, 328. Spoken calls and pocket mode added 36: `DrillTimingTest` (10), `DrillSessionControllerTest` (17), `WavClipTest` (7) and two `SettingsStoreTest` cases. Before that, 292. The 3×15 scoring work added 32: `ScoringFormatTest` (18), `MatchEditTest` (5), three `SettingsStoreTest` cases, two `VoiceScoringTest` cases and `MatchEditHostTest` (4). |
 | `:shared:allTests` | Passed earlier: 260 test functions run on the Android host (234 common + 26 Android host), 0 failures. The text-size slider changes added two `SettingsStoreTest` cases, and the Footwork preset summary added `DrillPresetSummaryTest` (3). The Progress screen added 30: `ProgressStatsTest` (21), `FocusDrillTest` (5), one `SettingsStoreTest` case and `ProgressDataHostTest` (3). Before that: 225 (202 common + 23 Android host). Automatic backup added 16: snapshot format checks (7, common) and host database/file tests (9: round trip, settings, never over existing data, empty snapshot, corrupt/partial/newer skipped and kept, mid-import rollback, atomic write, throttle, change observer). Backup & restore had added 35 before that |
 | `:androidApp:lintDebug` | Passed, no findings for `backup_rules.xml` or `data_extraction_rules.xml` |
 | `:androidApp:assembleDebug` | Passed |
@@ -18,23 +18,25 @@
 | Test file | Tests | Covers |
 |---|---|---|
 | `SharedCommonTest` | 9 | Rep-limit boundaries, non-rep goals, set/rest transitions, movement and fake-cue variance clamping, YouTube HTML entity decoding, accelerometer pulse detection (still phone ignored, bursts debounced) |
+| `AppNavigatorTest` | 19 | Switching tabs keeps each tab's open screens; tapping the tab on show goes to its first screen; Back goes up within a tab, then to Today, then leaves the app; a page opened from another tab goes back there; double taps do nothing; notifications open the right tab, and a drill on screen comes first; everything is restored after Android closes the app, and a damaged or unknown saved place is ignored; where the tabs move to the side |
+| `UnfinishedMatchTest` | 4 | Today's **Continue match**: the match on the scoreboard first, else the newest saved one if it is unfinished and at most 7 days old |
 | `RecentActivityTest` | 3 | Drills and matches merged newest-first (empty matches skipped, limit respected); a match row leads with the result, and a drill row leaves out what wasn't recorded |
-| `MatchHistoryTest` | 10 | Custom target clamping/parsing, deuce and cap with a custom target, continuing a completed match for one more game, level series and repeated continuation, no-op on unfinished matches, restoring saved and interrupted matches, game-score encoding, head-to-head grouping (side order, case, doubles partner order, level and in-progress counts), Back from match detail |
-| `TrainingSessionsTest` | 11 | Moves-per-minute edge cases (zero movement, zero/short duration, no sensor), rate and duration formatting, per-direction speed encode/decode (tolerates bad data, drops zero rows), detailed and legacy row mapping, no-sensor sessions, a stored 0/below-threshold/NaN average shows as no average, every drilled direction listed even without movement, Back from session detail |
+| `MatchHistoryTest` | 9 | Custom target clamping/parsing, deuce and cap with a custom target, continuing a completed match for one more game, level series and repeated continuation, no-op on unfinished matches, restoring saved and interrupted matches, game-score encoding, head-to-head grouping (side order, case, doubles partner order, level and in-progress counts) |
+| `TrainingSessionsTest` | 10 | Moves-per-minute edge cases (zero movement, zero/short duration, no sensor), rate and duration formatting, per-direction speed encode/decode (tolerates bad data, drops zero rows), detailed and legacy row mapping, no-sensor sessions, a stored 0/below-threshold/NaN average shows as no average, every drilled direction listed even without movement |
 | `ScoringFormatTest` | 19 | The closed Match settings card sums up the setup; formats derived from settings and presets; caps (15 → 21, 21 → 30) and interval points (8, 11, ceil(target / 2)); stored-settings round trip; game winners at 14–14 then 16–14 and 20–20 then 21–20 (3×15) and 29–29 then 30–29 (3×21); interval at 8 (3×15) and 11 (3×21) once per game; the mid-game change of ends only in the deciding game, including best-of-one; end of game raises change ends + 2-minute break, end of match raises match over; the court diagram's ends follow each change and Undo; Undo and point removal across the interval point (re-armed, same moment never prompts twice); a game-winning point undone drops the break; prompts setting off; announcement text; the scoreboard starts on and reports the chosen format |
 | `MatchEditTest` | 5 | Valid and invalid final scores for 3×15, 3×21 and Custom (unfinished, past the cap, would have ended earlier, no winner, negative); numbered problems and game count; corrected games recompute the winner and head-to-head, and a corrected name moves the match to the right pairing |
 | `ScorekeepingTest` | 14 | Point increment/decrement (never below zero), game win at target with 2-point lead, deuce and 30-point cap, first-to-target mode, best-of-3/best-of-1 match end, score locked after match, serve side parity, reset game, caps per target, singles even/odd service court, doubles serving-side swap, doubles service-over positions, new-game line-up reset and manual overrides, player name defaults and custom names |
 | `MovementSpeedTest` | 15 | A phone shaken for some corners only gives no figures for the others; speed from integrated acceleration, zero-reset when still, sensor gaps skipped and clamped at the 20 m/s cap, a 12 m/s move no longer clamped at the old 8 m/s, gravity removal, peaks credited to cued directions (fakes ignored), slow moves excluded, zero/below-threshold windows don't change the average, an all-zero session has no average, speed formatting |
 | `WarmUpRoutinesTest` | 6 | Both routines complete (timer, cues, focus), unique exercise IDs, countdown stops at zero, pause/resume, auto-advance to next exercise, time formatting |
-| `PracticeClipRulesTest` | 6 | Title/tag cleaning, newest-first ordering, encrypted chunk-size maths (with and without the wrapped-key header), per-chunk position/final-chunk binding, Back from a clip returns to the clip list |
+| `PracticeClipRulesTest` | 5 | Title/tag cleaning, newest-first ordering, encrypted chunk-size maths (with and without the wrapped-key header), per-chunk position/final-chunk binding |
 | `TechniqueGuidesTest` | 2 | Every Technique category has a bundled offline guide with a summary, steps and common mistakes; lookup ignores case/whitespace and rejects unknown categories |
 | `TutorialLoadPolicyTest` | 5 | With no API key, a failed fetch or an empty result and nothing cached, no videos are served (no bundled fallback list) and the internet-required notice is shown; cached videos are still listed with a "saved tutorials" notice; every category has a written guide for the no-video state; the Home Quick Start drill is a simple one-set, all-corner rep drill with no fake cues or variance |
 | `EquipmentAdviceTest` | 12 | Budget labels match saved values (with fallback), chosen budget listed first, every tier has picks or a note at every level, advice scoped to one skill level, grips apply to all budgets, bookmark ID format unchanged, focused view shows only the selected tier and never mixes levels or categories, Shoes and Shuttles are selectable categories with a distinct pick for every tier and skill level, shoe/shuttle guidance covers the essentials (non-marking soles, ankle support, durable nylon for beginners) |
 | `ReadAloudTest` | 7 | Read Aloud/Stop Reading toggle, finished and stale callbacks, release stops and shuts down once and blocks further speech, unsupported devices and blank text never speak, text cleaned for speech (ranges, bullets, tied scores), long text split into engine-sized chunks without losing words, spoken text matches what each screen shows |
-| `ProgressStatsTest` | 24 | Home's "This week" counts the same Monday-to-Sunday week as Progress; local calendar maths (civil dates, Monday weeks, "3 Nov" labels); weekly buckets split at Sunday/Monday midnight; sessions bucketed by their own UTC offset across the UK October and March clock changes; range lengths and load start; zero, null, sensor-off and legacy speeds excluded, and empty weeks left as gaps; weekly mean and best top speed; moves per minute only from sessions that have it; weakest-corner thresholds (5 moves, 3 drills, every compared corner, at least two corners), move-weighted averages, ties and all-equal, and reaction times not affecting it; streaks across local midnight, a missed day resetting the current streak, the longest kept, yesterday still counting; this-week and range totals; headline only when both periods have 3 qualifying drills, with "up", "down" and "steady" wording; finding the player's side from the profile name (case, spacing, doubles, both sides, blank); monthly win rate counting only identifiable decided matches; per-opponent records from 3 matches, from the player's point of view in both head-to-head orientations; TalkBack trend summary |
+| `ProgressStatsTest` | 24 | Today's "This week" counts the same Monday-to-Sunday week as Progress; local calendar maths (civil dates, Monday weeks, "3 Nov" labels); weekly buckets split at Sunday/Monday midnight; sessions bucketed by their own UTC offset across the UK October and March clock changes; range lengths and load start; zero, null, sensor-off and legacy speeds excluded, and empty weeks left as gaps; weekly mean and best top speed; moves per minute only from sessions that have it; weakest-corner thresholds (5 moves, 3 drills, every compared corner, at least two corners), move-weighted averages, ties and all-equal, and reaction times not affecting it; streaks across local midnight, a missed day resetting the current streak, the longest kept, yesterday still counting; this-week and range totals; headline only when both periods have 3 qualifying drills, with "up", "down" and "steady" wording; finding the player's side from the profile name (case, spacing, doubles, both sides, blank); monthly win rate counting only identifiable decided matches; per-opponent records from 3 matches, from the player's point of view in both head-to-head orientations; TalkBack trend summary |
 | `DrillHeadlineTest` | 12 | The one result a drill summary leads with: a first drill, the fastest average yet or this month (with enough earlier drills to beat and at least 10 moves), the most reps, the weekly goal, a longer streak, or what there is to beat; reaction time never decides it |
 | `WeeklyGoalTest` | 5 | Days trained since Monday, the wording on screen and for TalkBack, more days than the goal, and weeks in a row: the current week counts once met and never breaks the run early; earlier weeks are held to today's goal |
-| `TodaysSessionTest` | 5 | Home's main button: Quick start for new players, the slowest corner of the last 4 weeks at the last drill's pace, a match after two weeks without one, and taking turns by day when both apply |
+| `TodaysSessionTest` | 5 | Today's main button: Quick start for new players, the slowest corner of the last 4 weeks at the last drill's pace, a match after two weeks without one, and taking turns by day when both apply |
 | `DrillTimingTest` | 10 | Split-step lead limits and shrinking on short gaps, the 350 ms minimum between cues, fake-cue timing, whether a call fits the pace and the fastest pace that does |
 | `ReactionTimeTest` | 13 | Finding the start of a move in synthetic samples: clean reactions, anticipation, no movement, short spikes, gaps, a player still moving, late samples, cut-short cues; fooled by fakes; medians per corner and across sessions; the stored form |
 | `SmartCuesTest` | 7 | Shares follow average speeds within half to twice even; plays exactly like random without enough data; 10,000 seeded picks match the shares with no repeats; random drills only |
@@ -104,16 +106,16 @@ Before testing on device, check the latest CI run is green.
 These checks are a checklist for the presentation device; they have not all been run.
 
 **Startup, upgrade and app data**
-- [ ] Fresh install: the first launch asks for a name (optional; Continue works with it blank) and skill level, then opens Home. Close and reopen the app: it opens Home directly. Back on Home exits the app.
+- [ ] Fresh install: the first launch asks for a name (optional; Continue works with it blank) and skill level, then opens Today. Close and reopen the app: it opens Today directly. Back on Today exits the app.
 - [ ] Then tap **Quick start drill**: the corners are called by name. Install over an older build that was on Beep: it still beeps.
-- [ ] Install over an older build that had accounts (with some drills, matches, presets, bookmarks, form videos and settings): the app opens Home without any sign-in, and the history, matches, presets, bookmarks, form videos, name, skill level and display settings are all still there.
+- [ ] Install over an older build that had accounts (with some drills, matches, presets, bookmarks, form videos and settings): the app opens Today without any sign-in, and the history, matches, presets, bookmarks, form videos, name, skill level and display settings are all still there.
 - [ ] Settings → Reset all app data → Cancel: nothing changes. Reset again and confirm: the app returns to onboarding, and afterwards Training History, Match History, Saved items and Form Videos are empty and the settings are back to their defaults.
-- [ ] Profile and Settings show no sign-in, Sign out, password, biometric or account labels.
+- [ ] You and Settings show no sign-in, Sign out, password, biometric or account labels.
 
-**Footwork and sensors**
+**Drills and sensors**
 - [ ] Rotate while a drill is active. Confirm the active target, court map, start/stop control, and scroll area remain reachable; check that no content sits behind the system bars.
 - [ ] Do a fast lunge or sprint during a drill: the top speed can now read above 8 m/s (the cap is 20 m/s).
-- [ ] Run a drill and stand still for a few cues in the middle: the completion average matches the moves you made and isn't pulled down by the still cues. A drill where you never move shows no average or top speed (not 0.0 m/s) in the summary, Training History and Home.
+- [ ] Run a drill and stand still for a few cues in the middle: the completion average matches the moves you made and isn't pulled down by the still cues. A drill where you never move shows no average or top speed (not 0.0 m/s) in the summary, Training History and Recent activity.
 - [ ] Run a drill on a phone and move: the pulse dot and move count update, and "Speed now (est.)" rises during each lunge and drops back to 0.0 when you stand still. During rest the speed readout is hidden.
 - [ ] Finish a rep-goal drill: its summary opens one interval after the final cue (so the last move is measured). One result leads, such as "Fastest average this month", with reps, active time, average and top speed under it. "By direction" lists each direction used, with moves, average and top speed; a direction you didn't move for shows 0 moves and 0.0 m/s. With fake cues on, totals only count true cues.
 - [ ] On the summary, tap around the page: nothing closes it. **Go again** starts the same drill with its countdown. **Done** and Back both return to setup, and the share icon opens the result card. Finish a drill with the app in the background and reopen it: the summary is there.
@@ -124,7 +126,7 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] In Training History, tap a session: the detail screen shows date/time, mode and goal, active time (excluding rest and pauses), corners, fake cues, movements, moves per minute, and average/top speed with the per-direction table. Back returns to Training History. A session saved before this update shows "Not recorded" for the new fields. Install over an older build to confirm the database upgrades without losing history.
 
 **Saved items and reminders**
-- [ ] Save a drill setup and technique/equipment favourites, restart, then load them from Profile → Saved items. Remove one from its "⋮" menu and tap **Undo**: it stays. Remove it again and press Back: it is gone when you return.
+- [ ] Save a drill setup and technique/equipment favourites, restart, then load them from You → Saved items. Remove one from its "⋮" menu and tap **Undo**: it stays. Remove it again and press Back: it is gone when you return.
 - [ ] Enable daily reminders, grant notifications if asked, and confirm a reminder notification is delivered each day. Also test the denied-permission path. The Settings text must not mention a specific time of day.
 
 **Technique videos (API)**
@@ -188,7 +190,7 @@ Tried on an Android 11 emulator with uploaded 30 and 60 fps test clips: frame st
 - [ ] Group mode with a Bluetooth speaker: calls are clear across the court, the arrow and text are large, and no speed figures show during or after the drill.
 - [ ] TalkBack on, with spoken calls: the whole drill can be followed without looking, and TalkBack doesn't repeat the corner on each cue.
 - [ ] Left/right ear with headphones: left-side corners play on the left, right-side corners on the right.
-- [ ] Change the phone's text-to-speech voice and return to Footwork: the next drill uses the new voice.
+- [ ] Change the phone's text-to-speech voice and return to Train: the next drill uses the new voice.
 
 Run on an API 37 emulator (17 December 2026), by system state rather than by ear: 28 spoken clips rendered; calls kept their 2 s pace with the screen off and the phone forced into deep idle; audio focus was requested and released around each call; Pause released the wake lock and Resume took it back; End and removing the app's task released the wake lock and service; group mode left the sensor off; the pace warning appeared at 0.6 s; Numbers kept a 0.6 s pace. Sound quality, music dipping, Bluetooth, TalkBack and real movement sensing still need a phone.
 
@@ -206,7 +208,7 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
 - [ ] Group mode: no reaction times, and the summary says why.
 
 **Drill patterns and sharing** (not yet run on a phone; needs a second phone with the app)
-- [ ] Footwork → Pattern → Change: run each built-in pattern with Cue style on **Corner names** and **Call shots** on. Every
+- [ ] Train → Pattern → Change: run each built-in pattern with Cue style on **Corner names** and **Call shots** on. Every
       call names the right corner and shot, the shot shows under the arrow, and the pattern loops:
       Front–back straight; Front–back diagonal; Side-to-side defence; Four corners clockwise; Four corners anticlockwise;
       Diagonal X; Smash and rush the net; Clear, drop, net.
@@ -217,7 +219,7 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
 - [ ] **TalkBack on:** create a pattern using only the step list (Add step, shot, Move up, Move down, Delete), preview it,
       save it, then edit and rename it. Every control is announced with its step.
 - [ ] Create a pattern by tapping corners, then press Back before saving: it asks before discarding.
-- [ ] Share a pattern over WhatsApp to a second phone. Copy the message there and open Footwork → Saved setups → Import a shared drill:
+- [ ] Share a pattern over WhatsApp to a second phone. Copy the message there and open Train → Saved setups → Import a shared drill:
       it offers the copied code. Preview, save and run it. Repeat with a saved preset.
 - [ ] Import the same code again: it is saved as "Name (2)" and the first one is unchanged.
 - [ ] Show the QR code on one phone and use Import drill → **Scan QR code** on the other. No camera permission is asked for.
@@ -226,27 +228,25 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
 - [ ] Install over the previous version: history and presets are still there. After a backup and reinstall, your own patterns
       come back.
 
-**Full-screen drill, Home, Scorekeeping and Rules**
-- [ ] Start a drill on the Footwork tab: the bottom bar disappears and the arrow fills the screen. Pause freezes cues and the timer, Resume continues after a short get-ready delay, and End returns to setup. Rotate to landscape and confirm the arrow and controls still fit.
+**Full-screen drill, Today, Match and Rules**
+- [ ] Start a drill on the Train tab: the tabs disappear and the arrow fills the screen. Pause freezes cues and the timer, Resume continues after a short get-ready delay, and End returns to setup. Rotate to landscape and confirm the arrow and controls still fit.
 - [ ] Press Back during a drill: the first press pauses, the second ends it.
 - [ ] With "Keep screen on during drills" on (the default), set the phone's screen timeout to 30 seconds, then run a drill for over a minute (and leave it paused for a while): the screen stays on. After ending the drill, the screen times out normally again.
-- [ ] Tap **Quick start drill** on Home: the Footwork tab opens with a 20-rep, all-corner drill already running full-screen. Check it in dark mode, high contrast and 2× text.
-- [ ] Home "Recent activity": finish a drill and score a match. Both appear newest-first with the day. Tapping the match opens its breakdown (Back: Match History, then Home), tapping the drill opens its session detail, and **All drills** opens Training History.
-- [ ] Home "This week": drills, reps and matches match the "This week" tile on Progress, and the day streak matches "Current streak". Tapping the card opens Progress.
-- [ ] Change **Weekly goal** in Settings › Player: Home and Progress show the new number of days. Train on a new day: its circle fills in. TalkBack reads the row of circles as one sentence.
-- [ ] Home's main button: on a new install it is **Quick start drill**. With at least 3 drills in the last 4 weeks and a slowest corner on Progress, it is **Train** that corner and starts the drill at once; with no match for two weeks it is **Play a match**. If both apply they swap each day. Quick start is then the row under it.
+- [ ] Tap **Quick start drill** on Today: the Train tab opens with a 20-rep, all-corner drill already running full-screen. Check it in dark mode, high contrast and 2× text.
+- [ ] "Recent activity" on You: finish a drill and score a match. Both appear newest-first with the day. Tapping the match opens its breakdown and tapping the drill opens its session detail; Back returns to You.
+- [ ] "This week" on Today: drills, reps and matches match the "This week" tile on Progress, and the day streak matches "Current streak". Tapping the card opens Progress.
+- [ ] Change **Weekly goal** in Settings › Player: Today and Progress show the new number of days. Train on a new day: its circle fills in. TalkBack reads the row of circles as one sentence.
+- [ ] Today's main button: on a new install it is **Quick start drill**. With at least 3 drills in the last 4 weeks and a slowest corner on Progress, it is **Train** that corner and starts the drill at once; with no match for two weeks it is **Play a match**. If both apply they swap each day. Quick start is then the row under it.
 - [ ] Scoreboard: play to 20–20 and confirm 21–20 doesn't end the game but 22–20 does. Undo a game-winning point. Changing best-of or points starts a new match.
 - [ ] Custom target: type 7 (and try 0, 150 and blank), and use −/+. The value stays within 1–99, and a 7-point set at 6–6 needs 8–6.
 - [ ] Turn the phone sideways on the scoreboard: the score fills the screen and the status and navigation bars go away. Tap each half, then Undo. At 8 (3×15) the interval banner appears under the score. The corner button, or Back, returns to the normal layout, which stays until the phone has been upright again.
 - [ ] With the phone's rotation locked, tap the full-screen button at the top of the scoreboard: the screen turns sideways, and closing it turns it back. On a phone with a camera hole, nothing is hidden behind it. With voice scoring on, a spoken point changes the large score and the line under it says what was heard.
-- [ ] Match history: name both players and finish a match. It appears in Match History (from Scorekeeping, Home and Profile) with scores game by game. Open it, tap "Continue match / Add game", play one game, and confirm the same record now shows the extra game and the head-to-head updates. Back from history returns to where it was opened from. An abandoned "Add game" leaves the record completed.
+- [ ] Match history: name both players and finish a match. It appears in Match History (at the top of Match) with scores game by game. Open it, tap "Continue match / Add game", play one game, and confirm the same record now shows the extra game and the head-to-head updates. Back from history returns to where it was opened from. An abandoned "Add game" leaves the record completed.
 - [ ] Doubles: switch to Doubles mid-match (the score is kept), enter four names, and confirm **Court positions** is already open. Score A, A, B, A and check the diagram against the status line after each rally. A's two players swap only when A wins while serving, and B never moves while receiving. Try "Switch server" and "Swap … sides". Repeat with dark mode, high contrast and maximum text size.
-- [ ] Open Rules, Scorekeeping and Equipment from Home, and confirm Back returns to Home. From an equipment guide, Back returns to Equipment.
-- [ ] Home layout: six equal tiles, two to a row (one to a row at 2× text, three on a tablet), and no Technique tile (Technique is on the bottom bar). Settings opens from the gear icon at the top.
 - [ ] Rules: all eight headings fit on one screen, and tapping one opens it. The court-lines section states that a shuttle touching any part of a boundary line on landing is "In".
 
 **Voice scoring (Android phone)**
-- [ ] Open Scorekeeping, open **Voice scoring** and turn on "Keep listening": an explanation appears first (audio only used to recognise commands, never recorded or saved). Tap Continue, then **Deny**: a message explains how to allow the microphone in Settings, "Open settings" opens the app's settings page, the switch stays off, and the + / − buttons, Undo and Switch server still work.
+- [ ] Open Match, open **Voice scoring** and turn on "Keep listening": an explanation appears first (audio only used to recognise commands, never recorded or saved). Tap Continue, then **Deny**: a message explains how to allow the microphone in Settings, "Open settings" opens the app's settings page, the switch stays off, and the + / − buttons, Undo and Switch server still work.
 - [ ] Allow the microphone (from Settings or by turning the switch on again): the mic button shows the mic icon and "Listening…".
 - [ ] Singles with names Dillon and Priya: say "point to Dillon", "Priya scores", "point B", "A point". Each one updates the score and shows e.g. "Point to Dillon — 1–0" with an Undo button.
 - [ ] Say "remove point from Priya" and "take a point off A", then "undo": each changes the score as the − and Undo buttons would. Tap the confirmation's Undo too.
@@ -266,7 +266,7 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
 - [ ] Finish a game, then the match: still listening.
 - [ ] Rotate the phone: still on and listening.
 - [ ] Switch off: listening stops (the status-bar microphone indicator goes) and the screen can sleep again.
-- [ ] Leave the screen (Back, or Home in the app), then come back to Start Match: listening resumes by itself.
+- [ ] Leave the screen (Back, or another tab), then come back to Match: listening resumes by itself.
 - [ ] Background the app (Home button or screen off): listening stops. Return: it resumes.
 - [ ] The phone's sound is never left muted: after all of the above, media, notification and ring volumes are unmuted.
 
@@ -303,7 +303,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
    adb uninstall app.badmintonbuddy.android
    adb install "androidApp/build/outputs/apk/debug/Badminton Buddy-debug.apk"
    ```
-   Open the app. Expected: a brief loading spinner, **no onboarding**, Home greets "Dana", "Welcome back: restored 2 drills and 1 match from your Google backup. Form videos aren't included in automatic backups." shows once, and Training History, Match History, presets, bookmarks, skill level and high contrast are all back. Logcat: `Startup restore check: Restored(...)`.
+   Open the app. Expected: a brief loading spinner, **no onboarding**, Today greets "Dana", "Welcome back: restored 2 drills and 1 match from your Google backup. Form videos aren't included in automatic backups." shows once, and Training History, Match History, presets, bookmarks, skill level and high contrast are all back. Logcat: `Startup restore check: Restored(...)`.
 5. Restore explicitly with a token:
    ```
    adb shell dumpsys backup | grep -i -A2 "token"     # "Current: <token>" / "Ancestral: <token>"
@@ -335,22 +335,37 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Export history as CSV, then open `drills.csv` and `matches.csv` from the ZIP in Google Sheets or Excel: readable headers, ISO local dates, speeds like `2.3`, and a player named `=1+1` shows as text, not a formula.
 - [ ] TalkBack: each row (Export form videos, Import form videos, Export CSV) is read as a single control with its label, and the progress percentage is announced.
 
-**Navigation and accessibility**
-- [ ] Press system Back from each sub-screen (Warm-Up, Form Videos list, a clip, an equipment guide, a technique category, Settings). From a clip it returns to the clip list; elsewhere it returns to the tab. From the Technique, Footwork or Profile tab, Back returns to Home. Only Back on Home exits the app.
+**Five tabs** (not yet run on a phone)
+- [ ] Every old screen is in its new place. Today: today's session, Quick start, This week (opens Progress). Train: drill setup, with Warm-up and Form videos at the top. Match: the scoreboard, with Match history and Rules at the top. Learn: Equipment, Rules and the technique topics. You: Progress, Training history, Saved items, Settings, About and Recent activity.
+- [ ] New install: Today shows **Your first drill** above Quick start. On a normal phone at normal text size, Today fits without scrolling.
+- [ ] Each tab stays where you left it: open Training history on You and scroll down, go to Learn and open a topic, then switch between the two. Both are where you left them. Tap the tab you are on: it goes to its first screen, and a second tap scrolls to the top.
+- [ ] Back from everywhere: from a sub-screen it goes up one page (a clip → Form videos → Train), from the first screen of Train, Match, Learn or You it goes to Today, and from Today it leaves the app. Progress opened from Today goes back to Today.
+- [ ] In the pattern builder, change something, then tap Train: it asks before losing the changes. Tap another tab and come back: the changes are still there.
+- [ ] Start a warm-up exercise, go to another tab and come back: the timer is paused where it was.
+- [ ] Score a few points on Match, then go to Today: **Continue match** shows the score and returns to it.
+- [ ] Rotate on each tab, and with a sub-screen open: you stay on the same page and nothing is lost. The tabs move to the side when the phone is sideways, except on Match, where the score fills the screen.
+- [ ] On a tablet or a large emulator, the tabs are down the side both ways up.
+- [ ] Start a drill, press the phone's home button and tap the drill's notification: the drill is on screen. Tap the daily reminder: Today opens. If a drill is running, the drill stays on screen.
+- [ ] Close the app, open it from the daily reminder, open a page, press the phone's home button, then tap the app's icon: the same page is still there.
+- [ ] Open a sub-screen on Learn, then have Android close the app (`adb shell am kill app.badmintonbuddy.android` with the app in the background) and reopen it from recent apps: the same page is on show, and the other tabs are where they were.
+- [ ] Text size 2×: Today, Train, Match, Learn and You are each on one line and not cut off, upright and sideways. Sideways, the tabs scroll if they don't all fit.
+- [ ] TalkBack: each tab is read with its name, that it is a tab and whether it is selected. On every tab, swiping goes from the title, through the links at the top, down the page and then to the tabs (sideways: the tabs first).
+
+**Accessibility**
 - [ ] With TalkBack enabled, move through the court zones and bookmark buttons. Confirm each zone announces its direction and active/selected state.
 - [ ] Turn on high contrast and open Equipment, Warm-Up and Form Videos: cards and badges stay dark with yellow/white text (no purple), and selected chips are readable.
 - [ ] Set text scale to the maximum and check the new screens still scroll and nothing is clipped.
 
 **Progress screen** (not yet run on a phone)
-- [ ] Fresh install (or after Reset all app data): Home's "This week" card says to finish a drill or score a match. Your progress shows no headline, zero tiles, and the empty-state hints for speed, moves per minute, corners and matches (no blank or broken charts).
+- [ ] Fresh install (or after Reset all app data): Today's "This week" card says to finish a drill or score a match. Your progress shows no headline, zero tiles, and the empty-state hints for speed, moves per minute, corners and matches (no blank or broken charts).
 - [ ] After several drills with the motion sensor on, over at least two weeks (or with restored history): the speed and moves-per-minute charts appear, and **Show as table** lists the same weekly numbers as the dots. The corner bars match the corner table.
 - [ ] Turn on high contrast, then dark mode, then set text size to the maximum (2×): axis labels, legends, bars and tables stay readable, nothing is clipped, and the top-speed line is still visibly dashed with square markers.
-- [ ] At text size 2×, the bottom bar labels (Home, Technique, Footwork, Profile) each stay on one line. Dragging the text size slider resizes the app live and snaps to the tick marks.
+- [ ] Dragging the text size slider resizes the app live and snaps to the tick marks.
 - [ ] Match scoring, at standard size and at 2×: the mic button's label ("Tap to say a command", "Listening…", "Listening for one command…") is shown in full, wrapping onto more lines if needed, with "What to say" underneath.
-- [ ] Footwork, at standard size and at 2×: each saved setup reads like "20 reps × 1 set • 2.0 s between calls • All 6 corners"; no corner name on the court splits in the middle of a word; at 2× the −/+ control moves under its label, and its value (e.g. "1.2 s") stays on one line.
+- [ ] Train, at standard size and at 2×: each saved setup reads like "20 reps × 1 set • 2.0 s between calls • All 6 corners"; no corner name on the court splits in the middle of a word; at 2× the −/+ control moves under its label, and its value (e.g. "1.2 s") stays on one line.
 - [ ] TalkBack: each chart is read as one summary (e.g. "Average speed, last 12 weeks: rose from … to … m/s; best week …"), the range chips announce selected or not selected, and each table row is read as one item.
-- [ ] When a weakest corner is shown, **Train this corner** opens Footwork and starts a drill that visibly favours that corner (about 8 of 20 cues). After the drill ends, that corner has a star on the court, with **Clear focus** under it.
-- [ ] Back from Progress returns to Home or Profile, whichever it was opened from.
+- [ ] When a weakest corner is shown, **Train this corner** opens Train and starts a drill that visibly favours that corner (about 8 of 20 cues). After the drill ends, that corner has a star on the court, with **Clear focus** under it.
+- [ ] Back from Progress returns to Today or You, whichever it was opened from.
 - [ ] Switching between 4 weeks, 12 weeks and All time updates the totals tile, all charts, the corner comparison and the match results. The choice is still selected after closing and reopening the app.
 
 **3×15 scoring, prompts and editing matches** (not yet run on a phone)
@@ -387,14 +402,13 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Set the text size to 2×: the card itself doesn't change.
 
 **New layouts** (not yet run on a phone)
-- [ ] Footwork: tap corners on and off, use **Quick picks**, and switch between Random corners and Pattern. Start drill stays at the bottom and says how long the drill takes; with no corner chosen it asks for one.
-- [ ] Footwork: open Saved setups, the pattern list and Calls. Each slides up over the setup, scrolls to its end, and closes with a swipe down and with Back.
-- [ ] TalkBack on Footwork: each corner is read as a tick box with its name, each −/+ button says what it changes, and the new value is announced.
-- [ ] TalkBack on Start Match: each score panel is read once (name, points, games), and the new score is announced after a tap.
+- [ ] Train: tap corners on and off, use **Quick picks**, and switch between Random corners and Pattern. Start drill stays at the bottom and says how long the drill takes; with no corner chosen it asks for one.
+- [ ] Train: open Saved setups, the pattern list and Calls. Each slides up over the setup, scrolls to its end, and closes with a swipe down and with Back.
+- [ ] TalkBack on Train: each corner is read as a tick box with its name, each −/+ button says what it changes, and the new value is announced.
+- [ ] TalkBack on Match: each score panel is read once (name, points, games), and the new score is announced after a tap.
 - [ ] Settings: open and close each group. With Display open, drag the text size slider from end to end: it follows your finger without letting go.
-- [ ] Start Match: score a few points, then More → New match. A line says Undo brings the old score back, and it does. Leave the phone alone for two minutes mid-match: the screen stays on.
-- [ ] Start Match: turn on **Keep listening** and score by voice. The Voice scoring card stays open while it listens.
-- [ ] Turn the phone sideways on Home, Footwork, Start Match and Settings: everything can still be reached.
+- [ ] Match: score a few points, then More → New match. A line says Undo brings the old score back, and it does. Leave the phone alone for two minutes mid-match: the screen stays on.
+- [ ] Match: turn on **Keep listening** and score by voice. The Voice scoring card stays open while it listens.
 
 **Release build (R8) device check** (run on an emulator on 2026-12-27; not yet run on a phone)
 
@@ -434,11 +448,11 @@ possible, with a real `YOUTUBE_API_KEY`.
       debuggable".
 - [ ] Onboarding: the name field and Continue stay above the keyboard; in landscape the card scrolls and
       nothing is under the status bar or camera cutout.
-- [ ] Home: every card opens its screen; Quick Start starts a drill.
-- [ ] Footwork: start a drill with spoken calls and the split-step tick; group mode; lock the screen (pocket
+- [ ] Today: Quick start drill starts a drill. Every link at the top of Train, Match and Learn, and on You, opens its screen.
+- [ ] Train: start a drill with spoken calls and the split-step tick; group mode; lock the screen (pocket
       mode): calls continue and the notification's Pause and End work; finish a drill and its summary
       shows movement stats; save, load and delete a preset; focus-corner drill from Progress.
-- [ ] Scorekeeping: singles and doubles in 3×15, 3×21 and Custom; interval and change-ends prompts; undo;
+- [ ] Match: singles and doubles in 3×15, 3×21 and Custom; interval and change-ends prompts; undo;
       switch server; voice scoring (grant mic, "Point to …", "Undo", "What's the score?", "Stop
       listening"). The match appears in Match History; edit scores; head-to-head.
 - [ ] Technique: a category loads **video results from the API** (the Ktor + kotlinx.serialization path), a
@@ -454,9 +468,9 @@ possible, with a real `YOUTUBE_API_KEY`.
       reminder notification arrives at its scheduled time and opens the app.
 - [ ] Backup: export form videos (password), import them back; export history CSV and open it.
       `adb shell bmgr backupnow app.badmintonbuddy.android` succeeds (see the automatic backup steps above).
-- [ ] Settings › About: the version shows "1.0.0 (1)", the privacy policy and email buttons open a browser
+- [ ] You › About: the version shows "1.0.0 (1)", the privacy policy and email buttons open a browser
       and mail app (or do nothing, without crashing, if none is installed), and the licences list shows.
-      Back returns to Settings, then Home.
+      Back returns to You, then Today.
 - [ ] Theme: with Settings, Display on **System**, turn the phone's dark mode on and off while a drill or a warm-up
       timer runs: the app changes colour at once and nothing restarts. Start the app with the phone dark: no white
       flash. Then set the app to **Light** and to **Dark**: it stays that way whatever the phone does.
@@ -464,7 +478,7 @@ possible, with a real `YOUTUBE_API_KEY`.
       clock and icons stay readable. Repeat with the phone on its dark theme and the app on its light one.
 - [ ] Predictive back (Android 15+, gesture navigation; on Android 13–14 turn on "Predictive back animations" in
       Developer options): swiping back from a sub-screen returns
-      to its parent (the app has no preview animation of its own there); on the Home tab root, the back-to-home preview animation
+      to its parent (the app has no preview animation of its own there); on Today, the back-to-home preview animation
       shows and the app closes; during a drill, back pauses and then ends it.
 - [ ] Edge-to-edge: on every screen, nothing sits under the status bar, the gesture bar or the camera
       cutout, including with the keyboard open in Settings (player name) and in the backup password
@@ -483,7 +497,7 @@ Record short sessions (3–5 people) here before submission: who tested (role on
 
 - HTML entities in YouTube titles/descriptions are decoded before display and caching (covered by a common test).
 - The variance label no longer uses JVM-only `String.format`, and repository dispatchers use the multiplatform dispatcher. This fixed iOS simulator compilation.
-- The bottom navigation uses a full-width Material 3 `NavigationBar`; the Footwork screen's CTA remains in a Scaffold bottom bar so list content receives its insets.
+- The tabs use a full-width Material 3 `NavigationBar`; the drill setup's Start button remains in a Scaffold bottom bar so list content receives its insets.
 - The welcome screen uses a scrollable layout and safe drawing insets. A landscape emulator inspection confirmed the form remains scrollable and the system insets are respected.
 - **Practice clips loaded very slowly (found in device testing).** Every 256 KB chunk was decrypted by the hardware-backed Keystore key, which is slow and costs a secure-hardware call each time. Only one decrypted chunk was kept, so the player decrypted the same chunks again as it jumped between the MP4 index and the video data. Fixed with envelope encryption: a random software AES-256 key per clip, wrapped by the Keystore key, so there is one Keystore call per clip. Also added a 12-chunk (~3 MB) cache, opened the clip off the main thread, and added a loading spinner. Clips saved in the old format still play.
 - High-contrast mode had no colours set for highlighted cards and selected chips, so Material's default purple showed through (found in a code review against the accessibility criteria). Dark containers with yellow/white text are now set.
@@ -494,7 +508,7 @@ Issues headed off during implementation (design decisions rather than observed f
 - A rep-goal drill completed the instant the final cue appeared, so the final move could never be measured. Completion now waits one movement interval after the final cue.
 - The sensor delivers about 50 samples a second, and putting each one into UI state would redraw the drill screen 50 times a second. Every sample still feeds the speed statistics, but the live readout only updates every 150 ms and only when the rounded value changes.
 
-- The existing Back handler always returned to the tab root, which would have skipped the clip list from a clip. Back now uses a routing function that returns to the clip list (covered by a common test).
+- The existing Back handler always returned to the tab root, which would have skipped the clip list from a clip. Back now goes up one page at a time in `AppNavigator` (covered by a common test).
 - Equipment tests avoid `SettingsRepository`, whose platform settings may not start on the test host, and use a fixed list of skill levels instead.
 - Some camera apps report failure even after saving a recording. The app checks whether the file has content rather than trusting the result code, so such recordings are not lost.
 
@@ -510,7 +524,7 @@ Issues headed off during implementation (design decisions rather than observed f
 There are no accounts or sign-in, and no cloud sync. Everything belongs to one profile on the device. After upgrading from a build with accounts, all existing data is kept and visible (migration `8.sqm` for the database, plus a one-time settings migration), and the old encrypted account record is deleted. "Reset all app data" erases everything and returns to onboarding. Practice clips are encrypted in 256 KB AES-256-GCM chunks with a random per-clip software key, and that key is wrapped by the Android Keystore master key (envelope encryption). The local SQLDelight training database remains app-private SQLite and is not encrypted.
 
 **Shared screen pieces (code tidy-up)**
-- [ ] Footwork setup: the −/+ buttons for pace, reps, time, sets, fake cues and random timing stop at the limits, and tapping a value lists common ones.
+- [ ] Drill setup: the −/+ buttons for pace, reps, time, sets, fake cues and random timing stop at the limits, and tapping a value lists common ones.
 - [ ] Training History with many sessions: one card for each month, it scrolls smoothly to the end, and tapping a session opens it.
 - [ ] Settings → Export form videos, then import: drills, matches and presets match what was exported.
 - [ ] TalkBack: screen titles are announced as headings, and rows no longer end with a spoken "›".

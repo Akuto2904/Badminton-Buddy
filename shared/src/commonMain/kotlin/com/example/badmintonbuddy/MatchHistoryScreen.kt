@@ -69,7 +69,7 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
         if (matches.isEmpty()) {
             item {
                 MutedText(
-                    "No matches yet. Matches are saved automatically in Start Match after each completed game."
+                    "No matches yet. Matches on the Match tab are saved automatically after each completed game."
                 )
             }
         } else if (!showHeadToHead) {

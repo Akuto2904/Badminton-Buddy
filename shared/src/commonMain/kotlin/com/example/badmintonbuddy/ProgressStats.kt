@@ -92,7 +92,7 @@ data class Headline(
     val previousSessions: Int
 )
 
-/** What Home's "This week" card shows, worked out by [ProgressStats.weekGlance]. */
+/** What Today's "This week" card shows, worked out by [ProgressStats.weekGlance]. */
 data class WeekGlance(
     val drills: Int,
     val reps: Int,
@@ -169,7 +169,7 @@ object ProgressStats {
         )
     }
 
-    /** This week so far, counted as [report] counts it, so Home and Progress always agree. */
+    /** This week so far, counted as [report] counts it, so Today and Progress always agree. */
     fun weekGlance(
         sessions: List<TrainingSessionDetail>,
         matches: List<SavedMatch>,
@@ -348,7 +348,7 @@ object ProgressStats {
     }
 
     /**
-     * The player's side, found by matching the Profile player name against the names typed for each
+     * The player's side, found by matching the player name in Settings against the names typed for each
      * side (ignoring case and spacing; default labels never match). Null when the name is blank, on
      * neither side, or on both.
      */

@@ -87,10 +87,10 @@ mode: `adb shell settings put global sysui_demo_allowed 1`), and no personal nam
 | # | Screen | What it should show | Caption idea |
 |---|---|---|---|
 | 1 | Footwork drill, running | Full-screen arrow pointing to a corner mid-set, rep counter and Pause/End visible; group mode looks bolder | "Drills that call the corners for you" |
-| 2 | Scorekeeping | A doubles match mid-game (e.g. 11–9 in 3×15) with player names, the serving indicator and the mini court; the voice scoring panel open with a just-confirmed "Point to Sam" | "Keep score hands-free" |
+| 2 | Match | A doubles match mid-game (e.g. 11–9 in 3×15) with player names, the serving indicator and the mini court; the voice scoring panel open with a just-confirmed "Point to Sam" | "Keep score hands-free" |
 | 3 | Progress | 12-week view: headline ("Average speed up…"), streak tiles, the speed chart, and the six-corner comparison naming the weakest corner with **Train this corner** | "See yourself improve" |
 | 4 | Technique category | The Shot Selection category: the list of tutorial videos (titles and descriptions; the app shows no thumbnails) and the written guide. Avoid showing other creators' branding | "Learn from tutorials and guides" |
-| 5 | Home | Today's session, this week's figures, the six tiles, and Recent activity with a few drills and matches | "Your training at a glance" |
+| 5 | Today | Today's session, Quick start, **Continue match** and this week's figures, with the five tabs along the bottom | "Your training at a glance" |
 | 6 | My Form Videos | A list of 3–4 tagged clips (Smash, Serve) marked Recorded/Uploaded, or a clip playing | "Film your form, privately" |
 
 Optional extras: dark mode or high-contrast versions of #1/#2 (accessibility), and the warm-up countdown.

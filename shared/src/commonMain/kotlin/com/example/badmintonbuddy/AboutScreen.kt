@@ -114,7 +114,7 @@ val openSourceLicences = listOf(
 @Composable
 internal expect fun rememberAppVersion(): String
 
-/** About: version, privacy policy, contact and open-source licences. Opened from Settings. */
+/** About: version, privacy policy, contact and open-source licences. */
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val uriHandler = LocalUriHandler.current

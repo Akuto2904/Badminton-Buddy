@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -21,11 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -50,6 +51,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,7 +79,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.delay
 
-/** The app's one scoreboard, shared by Start Match and Match history; starts on the last-used format. */
+/** The app's one scoreboard, shared by the Match tab, Today and Match history; starts on the last-used format. */
 @Composable
 fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeeping") {
     ScorekeepingViewModel(
@@ -92,11 +94,15 @@ fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeepi
     )
 }
 
-/** Start Match: the live scoreboard, its setup, and voice scoring. */
+/** The Match tab: the live scoreboard, its setup, and voice scoring. Match history and the rules open from the top. */
 @Composable
 fun ScorekeepingScreen(
-    onBack: () -> Unit,
+    /** Turning the phone on its side fills the screen with the score. */
+    phoneSideways: Boolean,
+    /** Told when the score fills the screen, so the tabs can make way. */
+    onFullScreenChange: (Boolean) -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenRules: () -> Unit,
     viewModel: ScorekeepingViewModel = scorekeepingViewModel()
 ) {
     val score = viewModel.score
@@ -113,28 +119,29 @@ fun ScorekeepingScreen(
     }
     // Nobody taps the phone during a long rally, so it would go dark mid-match. Released when the match
     // ends or the screen leaves composition.
-    val underWay = !score.finished && (score.finishedSets.isNotEmpty() || Side.entries.any { score.points(it) > 0 })
-    if (voice.enabled || underWay) KeepScreenOn()
+    if (voice.enabled || score.underWay) KeepScreenOn()
     val banner = prompt?.takeIf { raised -> raised.events.none { it is MatchEvent.MatchOver } }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val fullScoreboard = rememberFullScoreboardState(maxWidth, maxHeight)
-        if (fullScoreboard.isOpen) {
-            FullScreenWindow(sideways = fullScoreboard.turnScreen)
-            // Takes Back before the app's own handler, so it leaves full screen first.
-            NavigationBackHandler(
-                state = rememberNavigationEventState(NavigationEventInfo.None),
-                isBackEnabled = true,
-                onBackCompleted = fullScoreboard.close
-            )
-            FullScoreboard(viewModel, voice, banner, onClose = fullScoreboard.close)
-        } else {
-            Scoreboard(viewModel, voice, micPermission, banner, promptsOn, onBack, onOpenHistory, onFullScreen = fullScoreboard.open)
+    val fullScoreboard = rememberFullScoreboardState(phoneSideways)
+    if (fullScoreboard.isOpen) {
+        FullScreenWindow(sideways = fullScoreboard.turnScreen)
+        DisposableEffect(Unit) {
+            onFullScreenChange(true)
+            onDispose { onFullScreenChange(false) }
         }
+        // Takes Back before the app's own handler, so it leaves full screen first.
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = true,
+            onBackCompleted = fullScoreboard.close
+        )
+        FullScoreboard(viewModel, voice, banner, onClose = fullScoreboard.close)
+    } else {
+        Scoreboard(viewModel, voice, micPermission, banner, promptsOn, onOpenHistory, onOpenRules, onFullScreen = fullScoreboard.open)
     }
 }
 
-/** The scoreboard with its setup, court, voice scoring and history, one under the other. */
+/** The scoreboard with its setup, court and voice scoring, one under the other. */
 @Composable
 private fun Scoreboard(
     viewModel: ScorekeepingViewModel,
@@ -142,8 +149,8 @@ private fun Scoreboard(
     micPermission: MicPermission,
     banner: MatchPrompt?,
     promptsOn: Boolean,
-    onBack: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenRules: () -> Unit,
     onFullScreen: () -> Unit
 ) {
     val score = viewModel.score
@@ -152,19 +159,31 @@ private fun Scoreboard(
     val type = config.matchType
     var editingNames by rememberSaveable { mutableStateOf(false) }
     val formatTipPending by SettingsRepository.scoringFormatTipPending.collectAsState()
+    val list = rememberLazyListState()
+    ScrollToTopOnReselect(list)
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                ScreenHeader("Start Match", onBack, Modifier.weight(1f))
+                TabTitle("Match", Modifier.weight(1f))
                 IconButton(onClick = onFullScreen, modifier = Modifier.offset(x = 12.dp)) {
                     Icon(Icons.Default.Fullscreen, contentDescription = "Full-screen scoreboard")
                 }
             }
+        }
+
+        item {
+            TileGrid(
+                listOf(
+                    TileItem("Match history", Icons.Default.History, onOpenHistory),
+                    TileItem("Rules", Icons.AutoMirrored.Filled.MenuBook, onOpenRules)
+                )
+            )
         }
 
         // The defaults let scoring start at once, so setup stays closed until it is wanted.
@@ -253,14 +272,10 @@ private fun Scoreboard(
         }
 
         item {
-            Card(Modifier.fillMaxWidth()) {
-                LinkRow(
-                    "Match history",
-                    Icons.Default.History,
-                    detail = if (viewModel.currentRecordId != null) "This match is saved after each game" else "Matches are saved after their first game",
-                    onClick = onOpenHistory
-                )
-            }
+            MutedText(
+                if (viewModel.currentRecordId != null) "This match is saved in Match history after each game."
+                else "Matches are saved in Match history after their first game."
+            )
         }
     }
 

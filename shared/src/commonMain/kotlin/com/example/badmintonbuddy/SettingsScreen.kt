@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Card
@@ -43,7 +42,7 @@ import kotlin.math.roundToInt
  * questions ("is dark mode on?") are answered without opening anything.
  */
 @Composable
-fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpenAbout: () -> Unit = {}) {
+fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit) {
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
     val weeklyGoal by SettingsRepository.weeklyGoalDays.collectAsState()
@@ -125,11 +124,6 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
                     style = MaterialTheme.typography.bodyMedium
                 )
                 ResetAppDataRow(onReset = onAppDataReset)
-            }
-        }
-        item(key = "about") {
-            Card(Modifier.fillMaxWidth()) {
-                LinkRow("About", Icons.Default.Info, detail = "Version, privacy policy, contact and licences", onClick = onOpenAbout)
             }
         }
     }

@@ -9,8 +9,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-const val SCOREKEEPING_DESTINATION = "Scorekeeping"
-
 enum class Side(val label: String) {
     A("Player / Team A"), B("Player / Team B");
 
@@ -163,6 +161,8 @@ data class MatchScore(
                 ServiceState(server, box, playerIn(server, box), playerIn(server.other, box))
             }
         }
+    /** Something has been scored, and the match isn't over. */
+    val underWay: Boolean get() = !finished && (finishedSets.isNotEmpty() || pointsA > 0 || pointsB > 0)
     val setsA: Int get() = finishedSets.count { it.winner == Side.A }
     val setsB: Int get() = finishedSets.count { it.winner == Side.B }
     val currentSetNumber: Int get() = finishedSets.size + 1
