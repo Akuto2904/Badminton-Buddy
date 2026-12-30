@@ -195,10 +195,10 @@ fun ScorekeepingScreen(
             item {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Completed sets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("Completed games", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         score.finishedSets.forEachIndexed { index, set ->
                             Text(
-                                "Set ${index + 1}: ${names.short(Side.A, type)} ${set.pointsA} – ${set.pointsB} " +
+                                "Game ${index + 1}: ${names.short(Side.A, type)} ${set.pointsA} – ${set.pointsB} " +
                                     "${names.short(Side.B, type)}  (${names.short(set.winner, type)} won)",
                                 style = MaterialTheme.typography.bodyMedium
                             )
@@ -213,7 +213,7 @@ fun ScorekeepingScreen(
                 LinkRow(
                     "Match history",
                     Icons.Default.History,
-                    detail = if (viewModel.currentRecordId != null) "This match is saved after each set" else "Matches are saved after their first set",
+                    detail = if (viewModel.currentRecordId != null) "This match is saved after each game" else "Matches are saved after their first game",
                     onClick = onOpenHistory
                 )
             }
@@ -276,7 +276,7 @@ private fun CustomFormat(viewModel: ScorekeepingViewModel, config: ScoreConfig) 
     CustomTargetStepper(target = config.targetPoints, onTargetChange = viewModel::setTargetPoints)
     LabelledSwitch(
         "Win by 2 points",
-        if (config.winByTwo) "Set ends at ${config.pointCap} at the latest" else "First to ${config.targetPoints} wins the set",
+        if (config.winByTwo) "Games end at ${config.pointCap} at the latest" else "First to ${config.targetPoints} wins the game",
         config.winByTwo,
         viewModel::setWinByTwo
     )
@@ -297,7 +297,7 @@ private fun ScoreActions(viewModel: ScorekeepingViewModel) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (score.finished) {
                 Button(onClick = viewModel::newMatch) { Text("New match") }
-                OutlinedButton(onClick = viewModel::continueMatch) { Text("Add a set") }
+                OutlinedButton(onClick = viewModel::continueMatch) { Text("Add a game") }
                 ShareMatchButton(score.config, score.finishedSets, score.winner, viewModel.names, viewModel.lastPlayedMillis)
             }
             OutlinedButton(
@@ -313,9 +313,9 @@ private fun ScoreActions(viewModel: ScorekeepingViewModel) {
             if (!score.finished) {
                 OutlinedButton(onClick = viewModel::switchServer) { Text("Switch server") }
                 StartOverMenu(
-                    onResetSet = {
+                    onResetGame = {
                         viewModel.resetSet()
-                        startedOver = "Set reset."
+                        startedOver = "Game reset."
                     },
                     onNewMatch = {
                         viewModel.newMatch()
@@ -331,7 +331,7 @@ private fun ScoreActions(viewModel: ScorekeepingViewModel) {
 }
 
 @Composable
-private fun StartOverMenu(onResetSet: () -> Unit, onNewMatch: () -> Unit) {
+private fun StartOverMenu(onResetGame: () -> Unit, onNewMatch: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton(onClick = { open = true }) {
@@ -339,7 +339,7 @@ private fun StartOverMenu(onResetSet: () -> Unit, onNewMatch: () -> Unit) {
             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
         }
         AppMenu(expanded = open, onDismiss = { open = false }) {
-            listOf("Reset this set" to onResetSet, "New match" to onNewMatch).forEach { (label, action) ->
+            listOf("Reset this game" to onResetGame, "New match" to onNewMatch).forEach { (label, action) ->
                 DropdownMenuItem(
                     text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
                     onClick = {
@@ -426,14 +426,14 @@ private fun statusLine(score: MatchScore, names: PlayerNames): String {
     val type = score.config.matchType
     if (score.finished) {
         val winner = score.winner
-            ?: return "Series level at ${score.setsA}–${score.setsB} sets"
+            ?: return "Series level at ${score.setsA}–${score.setsB} games"
         return "${names.team(winner, type)} wins the match ${score.sets(winner)}–${score.sets(winner.other)}!"
     }
-    val extraSetNote = score.setLimit?.let { " • Extra set ${score.currentSetNumber} of $it" }.orEmpty()
+    val extraGame = score.setLimit?.let { " • Extra game ${score.currentSetNumber} of $it" }.orEmpty()
     val service = score.service
     val server = names.player(service.servingSide, service.serverIndex, type)
     val receiver = names.player(service.receivingSide, service.receiverIndex, type)
-    return "Set ${score.currentSetNumber} • Sets ${score.setsA}–${score.setsB}$extraSetNote\n" +
+    return "Game ${score.currentSetNumber} • Games ${score.setsA}–${score.setsB}$extraGame\n" +
         "$server serves from the ${service.box.label.lowercase()} to $receiver"
 }
 
@@ -453,9 +453,9 @@ private fun ScorePanel(
         onClick = onAdd,
         enabled = !finished,
         modifier = modifier.semantics(mergeDescendants = true) {
-            val sets = counted(score.sets(side), "set")
-            contentDescription = if (finished) "$label: $sets won"
-            else "$label: ${counted(points, "point")}, $sets" + (if (serving) ", serving" else "") + ". Tap to add a point."
+            val games = counted(score.sets(side), "game")
+            contentDescription = if (finished) "$label: $games won"
+            else "$label: ${counted(points, "point")}, $games" + (if (serving) ", serving" else "") + ". Tap to add a point."
         },
         colors = CardDefaults.cardColors(
             containerColor = if (serving) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -482,13 +482,13 @@ private fun ScorePanel(
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
-                // No set is in play once the match is over, so the big figure becomes the result.
+                // No game is in play once the match is over, so the big figure becomes the result.
                 Text(
                     "${if (finished) score.sets(side) else points}",
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Text(if (finished) "Sets won" else "Sets: ${score.sets(side)}", style = MaterialTheme.typography.titleMedium)
+                Text(if (finished) "Games won" else "Games: ${score.sets(side)}", style = MaterialTheme.typography.titleMedium)
             }
             if (!finished) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -639,7 +639,7 @@ private fun NamesDialog(
     )
 }
 
-/** Custom points-per-set: a numeric field plus −/+ steppers, always clamped to 1–99. */
+/** Custom points per game: a numeric field plus −/+ steppers, always clamped to 1–99. */
 @Composable
 private fun CustomTargetStepper(target: Int, onTargetChange: (Int) -> Unit) {
     var text by remember(target) { mutableStateOf(target.toString()) }
@@ -648,7 +648,7 @@ private fun CustomTargetStepper(target: Int, onTargetChange: (Int) -> Unit) {
         OutlinedIconButton(
             onClick = { onTargetChange(ScoreConfig.clampTarget(target - 1)) },
             enabled = target > ScoreConfig.MIN_TARGET
-        ) { Icon(Icons.Default.Remove, contentDescription = "Fewer points per set") }
+        ) { Icon(Icons.Default.Remove, contentDescription = "Fewer points per game") }
         OutlinedTextField(
             value = text,
             onValueChange = { input ->
@@ -666,6 +666,6 @@ private fun CustomTargetStepper(target: Int, onTargetChange: (Int) -> Unit) {
         OutlinedIconButton(
             onClick = { onTargetChange(ScoreConfig.clampTarget(target + 1)) },
             enabled = target < ScoreConfig.MAX_TARGET
-        ) { Icon(Icons.Default.Add, contentDescription = "More points per set") }
+        ) { Icon(Icons.Default.Add, contentDescription = "More points per game") }
     }
 }

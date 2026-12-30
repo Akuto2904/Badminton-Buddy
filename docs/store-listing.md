@@ -40,7 +40,7 @@ SCOREKEEPING
 • BWF 3×15 (from 2027), classic 3×21, or your own custom format
 • Interval and change-ends prompts, and a mini court that follows doubles rotation
 • Hands-free voice scoring: "Point to Sam", "Undo", "What's the score?" (Android)
-• Every match is saved, with set-by-set scores and head-to-head records
+• Every match is saved, with scores game by game and head-to-head records
 
 TECHNIQUE
 • YouTube tutorials for serving, court movement, positioning and shot selection, plus written step-by-step guides that work offline

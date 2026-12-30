@@ -15,7 +15,7 @@ sealed interface RecentActivity {
     }
 
     companion object {
-        /** Drills and matches merged newest-first; matches use their last update (e.g. an added set). */
+        /** Drills and matches merged newest-first; matches use their last update (e.g. an added game). */
         fun merge(drills: List<DrillHistory>, matches: List<SavedMatch>, limit: Int = 5): List<RecentActivity> =
             (drills.map { Drill(TrainingSessionDetail.from(it)) } + matches.filter { it.sets.isNotEmpty() }.map(::Match))
                 .sortedByDescending { it.timestampMillis }

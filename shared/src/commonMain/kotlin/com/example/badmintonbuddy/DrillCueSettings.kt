@@ -57,9 +57,9 @@ enum class CuePack {
     CORE,
     /** "Front forehand": corners with forehand/backhand labels. */
     SIDES,
-    /** "Rear left, smash" */
+    /** "Back left, smash" */
     CORNER_SHOTS,
-    /** "Rear forehand, smash" */
+    /** "Back forehand, smash" */
     SIDE_SHOTS,
     /** "Five, smash" */
     NUMBER_SHOTS;
@@ -67,12 +67,12 @@ enum class CuePack {
     val phrases: List<CuePhrase> get() = CuePhrases.pack(this)
 }
 
-/** Everything a drill can say. Change [VERSION] when a text changes, so cached clips are rendered again. */
+/** Everything a drill can say, in the words the screen uses. Change [VERSION] when a text changes, so cached clips are rendered again. */
 object CuePhrases {
-    const val VERSION = 1
+    const val VERSION = 2
     private const val MAX_SET = 10
 
-    /** Numbers run left to right, front to back: 1 = front left … 6 = rear right. */
+    /** Numbers run left to right, front to back: 1 = front left … 6 = back right. */
     fun number(direction: CourtDirection): Int = direction.ordinal + 1
 
     fun spokenName(direction: CourtDirection): String = when (direction) {
@@ -80,8 +80,8 @@ object CuePhrases {
         CourtDirection.FRONT_RIGHT -> "Front right"
         CourtDirection.MIDDLE_LEFT -> "Middle left"
         CourtDirection.MIDDLE_RIGHT -> "Middle right"
-        CourtDirection.BACK_LEFT -> "Rear left"
-        CourtDirection.BACK_RIGHT -> "Rear right"
+        CourtDirection.BACK_LEFT -> "Back left"
+        CourtDirection.BACK_RIGHT -> "Back right"
     }
 
     private val numberWords = listOf("One", "Two", "Three", "Four", "Five", "Six")
@@ -115,11 +115,10 @@ object CuePhrases {
 
     // --- Forehand/backhand names and shots ---
 
-    private val rows = listOf("Front", "Middle", "Rear")
-    private val rowIds = listOf("front", "middle", "rear")
+    private val rows = listOf("Front", "Middle", "Back")
 
     /** Forehand/backhand clips are named by side, so they don't depend on the player's handedness. */
-    private fun sideId(row: Int, forehand: Boolean) = "side_${rowIds[row]}_${if (forehand) "forehand" else "backhand"}"
+    private fun sideId(row: Int, forehand: Boolean) = "side_${rows[row].lowercase()}_${if (forehand) "forehand" else "backhand"}"
     private fun sideText(row: Int, forehand: Boolean) = "${rows[row]} ${if (forehand) "forehand" else "backhand"}"
 
     private val sides = rows.indices.flatMap { row ->
@@ -132,7 +131,7 @@ object CuePhrases {
     private fun side(direction: CourtDirection, naming: CornerNaming) =
         sides.getValue(sideId(direction.row, naming.isForehand(direction)))
 
-    /** Spoken corner name with the player's labels: "Rear left" or "Rear forehand". */
+    /** Spoken corner name with the player's labels: "Back left" or "Back forehand". */
     fun spokenName(direction: CourtDirection, naming: CornerNaming): String = when (naming.labels) {
         CornerLabels.LEFT_RIGHT -> spokenName(direction)
         CornerLabels.FOREHAND_BACKHAND -> side(direction, naming).text

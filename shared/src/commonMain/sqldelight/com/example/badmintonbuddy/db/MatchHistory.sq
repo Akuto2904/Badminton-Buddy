@@ -1,4 +1,4 @@
--- One row per match/series. Continuing a match appends sets to the same row, so head-to-head
+-- One row per match/series. Continuing a match appends games to the same row, so head-to-head
 -- progress builds up over time instead of scattering into separate records.
 CREATE TABLE MatchRecord (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -15,7 +15,7 @@ CREATE TABLE MatchRecord (
     winByTwo INTEGER NOT NULL,
     setsA INTEGER NOT NULL,
     setsB INTEGER NOT NULL,
-    -- Set-by-set scores, e.g. "21-17;19-21;21-15".
+    -- Scores game by game, e.g. "21-17;19-21;21-15".
     setScores TEXT NOT NULL,
     -- IN_PROGRESS or COMPLETED.
     status TEXT NOT NULL,

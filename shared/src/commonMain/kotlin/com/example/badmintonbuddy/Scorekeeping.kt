@@ -66,13 +66,16 @@ data class ServiceState(
     val receivingSide: Side get() = servingSide.other
 }
 
-/** The format of a match: points per game, best of, and win-by-two. */
+/**
+ * The format of a match: points per game, best of, and win-by-two. A badminton match is played in games, and
+ * the app says so everywhere; the "sets" in names here and in the database are those same games.
+ */
 data class ScoreConfig(
-    /** 1 or 3 sets. */
+    /** 1 or 3 games. */
     val bestOf: Int = 3,
-    /** 11, 15 or 21 points per set. */
+    /** 11, 15 or 21 points per game. */
     val targetPoints: Int = 21,
-    /** BWF deuce: win by 2, with a hard cap (30 for 21-point sets). Off = first to the target wins. */
+    /** BWF deuce: win by 2, with a hard cap (30 for 21-point games). Off = first to the target wins. */
     val winByTwo: Boolean = true,
     /** Affects names and court positions only; scoring is identical. */
     val matchType: MatchType = MatchType.SINGLES
@@ -132,7 +135,7 @@ data class MatchScore(
     /** True once the match is over; no more points can be scored until it is continued. */
     val finished: Boolean = false,
     /**
-     * Set by "Continue match / Add set": the match ends once this many sets are complete, instead of
+     * Set by "Continue match / Add game": the match ends once this many games are complete, instead of
      * using best-of. Null for a normal best-of match.
      */
     val setLimit: Int? = null,
@@ -170,7 +173,7 @@ data class MatchScore(
 
     /**
      * The game being played could decide the match: both sides are one game from winning (so a
-     * one-game match is always deciding). Extra sets added with "Continue match" never count.
+     * one-game match is always deciding). Extra games added with "Continue match" never count.
      */
     val isDecidingGame: Boolean
         get() = !finished && setLimit == null &&
@@ -213,7 +216,7 @@ object ScoreRules {
     }
 
     /**
-     * Awards a rally; closes the set (and match) when won. No-op once the match is over.
+     * Awards a rally; closes the game (and match) when won. No-op once the match is over.
      *
      * Doubles rotation (BWF): if the serving side wins, its two players swap service courts and the
      * same server continues; if the receiving side wins, nobody moves and service passes to them, taken
@@ -239,7 +242,7 @@ object ScoreRules {
         val sets = score.finishedSets + FinishedSet(a, b)
         val limit = score.setLimit
         val (finished, matchWinner) = if (limit != null) {
-            // Continued series: ends after the agreed extra set(s); the overall leader wins (or it's level).
+            // Continued series: ends after the agreed extra game(s); the overall leader wins (or it's level).
             if (sets.size >= limit) true to leader(sets) else false to null
         } else {
             val setsWon = sets.count { it.winner == setWinner }
@@ -249,7 +252,7 @@ object ScoreRules {
             pointsA = 0,
             pointsB = 0,
             finishedSets = sets,
-            server = setWinner, // set winner serves first in the next set
+            server = setWinner, // the winner serves first in the next game
             winner = matchWinner,
             finished = finished,
             rightPlayerA = 0, // new game: default line-up (P1 / P3 start in the right court)
@@ -257,7 +260,7 @@ object ScoreRules {
         )
     }
 
-    /** Side with more sets won, or null when level. */
+    /** Side with more games won, or null when level. */
     fun leader(sets: List<FinishedSet>): Side? {
         val a = sets.count { it.winner == Side.A }
         val b = sets.size - a
@@ -269,8 +272,8 @@ object ScoreRules {
     }
 
     /**
-     * Reopens a finished match for [extraSets] more set(s) on the same record. Sets already played are
-     * kept; the last set's winner serves first and the line-up resets as for any new game.
+     * Reopens a finished match for [extraSets] more game(s) on the same record. Games already played are
+     * kept; the last game's winner serves first and the line-up resets as for any new game.
      */
     fun continueMatch(score: MatchScore, extraSets: Int = 1): MatchScore {
         if (!score.finished) return score
@@ -297,7 +300,7 @@ object ScoreRules {
         else -> score.copy(rightPlayerB = 1 - score.rightPlayerB)
     }
 
-    /** Corrects a mis-tap in the current set; never below zero and never reopens a finished set. */
+    /** Corrects a mis-tap in the current game; never below zero and never reopens a finished game. */
     fun removePoint(score: MatchScore, side: Side): MatchScore {
         if (score.finished) return score
         return when (side) {
@@ -317,7 +320,7 @@ object ScoreRules {
  *
  * Each match gets a token; the token → record-id map lets queued saves for the same match update one
  * row (never insert twice) and lets Undo step back into a previous match together with its record.
- * A match is saved whenever a set completes, the match finishes, or Undo changes the set list.
+ * A match is saved whenever a game completes, the match finishes, or Undo changes the finished games.
  */
 class ScorekeepingViewModel(
     private val repositoryProvider: () -> MatchHistoryRepository? = { DatabaseProvider.repository?.matches },
@@ -346,7 +349,7 @@ class ScorekeepingViewModel(
     private var hapticPromptId = 0
     private var spokenPromptId = 0
 
-    /** History record of the match on the scoreboard, once it has at least one completed set. */
+    /** History record of the match on the scoreboard, once it has at least one completed game. */
     var currentRecordId by mutableStateOf<Long?>(null)
         private set
 
@@ -421,7 +424,7 @@ class ScorekeepingViewModel(
     fun removePoint(side: Side) = update(ScoreRules.removePoint(score, side))
     fun resetSet() = update(ScoreRules.resetSet(score))
 
-    /** Undoes the last change, including a set- or match-winning point; history follows. */
+    /** Undoes the last change, including a game- or match-winning point; history follows. */
     fun undo() {
         val snapshot = history.removeLastOrNull() ?: return
         val previous = score
@@ -437,12 +440,12 @@ class ScorekeepingViewModel(
     fun switchServer() = update(ScoreRules.switchServer(score))
     fun swapPositions(side: Side) = update(ScoreRules.swapPositions(score, side))
 
-    /** Reopens a finished match for one more set on the same history record. */
+    /** Reopens a finished match for one more game on the same history record. */
     fun continueMatch() = update(ScoreRules.continueMatch(score))
 
     /**
      * Loads a saved match onto the scoreboard. With [addSet], a completed match is reopened for one more
-     * set; an in-progress match simply resumes where it stopped.
+     * game; an in-progress match simply resumes where it stopped.
      */
     fun loadMatch(saved: SavedMatch, addSet: Boolean) {
         val newToken = nextToken++
@@ -508,8 +511,8 @@ class ScorekeepingViewModel(
         val setsChanged = previous.finishedSets != score.finishedSets
         val becameFinished = score.finished && !previous.finished
         val typeChanged = previous.config.matchType != score.config.matchType && recordIds[token] != null
-        // Reopening a finished match (finished → false) isn't saved until the extra set completes,
-        // so an abandoned "Add set" leaves the stored record completed.
+        // Reopening a finished match (finished → false) isn't saved until the extra game completes,
+        // so an abandoned "Add game" leaves the stored record completed.
         if (setsChanged || becameFinished || typeChanged) persist()
     }
 

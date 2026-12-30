@@ -72,7 +72,7 @@ class WavClipTest {
     fun everyPhraseHasItsOwnFile() {
         assertEquals(CuePhrases.ALL.size, CuePhrases.ALL.map { it.id }.toSet().size)
         assertTrue(CuePhrases.ALL.all { Regex("[a-z0-9_]+").matches(it.id) })
-        assertEquals("Rear right", CuePhrases.corner(CourtDirection.BACK_RIGHT, CueStyle.CORNER_NAMES)?.text)
+        assertEquals("Back right", CuePhrases.corner(CourtDirection.BACK_RIGHT, CueStyle.CORNER_NAMES)?.text)
         assertEquals("Six", CuePhrases.corner(CourtDirection.BACK_RIGHT, CueStyle.NUMBERS)?.text)
         assertEquals("Next set", CuePhrases.set(11).text)
     }

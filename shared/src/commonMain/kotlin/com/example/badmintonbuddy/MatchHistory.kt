@@ -41,8 +41,8 @@ data class SavedMatch(
 
     /**
      * Rebuilds the scoreboard state so the match can be resumed or continued. An in-progress record whose
-     * sets already decide the best-of (an interrupted continued series) resumes as a one-more-set series,
-     * so the next set can't wrongly end the match on best-of rules.
+     * games already decide the best-of (an interrupted continued series) resumes as a one-more-game series,
+     * so the next game can't wrongly end the match on best-of rules.
      */
     fun toMatchScore(): MatchScore {
         val alreadyDecided = maxOf(setsA, setsB) >= config.setsToWin
@@ -134,7 +134,7 @@ data class HeadToHeadRecord(
     val nameY: String,
     val matchesWonX: Int,
     val matchesWonY: Int,
-    /** Completed series that ended level on sets. */
+    /** Completed series that ended level on games. */
     val levelMatches: Int,
     val inProgress: Int,
     val setsWonX: Int,
@@ -147,7 +147,7 @@ data class HeadToHeadRecord(
     val matchesPlayed: Int get() = matchesWonX + matchesWonY + levelMatches + inProgress
 }
 
-/** Totals matches, sets and points for each pair of opponents. */
+/** Totals matches, games and points for each pair of opponents. */
 object HeadToHead {
     /**
      * Identity of one side, ignoring case, spacing and (in doubles) partner order, so "Lin & Chen"
@@ -212,7 +212,7 @@ class MatchHistoryRepository internal constructor(
 
     /**
      * Inserts or updates the record for the scoreboard's current state and returns its id.
-     * A match with no completed sets isn't worth keeping: any existing record is removed and null returned.
+     * A match with no completed games isn't worth keeping: any existing record is removed and null returned.
      */
     suspend fun save(
         id: Long?,
@@ -267,7 +267,7 @@ class MatchHistoryRepository internal constructor(
 
     /**
      * Corrects a finished match: each game's final score and the player names. Every game is checked
-     * against the match's format ([MatchEdit.validate]); the match winner and set counts are then
+     * against the match's format ([MatchEdit.validate]); the match winner and game counts are then
      * recomputed from the corrected games, so head-to-head and Progress follow. The play times are
      * kept; [nowMillis] is stored as the edit time ("Edited").
      */

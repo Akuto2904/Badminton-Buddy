@@ -619,7 +619,7 @@ class DrillSessionControllerTest {
         val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES, callShots = true))
         h.start(DrillConfig(targetReps = 4, totalSets = 2, intervalSeconds = 2f, fakeCuesEnabled = true, pattern = smashAndNet))
         h.advance(100_000)
-        val set = listOf("Rear left, smash", "Front right, kill", "Middle left", "Rear left, smash")
+        val set = listOf("Back left, smash", "Front right, kill", "Middle left", "Back left, smash")
         val calls = h.sounds.map { it.name }.filter { name -> set.any { it == name } }
         assertEquals(set + set, calls, "in order, looping, no fakes, from the top in set 2")
         assertEquals(listOf(8), h.saved)

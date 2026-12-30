@@ -44,7 +44,7 @@ class VoiceScoringTest {
         val outcome = VoiceScoring.apply(spoken, VoiceCommand.AddPoint(Side.A))
         assertEquals(tapped.score, spoken.score)
         assertEquals(listOf(FinishedSet(30, 29)), spoken.score.finishedSets)
-        assertEquals("Point to Dillon — Dillon wins set 1, 30–29", outcome.message)
+        assertEquals("Point to Dillon — Dillon wins game 1, 30–29", outcome.message)
     }
 
     @Test
@@ -64,7 +64,7 @@ class VoiceScoringTest {
         repeat(20) { board.addPoint(Side.B) }
         val win = VoiceScoring.apply(board, VoiceCommand.AddPoint(Side.B))
         assertTrue(board.score.finished)
-        assertEquals("Point to Priya — Priya wins the set 21–0. Priya wins the match 1–0.", win.message)
+        assertEquals("Point to Priya — Priya wins the game 21–0. Priya wins the match 1–0.", win.message)
         val after = board.score
         val ignored = VoiceScoring.apply(board, VoiceCommand.AddPoint(Side.A))
         assertEquals(VoiceScoring.MATCH_OVER, ignored.message)
@@ -82,7 +82,7 @@ class VoiceScoringTest {
         assertEquals(2, board.score.pointsB)
         assertEquals("Point removed from Priya — 2–0", removed.message)
         val nothing = VoiceScoring.apply(board, VoiceCommand.RemovePoint(Side.A))
-        assertEquals("Dillon has no points to remove in this set.", nothing.message)
+        assertEquals("Dillon has no points to remove in this game.", nothing.message)
         assertEquals(2, board.score.pointsB)
         val undone = VoiceScoring.apply(board, VoiceCommand.Undo)
         assertEquals(3, board.score.pointsB, "undo reverses the voice removal")
@@ -108,7 +108,7 @@ class VoiceScoringTest {
         assertEquals("Server switched — Priya to serve", switched.message)
         board.addPoint(Side.A); board.addPoint(Side.A)
         val read = VoiceScoring.apply(board, VoiceCommand.ReadScore)
-        assertEquals("Dillon 2 – 0 Priya • Set 1 • Sets 0–0", read.message)
+        assertEquals("Dillon 2 – 0 Priya • Game 1 • Games 0–0", read.message)
         assertEquals("Dillon 2, Priya 0. Dillon to serve.", read.speech)
         val scoreBefore = board.score
         val stop = VoiceScoring.apply(board, VoiceCommand.StopListening)

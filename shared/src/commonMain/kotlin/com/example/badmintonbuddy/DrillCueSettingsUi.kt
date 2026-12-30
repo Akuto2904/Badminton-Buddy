@@ -110,7 +110,7 @@ private fun CueStyleChips(selected: CueStyle) {
     Hint(
         when (selected) {
             CueStyle.BEEP -> "The same beep for every corner; watch the arrow."
-            CueStyle.CORNER_NAMES -> "Says “Front left”, “Rear right” and so on, and announces sets and rests."
+            CueStyle.CORNER_NAMES -> "Says “Front left”, “Back right” and so on, and announces sets and rests."
             CueStyle.NUMBERS -> "Says 1 to 6, the shortest calls, and announces sets and rests."
         }
     )
@@ -153,7 +153,7 @@ private fun CountdownStepper(cues: DrillCueSettings) {
 private fun CallShotsSwitch(cues: DrillCueSettings) {
     LabelledSwitch(
         "Call shots",
-        "Adds a shot to each corner, such as “Rear left, smash”. Patterns use the shot set on each step; random drills pick one that suits the corner.",
+        "Adds a shot to each corner, such as “Back left, smash”. Patterns use the shot set on each step; random drills pick one that suits the corner.",
         cues.callShots
     ) { on -> change { it.copy(callShots = on) } }
 }

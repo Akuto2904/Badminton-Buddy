@@ -29,7 +29,7 @@ class DrillPatternsTest {
         listOf("", "NOWHERE", "BACK_LEFT:LOB", "BACK_LEFT,", "BACK_LEFT:").forEach { assertNull(PatternRules.decodeSteps(it), it) }
         assertNotNull(PatternRules.fromStored("a", "Mine", "", "BACK_LEFT", 1))
         assertNull(PatternRules.fromStored("a", "Mine", "", "BACK_LEFT", 2), "from a newer version")
-        assertNull(PatternRules.fromStored("a", "Mine", "", "BACK_LEFT:KILL", 1), "not a rear-court shot")
+        assertNull(PatternRules.fromStored("a", "Mine", "", "BACK_LEFT:KILL", 1), "not a back-court shot")
     }
 
     @Test
