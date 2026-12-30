@@ -46,6 +46,7 @@ import kotlin.math.roundToInt
 fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpenAbout: () -> Unit = {}) {
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
+    val weeklyGoal by SettingsRepository.weeklyGoalDays.collectAsState()
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
     val cues by SettingsRepository.drillCues.collectAsState()
     val remindersEnabled by SettingsRepository.remindersEnabled.collectAsState()
@@ -60,7 +61,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
     ) {
         item { ScreenHeader(SETTINGS_DESTINATION, onBack) }
         item(key = "player") {
-            ExpandableCard("Player", "${playerName.ifBlank { "No name yet" }} • $skillLevel", Icons.Default.Person) {
+            ExpandableCard("Player", playerSummary(playerName, skillLevel, weeklyGoal), Icons.Default.Person) {
                 OutlinedTextField(
                     value = playerName,
                     onValueChange = SettingsRepository::setPlayerName,
@@ -71,6 +72,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
                 Text("Skill level", style = MaterialTheme.typography.titleSmall)
                 ChoiceRow(SettingsRepository.SKILL_LEVELS.map { it to it }, skillLevel, SettingsRepository::setSkillLevel)
                 MutedText("Equipment advice is tailored to your experience.")
+                ValueStepper(
+                    "Weekly goal", weeklyGoal, WeeklyGoal.DAYS, step = 1, common = WeeklyGoal.DAYS.toList(),
+                    text = { counted(it, "day") }, onChange = SettingsRepository::setWeeklyGoalDays
+                )
+                MutedText("Days a week with a drill or a match. Rest days don't count against it.")
             }
         }
         item(key = "calls") {
@@ -128,6 +134,10 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
         }
     }
 }
+
+/** "Dillon • Beginner • 3 days a week". */
+internal fun playerSummary(name: String, skillLevel: String, weeklyGoalDays: Int): String =
+    "${name.ifBlank { "No name yet" }} • $skillLevel • ${counted(weeklyGoalDays, "day")} a week"
 
 /** "Dark, high contrast, large text". */
 internal fun displaySummary(theme: ThemeMode, highContrast: Boolean, textScale: Float): String = listOfNotNull(

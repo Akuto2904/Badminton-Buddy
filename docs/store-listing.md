@@ -57,7 +57,8 @@ FORM VIDEOS
 • Compare two clips side by side, lined up on the moment of the hit
 
 PROGRESS
-• Weekly charts of speed and moves per minute, streaks and totals
+• A weekly goal you set, with streaks and totals
+• Weekly charts of speed and moves per minute
 • Finds your weakest corner and starts a drill to train it
 • Match win rate and records against regular opponents
 

@@ -4,7 +4,7 @@ package com.example.badmintonbuddy
 data class DrillHeadline(
     val title: String,
     val detail: String,
-    /** Something the player hasn't done before, or not this month. */
+    /** Worth a trophy: a record, a first, or the weekly goal. */
     val isBest: Boolean = false
 ) {
     companion object {
@@ -24,7 +24,8 @@ data class DrillHeadline(
             drill: FinishedDrill,
             history: List<TrainingSessionDetail>,
             activityMillis: List<Long>,
-            tz: UtcOffsetAt
+            tz: UtcOffsetAt,
+            goalDays: Int = WeeklyGoal.DEFAULT_DAYS
         ): DrillHeadline {
             val reps = counted(drill.totalReps, "rep")
             val time = SessionMetrics.formatDuration(drill.extras.activeSeconds)
@@ -40,8 +41,15 @@ data class DrillHeadline(
 
             val today = LocalDays.epochDay(drill.finishedAtMillis, tz)
             val earlierDays = activityMillis.filter { it < drill.finishedAtMillis }.map { LocalDays.epochDay(it, tz) }.toSet()
+            // Only the day's first drill can meet the goal or lengthen the streak.
+            val firstToday = today !in earlierDays
+            val goal = WeeklyGoal.of(earlierDays + today, goalDays, today)
+            if (firstToday && goal.trained.size == goalDays) {
+                return DrillHeadline("Weekly goal met", "${counted(goalDays, "day")} trained this week", isBest = true)
+            }
+
             val streak = ProgressStats.currentStreak(earlierDays + today, today)
-            if (today !in earlierDays && streak > 1) return DrillHeadline("$streak days in a row", "$reps in $time today")
+            if (firstToday && streak > 1) return DrillHeadline("$streak days in a row", "$reps in $time today")
 
             return DrillHeadline("$reps done", bestToBeat(drill, earlier, tz) ?: "Active for $time")
         }

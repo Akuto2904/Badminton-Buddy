@@ -33,6 +33,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Removing a row with Undo | `rememberRemovals { … }`, `RemovedRow` | `SharedUi.kt` |
 | Equal tiles, as on Home | `TileGrid(listOf(TileItem(…)))` | `SharedUi.kt` |
 | Figures that open the screen behind them | `FiguresCard(label, onOpen) { StatRow(…) }` | `SharedUi.kt` |
+| Week against the goal, as seven circles | `WeeklyGoalRow(goal)` | `WeeklyGoal.kt` |
 | Drop-down menu, or sheet from the bottom | `AppMenu`, `AppSheet` (plain Material ones lose the app's text size) | `SharedUi.kt` |
 | Hint, caption or empty state | `MutedText(text)` | `SharedUi.kt` |
 | Line of a bulleted list | `BulletText(text)` | `SharedUi.kt` |

@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,12 +45,13 @@ import kotlinx.coroutines.flow.flowOn
 @Composable
 internal fun DrillSummaryScreen(drill: FinishedDrill, onDone: () -> Unit, onGoAgain: () -> Unit) {
     val tz = UtcOffsetAt.device
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     // Null until the earlier drills are loaded, so the headline can't change while it is being read.
     val headline by rememberStored(
-        null, drill, whenClosed = DrillHeadline.of(drill, emptyList(), emptyList(), tz)
+        null, drill, goalDays, whenClosed = DrillHeadline.of(drill, emptyList(), emptyList(), tz, goalDays)
     ) {
         combine(observeAllDrills(), observeActivityTimes()) { drills, activity ->
-            DrillHeadline.of(drill, drills.map(TrainingSessionDetail::from), activity, tz)
+            DrillHeadline.of(drill, drills.map(TrainingSessionDetail::from), activity, tz, goalDays)
         }.flowOn(Dispatchers.Default)
     }
 

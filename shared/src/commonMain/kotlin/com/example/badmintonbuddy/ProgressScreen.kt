@@ -46,13 +46,14 @@ fun ProgressScreen(
 ) {
     val range by SettingsRepository.progressRange.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     val tz = UtcOffsetAt.device
     val fromMillis = remember(range) { ProgressStats.loadFromMillis(range, currentTimeMillis(), tz) }
     val data by rememberStored(null, fromMillis, whenClosed = ProgressData(emptyList(), emptyList(), emptyList(), null)) { observeProgressData(fromMillis) }
-    val report by produceState<ProgressReport?>(null, data, range, playerName) {
+    val report by produceState<ProgressReport?>(null, data, range, playerName, goalDays) {
         val loaded = data
         value = if (loaded == null) null else withContext(Dispatchers.Default) {
-            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis)
+            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis, goalDays)
         }
     }
 
@@ -141,6 +142,7 @@ private fun HeadlineCard(headline: Headline?) {
 private fun ConsistencyTiles(c: Consistency, range: ProgressRange) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Consistency")
+        WeeklyGoalCard(c.weeklyGoal)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tile("This week", counted(c.drillsThisWeek, "drill"), counted(c.matchesThisWeek, "match", "matches"), Modifier.weight(1f))
             Tile("Current streak", counted(c.currentStreakDays, "day"), "drill or match each day", Modifier.weight(1f))
@@ -152,6 +154,20 @@ private fun ConsistencyTiles(c: Consistency, range: ProgressRange) {
                 counted(c.totalSessions, "drill"),
                 "${c.totalReps} reps · ${c.activeMinutes} active min",
                 Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeeklyGoalCard(goal: WeeklyGoal) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MutedText("Weekly goal", style = MaterialTheme.typography.labelMedium)
+            WeeklyGoalRow(goal)
+            Text(
+                "${counted(goal.weeksInARow, "week")} in a row on goal. Change the goal in Settings, under Player.",
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }

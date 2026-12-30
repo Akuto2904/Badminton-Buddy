@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -67,10 +68,11 @@ fun HomeDashboardScreen(
     val history by rememberStored(emptyList()) { observeAllDrills() }
     val matches by rememberStored(emptyList()) { this.matches.observeAll() }
     val recentActivity = remember(history, matches) { RecentActivity.merge(history, matches, RECENT_ROWS) }
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     // Worked out when the history changes, not on every redraw. Null until then.
-    val week by produceState<WeekGlance?>(null, history, matches) {
+    val week by produceState<WeekGlance?>(null, history, matches, goalDays) {
         value = withContext(Dispatchers.Default) {
-            ProgressStats.weekGlance(history.map(TrainingSessionDetail::from), matches, currentTimeMillis(), UtcOffsetAt.device)
+            ProgressStats.weekGlance(history.map(TrainingSessionDetail::from), matches, currentTimeMillis(), UtcOffsetAt.device, goalDays)
         }
     }
     val idea = remember { DailyTraining.today() }
@@ -161,7 +163,7 @@ private fun QuickStartCard(onClick: () -> Unit) {
     }
 }
 
-/** This week's figures and the speed headline; opens Progress. */
+/** This week's figures, the weekly goal and the speed headline; opens Progress. */
 @Composable
 private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
     FiguresCard("THIS WEEK", onOpen) {
@@ -181,6 +183,7 @@ private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
                     figure(week?.streakDays) to "Day streak"
                 )
             )
+            week?.let { WeeklyGoalRow(it.weeklyGoal) }
             week?.headline?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
         }
     }

@@ -105,6 +105,16 @@ class DrillHeadlineTest {
     }
 
     @Test
+    fun meetingTheWeeklyGoalComesBeforeTheStreak() {
+        // Tuesday's drill: with Monday that makes two days this week, and three in a row.
+        val history = listOf(earlier(1, 3.0f), earlier(13), earlier(14))
+        fun headline(goalDays: Int) = DrillHeadline.of(drill(), history, history.map { it.completedAtMillis }, uk, goalDays)
+        assertEquals(DrillHeadline("Weekly goal met", "2 days trained this week", isBest = true), headline(2))
+        assertEquals("3 days in a row", headline(3).title)
+        assertEquals("3 days in a row", headline(1).title) // met on Monday, so it isn't news today
+    }
+
+    @Test
     fun aStreakIsNewsOnceADay() {
         val history = listOf(earlier(13, 3f), earlier(14, 3f))
         assertEquals(DrillHeadline("3 days in a row", "20 reps in 0m 42s today"), headline(drill(), history, days = emptyList()))

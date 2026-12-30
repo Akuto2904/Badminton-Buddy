@@ -389,4 +389,23 @@ class SettingsStoreTest {
         assertEquals("Ana", other.playerName.value)
         assertEquals(chosen, other.drillCues.value, "a format-2 snapshot has no drill call settings")
     }
+
+    @Test
+    fun theWeeklyGoalPersistsStaysInAWeekAndTravelsInBackups() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertEquals(3, settings.weeklyGoalDays.value)
+        settings.setWeeklyGoalDays(5)
+        assertEquals(5, loaded(map).weeklyGoalDays.value)
+        val other = loaded().also { it.restoreBackupSettings(settings.backupSettings()) }
+        assertEquals(5, other.weeklyGoalDays.value)
+        other.restoreBackupSettings(BackupSettings(playerName = "Ana"))
+        assertEquals(5, other.weeklyGoalDays.value, "older backups have no goal")
+        settings.setWeeklyGoalDays(9)
+        assertEquals(7, loaded(map).weeklyGoalDays.value)
+        map.values["weekly_goal_days"] = "0"
+        assertEquals(1, loaded(map).weeklyGoalDays.value)
+        settings.resetAll()
+        assertEquals(3, settings.weeklyGoalDays.value)
+    }
 }

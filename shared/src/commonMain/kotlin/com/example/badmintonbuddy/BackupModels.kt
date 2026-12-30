@@ -212,7 +212,8 @@ data class BackupSettings(
     /** Added in auto-backup format 6. [theme] is a [ThemeMode] name. */
     @SerialName("theme") val theme: String? = null,
     @SerialName("drillMarkFakes") val drillMarkFakes: Boolean? = null,
-    @SerialName("drillCountdownSeconds") val drillCountdownSeconds: Int? = null
+    @SerialName("drillCountdownSeconds") val drillCountdownSeconds: Int? = null,
+    @SerialName("weeklyGoalDays") val weeklyGoalDays: Int? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

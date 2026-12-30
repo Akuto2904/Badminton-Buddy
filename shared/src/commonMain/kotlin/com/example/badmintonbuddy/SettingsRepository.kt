@@ -36,7 +36,7 @@ private class PlatformKeyValueStore(private val settings: Settings) : KeyValueSt
 
 /**
  * App settings for the single on-device profile (there are no accounts):
- * - Profile: player name, skill level, onboarding, equipment budget, footwork audio cues.
+ * - Profile: player name, skill level, weekly goal, onboarding, equipment budget, footwork audio cues.
  * - Display: theme (system, light or dark), high contrast, text size.
  * - Daily practice reminders.
  *
@@ -124,6 +124,16 @@ open class SettingsStore internal constructor(
         _matchPromptsEnabled.value = enabled
     }
 
+    /** Days a week the player means to train (see [WeeklyGoal]). Travels in backups. */
+    private val _weeklyGoalDays = MutableStateFlow(WeeklyGoal.DEFAULT_DAYS)
+    val weeklyGoalDays: StateFlow<Int> = _weeklyGoalDays.asStateFlow()
+
+    fun setWeeklyGoalDays(days: Int) {
+        val valid = days.coerceIn(WeeklyGoal.DAYS)
+        store.putString(KEY_WEEKLY_GOAL, valid.toString())
+        _weeklyGoalDays.value = valid
+    }
+
     /** Spoken calls, split-step tick, music ducking, screen and group mode for footwork drills. */
     private val _drillCues = MutableStateFlow(DrillCueSettings())
     val drillCues: StateFlow<DrillCueSettings> = _drillCues.asStateFlow()
@@ -186,6 +196,7 @@ open class SettingsStore internal constructor(
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
         progressRange = progressRange.value.name,
         matchPrompts = matchPromptsEnabled.value,
+        weeklyGoalDays = weeklyGoalDays.value,
         drillCueStyle = drillCues.value.cueStyle.name,
         drillEarPanning = drillCues.value.earPanning,
         drillSplitStep = drillCues.value.splitStepEnabled,
@@ -205,7 +216,7 @@ open class SettingsStore internal constructor(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
         remindersEnabled.drop(1), themeMode.drop(1), highContrastMode.drop(1), textScale.drop(1),
         voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1),
-        matchPromptsEnabled.drop(1), drillCues.drop(1)
+        matchPromptsEnabled.drop(1), drillCues.drop(1), weeklyGoalDays.drop(1)
     ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
@@ -223,6 +234,7 @@ open class SettingsStore internal constructor(
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
         settings.progressRange?.let { setProgressRange(ProgressRange.fromName(it)) }
         settings.matchPrompts?.let(::setMatchPromptsEnabled)
+        settings.weeklyGoalDays?.let(::setWeeklyGoalDays)
         val cues = drillCues.value
         val restoredCues = DrillCueSettings(
             cueStyle = settings.drillCueStyle?.let(CueStyle::fromName) ?: cues.cueStyle,
@@ -263,6 +275,7 @@ open class SettingsStore internal constructor(
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
         _progressRange.value = ProgressRange.fromName(store.getString(KEY_PROGRESS_RANGE))
         _matchPromptsEnabled.value = store.getBoolean(KEY_MATCH_PROMPTS) ?: true
+        _weeklyGoalDays.value = store.getString(KEY_WEEKLY_GOAL)?.toIntOrNull()?.coerceIn(WeeklyGoal.DAYS) ?: WeeklyGoal.DEFAULT_DAYS
         _drillCues.value = loadDrillCues()
         _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
@@ -453,6 +466,7 @@ open class SettingsStore internal constructor(
         private const val KEY_SCORE_CONFIG = "score_config"
         private const val KEY_FORMAT_TIP_PENDING = "scoring_format_tip_pending"
         private const val KEY_MATCH_PROMPTS = "match_prompts_enabled"
+        private const val KEY_WEEKLY_GOAL = "weekly_goal_days"
         private const val KEY_CUE_STYLE = "drill_cue_style"
         private const val KEY_EAR_PANNING = "drill_ear_panning"
         private const val KEY_SPLIT_STEP = "drill_split_step"
