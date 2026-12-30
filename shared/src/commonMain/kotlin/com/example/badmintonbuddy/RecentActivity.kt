@@ -21,21 +21,23 @@ sealed interface RecentActivity {
                 .sortedByDescending { it.timestampMillis }
                 .take(limit.coerceAtLeast(0))
 
-        /** "Singles • Lin 2–1 Chen • 21–17 19–21 21–15" */
-        fun matchSummary(match: SavedMatch): String =
-            "${match.config.matchType.label} • ${match.label(Side.A)} ${match.setsA}–${match.setsB} ${match.label(Side.B)}" +
-                " • " + match.sets.joinToString(" ") { "${it.pointsA}–${it.pointsB}" }
+        /** "Lin 2–1 Chen", or "Lin 1–0 Chen (in progress)". */
+        fun matchTitle(match: SavedMatch): String =
+            "${match.label(Side.A)} ${match.setsA}–${match.setsB} ${match.label(Side.B)}" + if (match.completed) "" else " (in progress)"
 
-        /** "Rep Limit • 2 sets • 40 reps" */
-        fun drillSummary(session: TrainingSessionDetail): String =
-            "${session.goalMode} • ${session.totalSets} set${if (session.totalSets == 1) "" else "s"} • ${session.totalReps} reps"
+        /** "Singles • 21–17 19–21 21–15" */
+        fun matchDetail(match: SavedMatch): String =
+            "${match.config.matchType.label} • " + match.sets.joinToString(" ") { "${it.pointsA}–${it.pointsB}" }
 
-        /** "2m 05s • 25.0 moves/min • avg 2.4 m/s", omitting anything not recorded. */
-        fun drillStats(session: TrainingSessionDetail): String = listOfNotNull(
+        /** "40 reps", or "40 reps in 2 sets". */
+        fun drillTitle(session: TrainingSessionDetail): String =
+            "${session.totalReps} rep${if (session.totalReps == 1) "" else "s"}" +
+                if (session.totalSets > 1) " in ${session.totalSets} sets" else ""
+
+        /** "2m 05s • 2.4 m/s average", omitting anything not recorded. */
+        fun drillDetail(session: TrainingSessionDetail): String = listOfNotNull(
             session.activeSeconds?.let(SessionMetrics::formatDuration),
-            session.movesPerMinute?.let { SessionMetrics.formatRate(it) },
-            session.movementPulses?.takeIf { session.movesPerMinute == null }?.let { "$it moves" },
-            session.averageSpeedMs?.let { "avg ${formatSpeed(it)}" }
-        ).joinToString(" • ").ifEmpty { "Pace ${formatIntervalSeconds(session.paceSeconds.toDouble())} s per move" }
+            session.averageSpeedMs?.let { "${formatSpeed(it)} average" }
+        ).joinToString(" • ").ifEmpty { "${formatIntervalSeconds(session.paceSeconds.toDouble())} s per move" }
     }
 }

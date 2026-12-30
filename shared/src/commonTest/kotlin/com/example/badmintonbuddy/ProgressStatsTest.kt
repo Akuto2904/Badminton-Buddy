@@ -299,6 +299,24 @@ class ProgressStatsTest {
     }
 
     @Test
+    fun homeAndProgressCountTheSameWeek() {
+        val now = at(2026, 12, 2, 18) // a Wednesday
+        val sessions = listOf(s(at(2026, 12, 1)), s(at(2026, 11, 30)), s(at(2026, 11, 29))) // Tue, Mon, and last Sunday
+        val matches = listOf(ProgressFixtures.match(at(2026, 12, 2), "Me", "Lin"), ProgressFixtures.match(at(2026, 11, 28), "Me", "Lin"))
+        val glance = ProgressStats.weekGlance(sessions, matches, now, utc)
+        val progress = ProgressStats.report(sessions, matches, ProgressRange.LAST_4_WEEKS, now, utc, "Me").consistency
+        assertEquals(progress.drillsThisWeek, glance.drills)
+        assertEquals(progress.matchesThisWeek, glance.matches)
+        assertEquals(progress.currentStreakDays, glance.streakDays)
+        assertEquals(2, glance.drills)
+        assertEquals(40, glance.reps)
+        assertEquals(1, glance.matches)
+        assertEquals(5, glance.streakDays)
+        assertTrue(glance.hasHistory)
+        assertEquals(false, ProgressStats.weekGlance(emptyList(), emptyList(), now, utc).hasHistory)
+    }
+
+    @Test
     fun consistencyTotalsCoverTheRangeAndThisWeekStartsMonday() {
         val now = at(2026, 12, 2, 18) // Wednesday
         val sessions = listOf(

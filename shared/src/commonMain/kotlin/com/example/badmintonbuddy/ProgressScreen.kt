@@ -334,21 +334,3 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
         MutedText(note, style = MaterialTheme.typography.bodySmall)
     }
 }
-
-/** Small Home card: the headline if there is one, otherwise the current streak. */
-@Composable
-fun ProgressHomeCard(headline: Headline?, currentStreakDays: Int, onOpen: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SectionLabel("YOUR PROGRESS", color = MaterialTheme.colorScheme.primary)
-            Text(
-                when {
-                    headline != null -> headline.text
-                    currentStreakDays > 0 -> "Current streak: ${days(currentStreakDays)}"
-                    else -> "See your speed, consistency and match trends"
-                },
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
-    }
-}

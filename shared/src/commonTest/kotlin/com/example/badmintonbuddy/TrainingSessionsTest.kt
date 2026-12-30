@@ -124,7 +124,7 @@ class TrainingSessionsTest {
             val detail = TrainingSessionDetail.from(row(averageSpeedMs = stored, topSpeedMs = stored, directionSpeeds = ""))
             assertNull(detail.averageSpeedMs, "stored $stored")
             assertNull(detail.topSpeedMs, "stored $stored")
-            assertFalse(RecentActivity.drillStats(detail).contains("avg"), "stored $stored")
+            assertFalse(RecentActivity.drillDetail(detail).contains("average"), "stored $stored")
         }
         assertEquals(0.3f, SessionMetrics.measuredSpeed(0.3))
         assertNull(SessionMetrics.measuredSpeed(null))

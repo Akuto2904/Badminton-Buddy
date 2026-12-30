@@ -27,6 +27,15 @@ class FormattingTest {
     }
 
     @Test
+    fun recentDaysAreNamedAndOldOnesCarryTheYear() {
+        val today = ProgressFixtures.epochDay(2026, 1, 2)
+        assertEquals("Today", LocalDays.friendlyDay(today, today))
+        assertEquals("Yesterday", LocalDays.friendlyDay(today - 1, today))
+        assertEquals("31 Dec 2025", LocalDays.friendlyDay(today - 2, today))
+        assertEquals("3 Nov", LocalDays.friendlyDay(ProgressFixtures.epochDay(2026, 11, 3), ProgressFixtures.epochDay(2026, 11, 30)))
+    }
+
+    @Test
     fun cornersSurviveBeingStored() {
         val corners = listOf(CourtDirection.BACK_RIGHT, CourtDirection.FRONT_LEFT)
         assertEquals("BACK_RIGHT,FRONT_LEFT", CourtDirection.encode(corners))

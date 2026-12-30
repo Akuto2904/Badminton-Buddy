@@ -91,6 +91,17 @@ data class Headline(
     val previousSessions: Int
 )
 
+/** What Home's "This week" card shows, worked out by [ProgressStats.weekGlance]. */
+data class WeekGlance(
+    val drills: Int,
+    val reps: Int,
+    val matches: Int,
+    val streakDays: Int,
+    val headline: Headline?,
+    /** False until the first drill or match, when there is nothing to count yet. */
+    val hasHistory: Boolean
+)
+
 /** Everything the Progress screen shows, worked out by [ProgressStats.report]. */
 data class ProgressReport(
     val range: ProgressRange,
@@ -152,6 +163,34 @@ object ProgressStats {
             consistency = consistency(sessions, inRange, matches, activity, today, tz),
             matches = matchTrends(matchesInRange, playerName, tz),
             headline = headline(sessions, today, tz)
+        )
+    }
+
+    /** This week so far, counted as [report] counts it, so Home and Progress always agree. */
+    fun weekGlance(
+        sessions: List<TrainingSessionDetail>,
+        matches: List<SavedMatch>,
+        nowMillis: Long,
+        tz: UtcOffsetAt
+    ): WeekGlance {
+        val today = LocalDays.epochDay(nowMillis, tz)
+        val week = LocalDays.mondayOf(today)..today
+        val activity = sessions.map { it.completedAtMillis } + matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) }
+        val thisWeek = consistency(
+            allSessions = sessions,
+            sessionsInRange = sessions.filter { LocalDays.epochDay(it.completedAtMillis, tz) in week },
+            matches = matches,
+            activityMillis = activity,
+            todayEpochDay = today,
+            tz = tz
+        )
+        return WeekGlance(
+            drills = thisWeek.drillsThisWeek,
+            reps = thisWeek.totalReps,
+            matches = thisWeek.matchesThisWeek,
+            streakDays = thisWeek.currentStreakDays,
+            headline = headline(sessions, today, tz),
+            hasHistory = activity.isNotEmpty()
         )
     }
 
