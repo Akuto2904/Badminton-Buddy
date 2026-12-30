@@ -55,14 +55,14 @@ private fun DrillConfig.summary(naming: CornerNaming): String = drillPresetSumma
     CourtDirection.encode(selectedDirections), naming
 )
 
-/** A saved setup in a list: tap to load it, with Share and Remove behind "⋮", or Undo just after removing it. */
+/** A saved setup in a list: tap to load it, with Remove (and Share, if given) behind "⋮", or Undo just after removing it. */
 @Composable
 internal fun SavedSetupRow(
     preset: SavedDrillPreset,
     naming: CornerNaming,
-    removals: Removals,
+    removals: Removals<Long>,
     onLoad: () -> Unit,
-    onShare: () -> Unit
+    onShare: (() -> Unit)? = null
 ) {
     if (preset.id in removals.ids) {
         RemovedRow(preset.name, onUndo = { removals.undo(preset.id) })
@@ -71,7 +71,7 @@ internal fun SavedSetupRow(
             title = preset.name,
             detail = preset.summary(naming),
             pickLabel = "load this setup",
-            actions = listOf("Share" to onShare, "Remove" to { removals.remove(preset.id) }),
+            actions = listOfNotNull(onShare?.let { "Share" to it }, "Remove" to { removals.remove(preset.id) }),
             onPick = onLoad
         )
     }

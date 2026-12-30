@@ -31,8 +31,7 @@ sealed interface RecentActivity {
 
         /** "40 reps", or "40 reps in 2 sets". */
         fun drillTitle(session: TrainingSessionDetail): String =
-            "${session.totalReps} rep${if (session.totalReps == 1) "" else "s"}" +
-                if (session.totalSets > 1) " in ${session.totalSets} sets" else ""
+            counted(session.totalReps, "rep") + if (session.totalSets > 1) " in ${session.totalSets} sets" else ""
 
         /** "2m 05s • 2.4 m/s average", omitting anything not recorded. */
         fun drillDetail(session: TrainingSessionDetail): String = listOfNotNull(

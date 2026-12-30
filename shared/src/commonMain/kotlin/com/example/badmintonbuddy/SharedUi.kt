@@ -1,5 +1,6 @@
 package com.example.badmintonbuddy
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,9 +22,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,9 +36,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +58,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -121,6 +129,73 @@ internal fun TitledCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+            }
+            content()
+        }
+    }
+}
+
+/**
+ * A card that opens and closes when its title is tapped, for groups people look into one at a time.
+ * Closed, it still shows its [summary], so a page of these reads as a contents list with the current
+ * values. Each remembers whether it is open. [active] marks the one in use: it is coloured and stays open.
+ */
+@Composable
+internal fun ExpandableCard(
+    title: String,
+    summary: String? = null,
+    icon: ImageVector? = null,
+    startOpen: Boolean = false,
+    active: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    var opened by rememberSaveable { mutableStateOf(startOpen) }
+    val open = opened || active
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = if (active) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()
+    ) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable(role = Role.Button) { opened = !open }
+                .semantics {
+                    heading()
+                    // Offering one of these is how TalkBack knows to say "expanded" or "collapsed".
+                    if (open) collapse { opened = false; true } else expand { opened = true; true }
+                }
+                .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            icon?.let { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                summary?.let { MutedText(it) }
+            }
+            Icon(
+                if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        }
+        AnimatedVisibility(open) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
+        }
+    }
+}
+
+/** A card of figures that opens the screen behind them: a [label] and "›" on top, the figures below. */
+@Composable
+internal fun FiguresCard(label: String, onOpen: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
+                Chevron()
             }
             content()
         }
@@ -298,17 +373,17 @@ internal fun PickRow(
  * list closes. Get one with [rememberRemovals].
  */
 @Stable
-internal class Removals {
-    var ids by mutableStateOf(emptySet<Long>())
+internal class Removals<K> {
+    var ids by mutableStateOf(emptySet<K>())
         private set
 
-    fun remove(id: Long) { ids = ids + id }
-    fun undo(id: Long) { ids = ids - id }
+    fun remove(id: K) { ids = ids + id }
+    fun undo(id: K) { ids = ids - id }
 }
 
 @Composable
-internal fun rememberRemovals(delete: (Long) -> Unit): Removals {
-    val removals = remember { Removals() }
+internal fun <K> rememberRemovals(delete: (K) -> Unit): Removals<K> {
+    val removals = remember { Removals<K>() }
     val currentDelete by rememberUpdatedState(delete)
     DisposableEffect(removals) { onDispose { removals.ids.forEach(currentDelete) } }
     return removals
@@ -343,7 +418,7 @@ internal fun AppSheet(title: String, onDismiss: () -> Unit, content: LazyListSco
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Opens to its full height: half-open sheets need a second gesture, which TalkBack users can miss.
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ) {
         CompositionLocalProvider(LocalDensity provides density) {
             LazyColumn(
@@ -372,6 +447,15 @@ internal fun MutedText(
     style: TextStyle = MaterialTheme.typography.bodyMedium
 ) {
     Text(text, modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** One line of a bulleted list. A second line of text lines up under the first. */
+@Composable
+internal fun BulletText(text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("•", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 /** A figure with its caption centred underneath, such as "42" over "Sessions". */

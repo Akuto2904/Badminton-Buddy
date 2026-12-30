@@ -188,13 +188,10 @@ fun App(youtubeApiKey: String = "") {
                                     destination = it
                                 })
                                 FOOTWORK_TAB -> FootworkScreen(viewModel = footworkViewModel, onOpen = { destination = it })
-                                else -> ProfileScreen(
-                                    onSectionSelected = {
-                                        if (it == MATCH_HISTORY_DESTINATION) matchHistoryReturn = null
-                                        destination = it
-                                    },
-                                    onOpenFootwork = { selectedTabIndex = FOOTWORK_TAB }
-                                )
+                                else -> ProfileScreen(onSectionSelected = {
+                                    if (it == MATCH_HISTORY_DESTINATION) matchHistoryReturn = null
+                                    destination = it
+                                })
                             }
 
                             // Legacy route (e.g. restored saved state): Footwork now lives on its own tab.

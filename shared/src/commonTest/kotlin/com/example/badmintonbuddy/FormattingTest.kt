@@ -27,6 +27,26 @@ class FormattingTest {
     }
 
     @Test
+    fun countsUseTheRightWord() {
+        assertEquals("1 match", counted(1, "match", "matches"))
+        assertEquals("0 drills", counted(0L, "drill"))
+        assertEquals("12 matches", counted(12, "match", "matches"))
+    }
+
+    @Test
+    fun savedItemsAreCountedOnProfile() {
+        assertEquals("Nothing saved yet", savedItemsSummary(0, 0))
+        assertEquals("1 drill setup", savedItemsSummary(1, 0))
+        assertEquals("2 drill setups, 1 favourite", savedItemsSummary(2, 1))
+    }
+
+    @Test
+    fun displaySettingsAreSummedUpInOneLine() {
+        assertEquals("Light, standard text", displaySummary(darkMode = false, highContrast = false, textScale = 1f))
+        assertEquals("Dark, high contrast, largest text", displaySummary(darkMode = true, highContrast = true, textScale = 2f))
+    }
+
+    @Test
     fun recentDaysAreNamedAndOldOnesCarryTheYear() {
         val today = ProgressFixtures.epochDay(2026, 1, 2)
         assertEquals("Today", LocalDays.friendlyDay(today, today))

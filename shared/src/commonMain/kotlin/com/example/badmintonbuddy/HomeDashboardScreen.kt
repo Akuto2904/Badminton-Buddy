@@ -164,30 +164,24 @@ private fun QuickStartCard(onClick: () -> Unit) {
 /** This week's figures and the speed headline; opens Progress. */
 @Composable
 private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("THIS WEEK", Modifier.weight(1f), color = MaterialTheme.colorScheme.primary)
-                Chevron()
-            }
-            if (week != null && !week.hasHistory) {
-                Text(
-                    "Finish a drill or score a match to see your week, speed and streak here.",
-                    style = MaterialTheme.typography.bodyMedium
+    FiguresCard("THIS WEEK", onOpen) {
+        if (week != null && !week.hasHistory) {
+            Text(
+                "Finish a drill or score a match to see your week, speed and streak here.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            // Dashes for the moment it takes to load, so nothing jumps.
+            fun figure(count: Int?) = count?.toString() ?: "–"
+            StatRow(
+                listOf(
+                    figure(week?.drills) to if (week?.drills == 1) "Drill" else "Drills",
+                    figure(week?.reps) to if (week?.reps == 1) "Rep" else "Reps",
+                    figure(week?.matches) to if (week?.matches == 1) "Match" else "Matches",
+                    figure(week?.streakDays) to "Day streak"
                 )
-            } else {
-                // Dashes for the moment it takes to load, so nothing jumps.
-                fun figure(count: Int?) = count?.toString() ?: "–"
-                StatRow(
-                    listOf(
-                        figure(week?.drills) to if (week?.drills == 1) "Drill" else "Drills",
-                        figure(week?.reps) to if (week?.reps == 1) "Rep" else "Reps",
-                        figure(week?.matches) to if (week?.matches == 1) "Match" else "Matches",
-                        figure(week?.streakDays) to "Day streak"
-                    )
-                )
-                week?.headline?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
-            }
+            )
+            week?.headline?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

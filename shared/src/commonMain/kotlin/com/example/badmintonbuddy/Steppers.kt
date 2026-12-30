@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 
 /**
@@ -142,30 +144,47 @@ internal fun PickMenuItem(label: String, selected: Boolean, onPick: () -> Unit) 
     )
 }
 
-/** A few options side by side, one of them chosen. With large text they become chips that wrap. */
+/** What a segment needs besides its label: the padding on both sides, and the tick of the chosen one. */
+private val SEGMENT_EXTRAS = 50.dp
+
+/** A few options side by side, one of them chosen. Where they don't fit, they become chips that wrap. */
 @Composable
 internal fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
-    if (LocalDensity.current.fontScale > LARGE_TEXT) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { (option, label) ->
-                FilterChip(
-                    selected = option == selected,
-                    onClick = { onPick(option) },
-                    label = { Text(label) },
-                    leadingIcon = if (option == selected) { { Icon(Icons.Default.Check, contentDescription = null) } } else null
-                )
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = MaterialTheme.typography.labelLarge
+    val widestLabel = remember(options, density, style) {
+        with(density) { options.maxOf { (_, label) -> measurer.measure(label, style).size.width }.toDp() }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (widestLabel + SEGMENT_EXTRAS <= maxWidth / options.size) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { index, (option, label) ->
+                    SegmentedButton(
+                        selected = option == selected,
+                        onClick = { onPick(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                        label = { Text(label, maxLines = 1) }
+                    )
+                }
             }
+        } else {
+            ChoiceChips(options, selected, onPick)
         }
-    } else {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, (option, label) ->
-                SegmentedButton(
-                    selected = option == selected,
-                    onClick = { onPick(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    label = { Text(label, maxLines = 1) }
-                )
-            }
+    }
+}
+
+/** One choice out of several as chips that wrap, with a tick on the chosen one. */
+@Composable
+internal fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (option, label) ->
+            FilterChip(
+                selected = option == selected,
+                onClick = { onPick(option) },
+                label = { Text(label) },
+                leadingIcon = if (option == selected) { { Icon(Icons.Default.Check, contentDescription = null) } } else null
+            )
         }
     }
 }

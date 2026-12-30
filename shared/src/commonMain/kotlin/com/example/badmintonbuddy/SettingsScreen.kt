@@ -7,20 +7,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,27 +37,29 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
-/** Settings: player profile, preferences, drill calls, accessibility, backup, Health Connect and app data. */
+/**
+ * Settings, as a list of groups that open in place. Each shows what it is set to while closed, so most
+ * questions ("is dark mode on?") are answered without opening anything.
+ */
 @Composable
 fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpenAbout: () -> Unit = {}) {
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
+    val cues by SettingsRepository.drillCues.collectAsState()
     val remindersEnabled by SettingsRepository.remindersEnabled.collectAsState()
-    val darkModeEnabled by SettingsRepository.darkModeEnabled.collectAsState()
-    val highContrastEnabled by SettingsRepository.highContrastMode.collectAsState()
+    val darkMode by SettingsRepository.darkModeEnabled.collectAsState()
+    val highContrast by SettingsRepository.highContrastMode.collectAsState()
     val textScale by SettingsRepository.textScale.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item {
-            ScreenHeader("Settings", onBack, style = MaterialTheme.typography.headlineMedium)
-        }
-        item {
-            TitledCard("Player Profile", { Icon(Icons.Default.Settings, contentDescription = null) }) {
+        item { ScreenHeader(SETTINGS_DESTINATION, onBack) }
+        item(key = "player") {
+            ExpandableCard("Player", "${playerName.ifBlank { "No name yet" }} • $skillLevel", Icons.Default.Person) {
                 OutlinedTextField(
                     value = playerName,
                     onValueChange = SettingsRepository::setPlayerName,
@@ -65,78 +68,48 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
                     singleLine = true
                 )
                 Text("Skill level", style = MaterialTheme.typography.titleSmall)
-                Text("Equipment advice is tailored to your experience.", style = MaterialTheme.typography.bodyMedium)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingsRepository.SKILL_LEVELS.forEach { level ->
-                        FilterChip(
-                            modifier = Modifier.fillMaxWidth(),
-                            selected = skillLevel == level,
-                            onClick = { SettingsRepository.setSkillLevel(level) },
-                            label = { Text(level) }
-                        )
-                    }
-                }
+                ChoiceRow(SettingsRepository.SKILL_LEVELS.map { it to it }, skillLevel, SettingsRepository::setSkillLevel)
+                MutedText("Equipment advice is tailored to your experience.")
             }
         }
-        item {
-            TitledCard("Preferences", { Icon(Icons.Default.Settings, contentDescription = null) }) {
-                SettingSwitchRow("Footwork audio cues", audioEnabled, SettingsRepository::setAudioEnabled)
-                SettingSwitchRow("Daily practice reminders", remindersEnabled, SettingsRepository::setRemindersEnabled)
-                SettingSwitchRow("Dark mode", darkModeEnabled, SettingsRepository::setDarkModeEnabled)
-                Text(
-                    if (remindersEnabled) {
-                        "Daily practice reminders are on. Device notifications must be allowed for delivery."
-                    } else {
-                        "Turn this on to get a daily nudge to practise."
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
-        item {
-            TitledCard("Footwork calls", { Icon(Icons.Default.Settings, contentDescription = null) }) {
+        item(key = "calls") {
+            ExpandableCard("Drill calls", callsSummary(cues, audioEnabled, PlatformDrillSounds.spokenSupported), Icons.AutoMirrored.Filled.VolumeUp) {
+                LabelledSwitch("Sound", if (audioEnabled) null else "Drills are silent: watch the arrow.", audioEnabled, SettingsRepository::setAudioEnabled)
                 DrillCueSettingsSection()
             }
         }
-        item {
-            TitledCard("Accessibility", { Icon(Icons.Default.Settings, contentDescription = null) }) {
-                SettingSwitchRow("High Contrast Mode", highContrastEnabled, SettingsRepository::setHighContrastMode)
-                Text("Large Text", style = MaterialTheme.typography.titleSmall)
-                val sizeLabel = "${textScaleLabel(textScale)} (${scaleText(textScale)})"
-                Text("Text size: $sizeLabel", style = MaterialTheme.typography.bodyMedium)
-                // The whole app rescales live while dragging. A change of LocalDensity resets a
-                // component's pointer input (cancelling the drag), so the slider gets a density whose
-                // fontScale never changes; it draws no text, so nothing about it looks different.
-                val screenDensity = LocalDensity.current.density
-                CompositionLocalProvider(LocalDensity provides Density(screenDensity, fontScale = 1f)) {
-                    // Snaps to TEXT_SCALE_STOPS stops (0.2× apart); Material draws a tick mark at each one.
-                    Slider(
-                        value = textScale,
-                        onValueChange = { SettingsRepository.previewTextScale(it) },
-                        onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
-                        valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE,
-                        steps = SettingsStore.TEXT_SCALE_STOPS - 2,
-                        modifier = Modifier.semantics { stateDescription = sizeLabel }
+        item(key = "display") {
+            ExpandableCard("Display", displaySummary(darkMode, highContrast, textScale), Icons.Default.Contrast) {
+                LabelledSwitch("Dark mode", null, darkMode, SettingsRepository::setDarkModeEnabled)
+                LabelledSwitch("High contrast", "Yellow on black, whichever mode is on", highContrast, SettingsRepository::setHighContrastMode)
+                TextSizeSetting(textScale)
+            }
+        }
+        item(key = "reminders") {
+            Card(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    LabelledSwitch(
+                        "Daily practice reminder",
+                        if (remindersEnabled) "On. Notifications must be allowed on this phone." else "Off. A daily nudge to practise.",
+                        remindersEnabled,
+                        SettingsRepository::setRemindersEnabled
                     )
                 }
-                Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(scaleText(SettingsStore.MIN_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
-                    Text(scaleText(SettingsStore.MAX_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
-                }
             }
         }
-        item {
-            TitledCard("Backup", { Icon(Icons.Default.Backup, contentDescription = null) }) {
-                BackupRestoreSection()
-            }
+        item(key = "backup") {
+            ExpandableCard("Backup and export", "Your data, form videos and spreadsheets", Icons.Default.Backup) { BackupRestoreSection() }
         }
-        item {
-            TitledCard("Health Connect", { Icon(Icons.Default.FavoriteBorder, contentDescription = null) }) {
-                HealthConnectSection()
-            }
+        item(key = "health") {
+            ExpandableCard("Health Connect", healthConnectSummary(), Icons.Default.FavoriteBorder) { HealthConnectSection() }
         }
-        item {
-            TitledCard("App data", { Icon(Icons.Default.Settings, contentDescription = null) }) {
+        item(key = "reset") {
+            ExpandableCard("Reset app data", "Erase everything on this phone", Icons.Default.DeleteOutline) {
                 Text(
                     "Everything is stored on this device (and in your Google backup, if it's on). Resetting erases your history, presets, patterns, " +
                         "bookmarks, form videos and settings.",
@@ -145,34 +118,50 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
                 ResetAppDataRow(onReset = onAppDataReset)
             }
         }
-        item {
-            TitledCard("About", { Icon(Icons.Default.Info, contentDescription = null) }) {
-                Text(
-                    "Version, privacy policy, contact and open-source licences.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                OutlinedButton(onClick = onOpenAbout, modifier = Modifier.fillMaxWidth()) {
-                    Text("About Badminton Buddy")
-                }
+        item(key = "about") {
+            Card(Modifier.fillMaxWidth()) {
+                LinkRow("About", Icons.Default.Info, detail = "Version, privacy policy, contact and licences", onClick = onOpenAbout)
             }
         }
     }
 }
 
+/** "Dark, high contrast, large text". */
+internal fun displaySummary(darkMode: Boolean, highContrast: Boolean, textScale: Float): String =
+    listOfNotNull(if (darkMode) "Dark" else "Light", "high contrast".takeIf { highContrast }, "${textScaleLabel(textScale).lowercase()} text")
+        .joinToString(", ")
+
 @Composable
-private fun SettingSwitchRow(
-    title: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    enabled: Boolean = true
-) {
-    Row(
-        Modifier.switchRow(value = checked, enabled = enabled, onValueChange = onCheckedChange),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+private fun healthConnectSummary(): String {
+    val sync = HealthExport.sync ?: return "Not available on this phone"
+    val state by sync.state.collectAsState()
+    return if (state.enabled) "On" else "Off"
+}
+
+@Composable
+private fun TextSizeSetting(textScale: Float) {
+    val sizeLabel = "${textScaleLabel(textScale)} (${scaleText(textScale)})"
+    Column {
+        Text("Text size: $sizeLabel", style = MaterialTheme.typography.bodyLarge)
+        // The whole app rescales live while dragging. A change of LocalDensity resets a
+        // component's pointer input (cancelling the drag), so the slider gets a density whose
+        // fontScale never changes; it draws no text, so nothing about it looks different.
+        val screenDensity = LocalDensity.current.density
+        CompositionLocalProvider(LocalDensity provides Density(screenDensity, fontScale = 1f)) {
+            // Snaps to TEXT_SCALE_STOPS stops (0.2× apart); Material draws a tick mark at each one.
+            Slider(
+                value = textScale,
+                onValueChange = { SettingsRepository.previewTextScale(it) },
+                onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
+                valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE,
+                steps = SettingsStore.TEXT_SCALE_STOPS - 2,
+                modifier = Modifier.semantics { stateDescription = sizeLabel }
+            )
+        }
+        Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(scaleText(SettingsStore.MIN_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
+            Text(scaleText(SettingsStore.MAX_TEXT_SCALE), style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 

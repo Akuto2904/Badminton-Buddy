@@ -26,3 +26,7 @@ internal fun formatTenths(tenths: Int): String = formatTenths(tenths.toLong())
 
 /** "1.2", "2.0": one decimal, rounded (stored values can be 1.2000000476837158). */
 internal fun formatIntervalSeconds(seconds: Double): String = formatTenths(round(seconds * 10).toLong())
+
+/** "1 match", "4 matches". [many] is only needed when adding "s" isn't enough. */
+internal fun counted(count: Number, one: String, many: String = "${one}s"): String =
+    "$count ${if (count.toLong() == 1L) one else many}"
