@@ -124,6 +124,10 @@ class ReactionTracker {
     }
 
     private val detector = MotionOnsetDetector()
+
+    /** Whether the player was standing still at the last sample. */
+    val settled: Boolean get() = detector.settled
+
     private val pending = ArrayDeque<Cue>()
     private var current: Cue? = null
     private var previous: Cue? = null

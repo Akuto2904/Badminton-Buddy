@@ -247,7 +247,7 @@ class DrillSessionController internal constructor(
         if (!session.isDrillActive) return
         val idle = session.isResting || session.isPaused
         val shown = if (idle) 0f else speedMs
-        if (!idle) speedTracker.onSpeed(speedMs)
+        if (!idle) speedTracker.onSpeed(speedMs, sensor.clockMillis())
         val time = now()
         if (time - lastSpeedPublishMillis >= SPEED_PUBLISH_INTERVAL_MS) {
             lastSpeedPublishMillis = time
@@ -487,7 +487,10 @@ class DrillSessionController internal constructor(
                 }
                 val gap = DrillTiming.delayAfterCueMillis(interval, fakeMillis)
                 reactionTracker.onCue(trueTarget, cueAt, gap)
-                speedTracker.onCue(trueTarget)
+                speedTracker.onCue(
+                    trueTarget,
+                    if (reactionTracker.settled) cueAt else cueAt + MovementSpeedTracker.carryOverMillis(gap)
+                )
                 keepAlive()
 
                 if (DrillRules.repLimitReached(config, uiState.session)) {
