@@ -16,13 +16,14 @@ class TrainingSessionsTest {
         averageSpeedMs: Double? = 2.4,
         topSpeedMs: Double? = 3.1,
         directionSpeeds: String = "FRONT_LEFT:3:24:31;BACK_RIGHT:2:18:20",
-        goalMode: String = DrillGoalMode.REPS.displayName
+        goalMode: String = DrillGoalMode.REPS.displayName,
+        totalReps: Long = 40
     ) = DrillHistory(
         id = 7,
         completedAtMillis = 1_700_000_000_000,
         goalMode = goalMode,
         totalSets = 2,
-        totalReps = 40,
+        totalReps = totalReps,
         paceSeconds = 1.5,
         zonesCount = 2,
         detailVersion = detailVersion,
@@ -93,6 +94,18 @@ class TrainingSessionsTest {
         assertEquals(2.4f, detail.averageSpeedMs)
         assertEquals(2, detail.perDirection.size)
         assertEquals("1m 30s per set", TrainingSessionDetail.from(row(goalMode = DrillGoalMode.TIME.displayName)).goalDescription)
+    }
+
+    @Test
+    fun aRowSaysWhetherTheDrillWasEndedEarly() {
+        fun early(row: DrillHistory) = TrainingSessionDetail.from(row).endedEarly
+        // Two sets of 20 reps, or of 90 seconds.
+        assertFalse(early(row()))
+        assertTrue(early(row(totalReps = 39)))
+        assertFalse(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 180, totalReps = 3)))
+        assertTrue(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 179)))
+        assertFalse(early(row(goalMode = DrillGoalMode.CONTINUOUS.displayName, totalReps = 1, activeSeconds = 2)))
+        assertFalse(early(row(detailVersion = 0, totalReps = 1)), "older rows don't know their goal")
     }
 
     @Test

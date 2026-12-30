@@ -144,9 +144,9 @@ private fun SummaryCard(detail: TrainingSessionDetail) {
 
 private fun drillRows(d: TrainingSessionDetail, naming: CornerNaming): List<Pair<String, String>> = listOf(
     "Mode" to d.goalMode,
-    "Goal" to (d.goalDescription ?: NOT_RECORDED),
-    "Sets completed" to "${d.totalSets}",
-    "Reps completed" to "${d.totalReps}",
+    "Goal" to (d.goalDescription?.let { if (d.endedEarly) "$it, ended early" else it } ?: NOT_RECORDED),
+    "Sets" to "${d.totalSets}",
+    "Reps" to "${d.totalReps}",
     "Active time" to (d.activeSeconds?.let(SessionMetrics::formatDuration) ?: NOT_RECORDED),
     "Cue interval" to "${formatIntervalSeconds(d.paceSeconds.toDouble())} s",
     "Corners" to when (d.directions.size) {

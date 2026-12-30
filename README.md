@@ -53,7 +53,7 @@ Changing the code? [docs/code-guide.md](docs/code-guide.md) lists the pieces to 
   - from a clip → the clip list;
   - from an equipment guide → Equipment;
   - from any other sub-screen → its tab;
-  - during a running drill → the first press pauses, the second ends the drill;
+  - during a running drill → the first press pauses, the second ends the drill and shows its summary;
   - from a non-Home tab → Home.
 
   Only Back on the Home tab exits the app. The bottom bar is hidden while a drill runs full-screen. Progress opens over the tab it came from (Home or Profile), so Back returns there.
@@ -68,9 +68,10 @@ Changing the code? [docs/code-guide.md](docs/code-guide.md) lists the pieces to 
 - **Playing hand and corner labels** (Settings → Drill calls): corners can be named Left / Right (default) or Forehand / Backhand, on screen and aloud. The forehand side follows the playing hand. History is stored by corner, so changing this relabels old sessions too; the CSV export always says left and right.
 - **Calls that don't fit.** Each clip's length is measured. If one is longer than the gap minus 150 ms, Footwork setup warns and suggests Numbers or a slower pace.
 - **Left/right ear** (off by default) plays left-side corners in the left ear and right-side corners in the right. Group mode ignores it.
+- **Every drill is kept.** A drill that is ended by hand is summed up and saved like a finished one, as long as it has at least one rep, so Endless drills reach the history, the streak and the weekly figures too. It is stored with the sets it really played and the time it stopped; ended from a pause, that is when the pause began. Session details say when a goal wasn't reached (`TrainingSessionDetail.endedEarly`). Resetting the app's data saves nothing.
 - **Countdown.** Start counts down 5 seconds (3 to 10 in Settings → Drill calls or Footwork → Calls), so there is time to pocket the phone and reach base before the first call. The last 5 seconds are counted aloud with Corner names, and ticked with Beep and Numbers, where "three, two, one" would sound like corners. Carrying on after a pause, or skipping a rest, counts 3 seconds. A rest that runs out goes straight into the next set. The countdown isn't part of the active time, the set's clock or the movement figures.
 - **Split-step tick** (off by default): a short tick 150–400 ms (default 250) before each call, fake or real. It never changes the pace: on short gaps the lead shrinks, and the tick is skipped if less than 150 ms would fit.
-- **Pocket mode (Android).** `DrillService`, a `mediaPlayback` foreground service, runs while a drill is running or paused. Its notification shows the set and rep, with Pause/Resume and End. A partial wake lock is held only while the drill is running. It has a 2-minute timeout that cues and rest ticks renew, so a stalled drill can't keep the phone awake. A drill left running for 3 hours pauses itself. Swiping the app away from Recents ends the drill.
+- **Pocket mode (Android).** `DrillService`, a `mediaPlayback` foreground service, runs while a drill is running or paused. Its notification shows the set and rep, with Pause/Resume and End. A partial wake lock is held only while the drill is running. It has a 2-minute timeout that cues and rest ticks renew, so a stalled drill can't keep the phone awake. A drill left running for 3 hours pauses itself. Swiping the app away from Recents ends the drill, and saves it.
   - The service starts with the drill, while the app is on screen, and stays up through pauses. Android 17 silently blocks background sound for apps targeting API 37 unless a foreground service was started that way ([background audio hardening](https://developer.android.com/about/versions/17/changes/bg-audio)).
 - **Music.** Each spoken call briefly takes transient "may duck" audio focus, so other apps' music dips and comes straight back. "Lower music during calls" turns this off. Beeps and ticks never duck.
 - **Group mode** turns off the movement sensor, speed figures and reaction times. Bluetooth speakers add a short delay.

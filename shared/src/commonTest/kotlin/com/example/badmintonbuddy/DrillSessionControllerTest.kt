@@ -33,13 +33,15 @@ class DrillSessionControllerTest {
         val sounds = mutableListOf<Sound>()
         val ducked = mutableListOf<Boolean>()
         val hold = mutableListOf<String>()
-        val saved = mutableListOf<Int>()
+        val savedDrills = mutableListOf<FinishedDrill>()
+        /** Reps of each saved drill. */
+        val saved get() = savedDrills.map { it.totalReps }
+        val savedExtras get() = savedDrills.map { it.extras }
         var audio = true
         var sensorOn = false
         var motion: (Float, Long) -> Unit = { _, _ -> }
         var speed: (Float) -> Unit = {}
         var pulse: () -> Unit = {}
-        val savedExtras = mutableListOf<SessionExtras>()
         var history: List<Map<CourtDirection, CornerSpeed>> = emptyList()
         var failOnPlay = false
         var prepareGate: CompletableDeferred<Unit>? = null
@@ -85,12 +87,14 @@ class DrillSessionControllerTest {
             },
             background = this,
             settings = { options.copy(countdownSeconds = countdown) },
-            saveDrill = { _, reps, extras -> saved += reps; savedExtras += extras },
+            saveDrill = { savedDrills += it },
             recentSpeeds = { history },
             now = { scope.currentTime },
             random = Random(seed)
         )
         val session get() = controller.uiState.session
+        /** What the summary shows. */
+        val result get() = session.finished!!
 
         fun start(config: DrillConfig) {
             controller.updateConfig { config }
@@ -139,7 +143,7 @@ class DrillSessionControllerTest {
         // Cues at 800, 2800, 4800; one interval after the last, the completion beep.
         assertEquals(listOf(800L, 2_800L, 4_800L, 6_800L), h.named("beep").map { it.at })
         assertEquals(4, h.sounds.size)
-        assertTrue(h.session.showCompletionDialog)
+        assertNotNull(h.session.finished)
         assertFalse(h.session.isDrillActive)
         assertFalse(h.session.spokenCalls)
         assertEquals(listOf(3), h.saved)
@@ -397,8 +401,82 @@ class DrillSessionControllerTest {
         assertFalse(h.session.isDrillActive)
         assertFalse(h.sensorOn)
         assertEquals("ended", h.hold.last())
-        assertTrue(h.saved.isEmpty(), "an ended drill isn't logged")
-        assertFalse(h.session.showCompletionDialog)
+        assertTrue(h.saved.isEmpty(), "no reps, so nothing to save")
+        assertNull(h.session.finished)
+    }
+
+    @Test
+    fun aDrillEndedEarlyIsSavedWithWhatWasDone() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        h.start(DrillConfig(targetReps = 20, totalSets = 3, intervalSeconds = 2f))
+        h.play(9_000, reactionMillis = 400)
+        assertEquals(5, h.session.totalCompletedReps)
+        h.controller.endDrill()
+        h.advance(5_000)
+        val drill = h.savedDrills.single()
+        assertEquals(h.result, drill, "the summary shows what was saved")
+        assertEquals(5, drill.totalReps)
+        assertEquals(1, drill.setsPlayed)
+        assertTrue(drill.endedEarly)
+        assertEquals(9L, drill.extras.activeSeconds)
+        assertEquals(9_000L, drill.finishedAtMillis)
+        assertTrue(drill.extras.speed!!.hasData && drill.extras.reactions!!.valid > 0)
+        assertEquals("Drill ended", h.sounds.last().name)
+        assertFalse(h.session.isDrillActive || h.sensorOn)
+        assertEquals("ended", h.hold.last())
+
+        h.controller.closeSummary()
+        assertNull(h.session.finished)
+    }
+
+    @Test
+    fun endlessDrillsAreSavedAndNeverEndEarly() = runTest {
+        val h = Harness(this)
+        h.start(DrillConfig(goalMode = DrillGoalMode.CONTINUOUS, intervalSeconds = 2f))
+        h.advance(60_000)
+        h.controller.endDrill()
+        h.advance(1_000)
+        val drill = h.savedDrills.single()
+        assertEquals(30, drill.totalReps)
+        assertFalse(drill.endedEarly, "it has no goal to miss")
+        assertEquals(60L, drill.extras.activeSeconds)
+    }
+
+    @Test
+    fun onlySetsThatStartedCount() = runTest {
+        suspend fun setsAfter(millis: Long, countdown: Int = 0, then: (Harness) -> Unit = {}): Int {
+            val h = Harness(this, countdown = countdown)
+            h.start(reps3.copy(totalSets = 3))
+            h.advance(millis)
+            then(h)
+            h.controller.endDrill()
+            h.advance(1_000)
+            return h.savedDrills.single().setsPlayed
+        }
+        assertEquals(1, setsAfter(3_000))
+        assertEquals(1, setsAfter(8_000), "resting after the first set")
+        assertEquals(2, setsAfter(25_000), "in the second")
+        assertEquals(1, setsAfter(12_500, countdown = 5) { it.controller.skipRest(); it.advance(1_000) }, "the second was still counting down")
+    }
+
+    @Test
+    fun aDrillEndedFromAPauseFinishedWhenItWasPaused() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        h.advance(3_000)
+        h.controller.onBackDuringDrill()
+        h.advance(3_600_000)
+        h.controller.onBackDuringDrill()
+        h.advance(1_000)
+        val drill = h.savedDrills.single()
+        assertEquals(3_000L, drill.finishedAtMillis, "an hour in a bag isn't training")
+        assertEquals(3L, drill.extras.activeSeconds)
+        assertEquals(2, drill.totalReps)
+        // The next drill is timed on its own.
+        h.start(reps3)
+        h.advance(20_000)
+        assertEquals(3_600_000L + 3_000 + 1_000 + 6_800, h.savedDrills.last().finishedAtMillis)
+        assertFalse(h.savedDrills.last().endedEarly)
     }
 
     @Test
@@ -422,6 +500,8 @@ class DrillSessionControllerTest {
         h.advance(3_000)
         assertEquals(listOf("running"), h.hold)
         assertTrue(h.session.isDrillActive)
+        assertEquals(listOf(1), h.saved)
+        assertNull(h.session.finished, "the new drill replaces the summary")
     }
 
     @Test
@@ -442,7 +522,7 @@ class DrillSessionControllerTest {
         assertFalse(h.sensorOn)
         assertFalse(h.session.movementSensorActive)
         h.advance(20_000)
-        assertNull(h.session.speedSummary)
+        assertNull(h.result.extras.speed)
     }
 
     @Test
@@ -467,7 +547,7 @@ class DrillSessionControllerTest {
         assertTrue(h.session.isResting)
         h.controller.skipRest()
         h.advance(15_000)
-        assertTrue(h.session.showCompletionDialog)
+        assertNotNull(h.session.finished)
     }
 
     @Test
@@ -558,12 +638,12 @@ class DrillSessionControllerTest {
             val h = Harness(this, DrillCueSettings(cueStyle = style))
             h.start(DrillConfig(targetReps = 6, intervalSeconds = 2f))
             h.play(20_000, reactionMillis = 400)
-            val reactions = assertNotNull(h.session.reactionSummary)
+            val reactions = assertNotNull(h.result.extras.reactions)
             assertEquals(6, reactions.valid, "$style, the last cue included")
             assertTrue(reactions.medianMs!! in 380..420, "$style: ${reactions.medianMs}")
             assertEquals(0, reactions.anticipated + reactions.missed)
             assertEquals(reactions, h.savedExtras.single().reactions)
-            assertNull(h.session.reactionExclusion)
+            assertNull(h.result.reactionExclusion)
         }
     }
 
@@ -573,7 +653,7 @@ class DrillSessionControllerTest {
         val still = Harness(this, seed = 5)
         still.start(config)
         still.play(90_000, reactionMillis = 1_000_000)
-        val missed = assertNotNull(still.session.reactionSummary)
+        val missed = assertNotNull(still.result.extras.reactions)
         assertEquals(40, missed.missed)
         assertEquals(0, missed.fakesFooled)
         assertTrue(missed.fakesShown > 0)
@@ -581,7 +661,7 @@ class DrillSessionControllerTest {
         val eager = Harness(this, seed = 5)
         eager.start(config)
         eager.play(90_000, reactionMillis = 300, fakes = true)
-        val fooled = assertNotNull(eager.session.reactionSummary)
+        val fooled = assertNotNull(eager.result.extras.reactions)
         assertEquals(missed.fakesShown, fooled.fakesShown)
         assertEquals(fooled.fakesShown, fooled.fakesFooled)
         assertEquals("Fake cues: fooled ${fooled.fakesFooled} of ${fooled.fakesShown}", fakeCueResult(fooled))
@@ -593,25 +673,25 @@ class DrillSessionControllerTest {
         h.bluetooth = true
         h.start(reps3)
         h.play(20_000, 400)
-        assertNull(h.session.reactionSummary)
+        assertNull(h.result.extras.reactions)
         assertNull(h.savedExtras.single().reactions)
-        assertEquals(ReactionExclusion.BLUETOOTH, h.session.reactionExclusion)
-        assertNotNull(h.session.speedSummary, "speed doesn't depend on when the call is heard")
+        assertEquals(ReactionExclusion.BLUETOOTH, h.result.reactionExclusion)
+        assertNotNull(h.result.extras.speed, "speed doesn't depend on when the call is heard")
 
         val late = Harness(this)
         late.start(reps3)
         late.play(3_000, 400)
         late.bluetooth = true
         late.play(10_000, 400)
-        assertEquals(ReactionExclusion.BLUETOOTH, late.session.reactionExclusion, "connected during the drill")
+        assertEquals(ReactionExclusion.BLUETOOTH, late.result.reactionExclusion, "connected during the drill")
 
         val silent = Harness(this)
         silent.bluetooth = true
         silent.audio = false
         silent.start(reps3)
         silent.play(20_000, 400)
-        assertEquals(3, silent.session.reactionSummary?.valid, "no sound, so nothing is delayed")
-        assertNull(silent.session.reactionExclusion)
+        assertEquals(3, silent.result.extras.reactions?.valid, "no sound, so nothing is delayed")
+        assertNull(silent.result.reactionExclusion)
     }
 
     @Test
@@ -619,8 +699,8 @@ class DrillSessionControllerTest {
         val h = Harness(this, DrillCueSettings(groupMode = true))
         h.start(reps3)
         h.advance(20_000)
-        assertNull(h.session.reactionSummary)
-        assertEquals(ReactionExclusion.GROUP_MODE, h.session.reactionExclusion)
+        assertNull(h.result.extras.reactions)
+        assertEquals(ReactionExclusion.GROUP_MODE, h.result.reactionExclusion)
     }
 
     @Test

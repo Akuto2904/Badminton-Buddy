@@ -55,6 +55,10 @@ internal object DrillRules {
     fun hasMoreSets(config: DrillConfig, session: DrillSessionState): Boolean =
         session.currentSet < config.totalSets.coerceAtLeast(1)
 
+    /** Sets with at least one call so far. A set that is still being counted in isn't one of them. */
+    fun setsPlayed(session: DrillSessionState): Int =
+        (if (session.currentSetReps > 0) session.currentSet else session.currentSet - 1).coerceAtLeast(1)
+
     fun beginRest(session: DrillSessionState, restSeconds: Int): DrillSessionState =
         session.copy(
             isResting = true,

@@ -117,6 +117,7 @@ These checks are a checklist for the presentation device; they have not all been
 - [ ] On an emulator or device without an accelerometer, confirm the drill runs normally and the completion dialog has no speed section.
 - [ ] Turn audio cues off and verify a drill remains visual and haptic without audio.
 - [ ] Finish a drill, restart the app, and confirm progress remains in Training History.
+- [ ] End a 3-set drill during its second set, and an **Endless** drill after a minute: both show the summary and are in Training History, with the reps done. The first one's details say "ended early". A drill ended during its countdown isn't saved. Repeat with End on the notification, and by swiping the app away.
 - [ ] In Training History, tap a session: the detail screen shows date/time, mode and goal, active time (excluding rest and pauses), corners, fake cues, movements, moves per minute, and average/top speed with the per-direction table. Back returns to Training History. A session saved before this update shows "Not recorded" for the new fields. Install over an older build to confirm the database upgrades without losing history.
 
 **Saved items and reminders**

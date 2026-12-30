@@ -93,7 +93,7 @@ fun FootworkScreen(
         FootworkSetup(viewModel, config, cueNotice, onOpen)
     }
 
-    if (session.showCompletionDialog) DrillCompleteDialog(session, config, viewModel::dismissCompletionDialog)
+    session.finished?.let { DrillCompleteDialog(it, viewModel::closeSummary) }
 }
 
 @Composable
@@ -256,7 +256,9 @@ private fun StartDrillBar(config: DrillConfig, onStart: () -> Unit) {
 
 /** Shown once every set is done. */
 @Composable
-private fun DrillCompleteDialog(session: DrillSessionState, config: DrillConfig, onDismiss: () -> Unit) {
+private fun DrillCompleteDialog(drill: FinishedDrill, onDismiss: () -> Unit) {
+    val config = drill.config
+    val extras = drill.extras
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -273,16 +275,16 @@ private fun DrillCompleteDialog(session: DrillSessionState, config: DrillConfig,
             ) {
                 Text("Excellent work completing your footwork session!")
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Total sets: ${config.totalSets}")
-                Text("Total reps completed: ${session.totalCompletedReps}")
-                Text("Active time: ${SessionMetrics.formatDuration(session.activeSeconds)}")
-                if (session.movementSensorActive) {
-                    Text("Movement pulses detected: ${session.movementPulses}")
-                    Text("Movement rate: ${SessionMetrics.formatRate(session.movesPerMinute)}")
+                Text("Total sets: ${drill.setsPlayed}")
+                Text("Total reps completed: ${drill.totalReps}")
+                Text("Active time: ${SessionMetrics.formatDuration(extras.activeSeconds)}")
+                if (extras.sensorActive) {
+                    Text("Movement pulses detected: ${extras.movementPulses}")
+                    Text("Movement rate: ${SessionMetrics.formatRate(drill.movesPerMinute)}")
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    SpeedSummarySection(session.speedSummary, session.reactionSummary, config.activeDirections)
+                    SpeedSummarySection(extras.speed, extras.reactions, config.activeDirections)
                 }
-                ReactionSummarySection(session.reactionSummary, session.reactionExclusion)
+                ReactionSummarySection(extras.reactions, drill.reactionExclusion)
                 Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
                 if (config.goalMode == DrillGoalMode.TIME) {
                     Text("Time per set: ${formatDuration(config.targetDurationSeconds)}")
@@ -294,6 +296,6 @@ private fun DrillCompleteDialog(session: DrillSessionState, config: DrillConfig,
                 Text("Finish")
             }
         },
-        dismissButton = { ShareFinishedDrillButton(session.totalCompletedReps, session.activeSeconds) }
+        dismissButton = { ShareFinishedDrillButton(drill) }
     )
 }

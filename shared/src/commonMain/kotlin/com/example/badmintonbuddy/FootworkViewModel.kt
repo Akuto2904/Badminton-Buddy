@@ -67,7 +67,7 @@ val QUICK_START_DRILL = DrillConfig(
     selectedDirections = CourtDirection.ALL
 )
 
-/** What the running (or just finished) drill is doing. */
+/** What the running drill is doing, or the result of the one that just ended. */
 data class DrillSessionState(
     val isDrillActive: Boolean = false,
     val isResting: Boolean = false,
@@ -86,23 +86,14 @@ data class DrillSessionState(
     val totalCompletedReps: Int = 0,
     val timeRemainingSeconds: Int = 120,
     val restTimeRemaining: Int = 15,
-    val showCompletionDialog: Boolean = false,
     /** True while the optional accelerometer is feeding this session. */
     val movementSensorActive: Boolean = false,
     /** Movement bursts detected by the accelerometer during active (non-rest) drilling. */
     val movementPulses: Int = 0,
     /** Live estimated movement speed (m/s), refreshed a few times per second. */
     val currentSpeedMs: Float = 0f,
-    /** Speed results for the finished workout (overall and per direction); null until completion. */
-    val speedSummary: MovementSpeedSummary? = null,
-    /** Reaction results of the finished workout; null until completion, without a sensor, or when excluded. */
-    val reactionSummary: ReactionSummary? = null,
-    /** Why the finished workout has no reaction times, when there is a reason to tell. */
-    val reactionExclusion: ReactionExclusion? = null,
-    /** Active drilling time of the finished workout (rest and pauses excluded). */
-    val activeSeconds: Long = 0L,
-    /** Detected movements per active minute; null without a sensor or for very short sessions. */
-    val movesPerMinute: Float? = null
+    /** The drill that just ended, until its summary is closed. */
+    val finished: FinishedDrill? = null
 ) {
     /** The player is being called: not resting, paused or counting down. Only then does movement count. */
     val isCalling: Boolean get() = isDrillActive && !isResting && !isPaused && countdownSeconds == null
@@ -198,7 +189,7 @@ class FootworkViewModel(
         if (!uiState.session.isDrillActive) controller.updateConfig { config }
     }
 
-    fun dismissCompletionDialog() = controller.dismissCompletionDialog()
+    fun closeSummary() = controller.closeSummary()
 
     fun setInterval(seconds: Float) { controller.updateConfig { it.copy(intervalSeconds = seconds) } }
     fun setGoalMode(mode: DrillGoalMode) { controller.updateConfig { it.copy(goalMode = mode) } }

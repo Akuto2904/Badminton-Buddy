@@ -67,17 +67,12 @@ fun ShareDrillButton(session: TrainingSessionDetail) {
     )
 }
 
-/**
- * "Share" for the drill that just finished, shown once its history row is saved. The row is recognised by
- * its reps and active time, so the previous drill is never offered instead.
- */
+/** "Share" for the drill that just finished, shown once its history row is saved. */
 @Composable
-fun ShareFinishedDrillButton(totalReps: Int, activeSeconds: Long) {
-    val repository = DatabaseProvider.repository ?: return
-    val drills by remember(repository) { repository.observeAllDrills() }.collectAsState(initial = emptyList())
-    val latest = drills.firstOrNull()?.let(TrainingSessionDetail::from)
-        ?.takeIf { it.totalReps == totalReps && it.activeSeconds == activeSeconds } ?: return
-    ShareDrillButton(latest)
+fun ShareFinishedDrillButton(drill: FinishedDrill) {
+    val drills by rememberStored(emptyList()) { observeAllDrills() }
+    val row = drills.firstOrNull { it.completedAtMillis == drill.finishedAtMillis } ?: return
+    ShareDrillButton(TrainingSessionDetail.from(row))
 }
 
 /** "Share" for a finished match, on the scoreboard and in Match history. */

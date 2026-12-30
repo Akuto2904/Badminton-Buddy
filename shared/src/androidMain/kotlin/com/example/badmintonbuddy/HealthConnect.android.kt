@@ -126,14 +126,14 @@ object HealthConnect {
     private suspend fun recordDrillTimes(sync: HealthSync) {
         var startedAt: Long? = null
         DrillSession.controller.state
-            .map { it.session.isDrillActive to it.session.showCompletionDialog }
+            .map { it.session.isDrillActive to it.session.finished }
             .distinctUntilChanged()
-            .collect { (active, completed) ->
+            .collect { (active, finished) ->
                 if (active) {
                     startedAt = startedAt ?: currentTimeMillis()
                 } else {
                     val start = startedAt
-                    if (start != null && completed) sync.recordDrill(PlaySpan(start, currentTimeMillis()))
+                    if (start != null && finished != null) sync.recordDrill(PlaySpan(start, finished.finishedAtMillis))
                     startedAt = null
                 }
             }
