@@ -34,6 +34,9 @@ class DrillSessionControllerTest {
         val saved = mutableListOf<Int>()
         var audio = true
         var sensorOn = false
+        var motion: (Float, Long) -> Unit = { _, _ -> }
+        val savedExtras = mutableListOf<SessionExtras>()
+        var history: List<List<CornerReaction>> = emptyList()
         var failOnPlay = false
         var prepareGate: CompletableDeferred<Unit>? = null
 
@@ -52,6 +55,8 @@ class DrillSessionControllerTest {
         override fun beep() { sounds += Sound(scope.currentTime, "beep") }
         override fun tick() { sounds += Sound(scope.currentTime, "tick") }
         override fun stop() = Unit
+        var bluetooth = false
+        override fun playsOverBluetooth() = bluetooth
 
         override val unavailableMessage: String? = null
         private fun mark(what: String) { if (hold.lastOrNull() != what) hold += what }
@@ -64,12 +69,18 @@ class DrillSessionControllerTest {
             cues = DrillCues(this, { options }, { audio }),
             sensor = object : DrillMotionSensor {
                 override val isAvailable = true
-                override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit) { sensorOn = true }
+                // Offset from the engine's clock, so mixing the two up would fail.
+                override fun clockMillis() = scope.currentTime + CLOCK_OFFSET
+                override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit) {
+                    sensorOn = true
+                    motion = onMotion
+                }
                 override fun stop() { sensorOn = false }
             },
             background = this,
             settings = { options },
-            saveDrill = { _, reps, _ -> saved += reps },
+            saveDrill = { _, reps, extras -> saved += reps; savedExtras += extras },
+            recentReactions = { history },
             now = { scope.currentTime },
             random = Random(seed)
         )
@@ -82,11 +93,26 @@ class DrillSessionControllerTest {
         }
 
         fun advance(millis: Long) { scope.advanceTimeBy(millis); scope.runCurrent() }
+
+        /** Runs the drill with a player who starts moving [reactionMillis] after each new cue on screen, for 300 ms. */
+        fun play(millis: Long, reactionMillis: Long, fakes: Boolean = false) {
+            var cueAt = -10_000L
+            var shown = -1 to false
+            repeat((millis / 20).toInt()) {
+                advance(20)
+                val now = session.totalCompletedReps to session.isFakeActive
+                if (now != shown && session.currentDirection != null && (!session.isFakeActive || fakes)) cueAt = scope.currentTime
+                shown = now
+                val moving = scope.currentTime - cueAt in reactionMillis..reactionMillis + 300
+                motion(if (moving) 6f else 0.2f, scope.currentTime + CLOCK_OFFSET)
+            }
+        }
+
         fun named(name: String) = sounds.filter { it.name == name }
         val calls get() = sounds.filter { s -> CourtDirection.entries.any { CuePhrases.spokenName(it) == s.name } }
     }
 
-    private companion object { const val CLIP = 600L }
+    private companion object { const val CLIP = 600L; const val CLOCK_OFFSET = 5_000_000L }
 
     private val reps3 = DrillConfig(targetReps = 3, intervalSeconds = 2f)
 
@@ -375,5 +401,93 @@ class DrillSessionControllerTest {
         assertNull(callPaceWarning(config, shots.copy(callShots = false), lengths))
         val noShots = smashAndNet.copy(steps = listOf(PatternStep(CourtDirection.BACK_LEFT)))
         assertNull(callPaceWarning(config.copy(pattern = noShots, fakeCuesEnabled = true), shots, lengths), "only the pattern's calls count")
+    }
+
+    @Test
+    fun reactionsAreMeasuredSavedAndShown() = runTest {
+        for (style in listOf(CueStyle.BEEP, CueStyle.NUMBERS)) {
+            val h = Harness(this, DrillCueSettings(cueStyle = style))
+            h.start(DrillConfig(targetReps = 6, intervalSeconds = 2f))
+            h.play(20_000, reactionMillis = 400)
+            val reactions = assertNotNull(h.session.reactionSummary)
+            assertEquals(6, reactions.valid, "$style, the last cue included")
+            assertTrue(reactions.medianMs!! in 380..420, "$style: ${reactions.medianMs}")
+            assertEquals(0, reactions.anticipated + reactions.missed)
+            assertEquals(reactions, h.savedExtras.single().reactions)
+            assertNull(h.session.reactionExclusion)
+        }
+    }
+
+    @Test
+    fun standingStillIsAMissAndMovingOnFakesIsFooled() = runTest {
+        val config = DrillConfig(targetReps = 40, intervalSeconds = 2f, fakeCuesEnabled = true, fakeDurationMs = 600)
+        val still = Harness(this, seed = 5)
+        still.start(config)
+        still.play(90_000, reactionMillis = 1_000_000)
+        val missed = assertNotNull(still.session.reactionSummary)
+        assertEquals(40, missed.missed)
+        assertEquals(0, missed.fakesFooled)
+        assertTrue(missed.fakesShown > 0)
+
+        val eager = Harness(this, seed = 5)
+        eager.start(config)
+        eager.play(90_000, reactionMillis = 300, fakes = true)
+        val fooled = assertNotNull(eager.session.reactionSummary)
+        assertEquals(missed.fakesShown, fooled.fakesShown)
+        assertEquals(fooled.fakesShown, fooled.fakesFooled)
+        assertEquals("Fake cues: fooled ${fooled.fakesFooled} of ${fooled.fakesShown}", fakeCueResult(fooled))
+    }
+
+    @Test
+    fun bluetoothSoundTurnsReactionTimesOff() = runTest {
+        val h = Harness(this)
+        h.bluetooth = true
+        h.start(reps3)
+        h.play(20_000, 400)
+        assertNull(h.session.reactionSummary)
+        assertNull(h.savedExtras.single().reactions)
+        assertEquals(ReactionExclusion.BLUETOOTH, h.session.reactionExclusion)
+        assertNotNull(h.session.speedSummary, "speed doesn't depend on when the call is heard")
+
+        val late = Harness(this)
+        late.start(reps3)
+        late.play(3_000, 400)
+        late.bluetooth = true
+        late.play(10_000, 400)
+        assertEquals(ReactionExclusion.BLUETOOTH, late.session.reactionExclusion, "connected during the drill")
+
+        val silent = Harness(this)
+        silent.bluetooth = true
+        silent.audio = false
+        silent.start(reps3)
+        silent.play(20_000, 400)
+        assertEquals(3, silent.session.reactionSummary?.valid, "no sound, so nothing is delayed")
+        assertNull(silent.session.reactionExclusion)
+    }
+
+    @Test
+    fun groupModeSaysWhyThereAreNoReactionTimes() = runTest {
+        val h = Harness(this, DrillCueSettings(groupMode = true))
+        h.start(reps3)
+        h.advance(20_000)
+        assertNull(h.session.reactionSummary)
+        assertEquals(ReactionExclusion.GROUP_MODE, h.session.reactionExclusion)
+    }
+
+    @Test
+    fun smartModeUsesRecentReactions() = runTest {
+        val slow = CourtDirection.BACK_LEFT
+        val session = CourtDirection.entries.map { CornerReaction(it, 2, if (it == slow) 1_200 else 400) }
+        val h = Harness(this)
+        h.history = List(4) { session }
+        h.start(DrillConfig(targetReps = 600, intervalSeconds = 1f, smart = true))
+        var hits = 0
+        var last = 0
+        repeat(610) {
+            h.advance(1_000)
+            if (h.session.totalCompletedReps != last && h.session.currentDirection == slow) hits++
+            last = h.session.totalCompletedReps
+        }
+        assertTrue(hits / 600.0 in 0.27..0.40, "twice the even share, got $hits of 600")
     }
 }

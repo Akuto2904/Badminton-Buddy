@@ -20,13 +20,17 @@ expect object PlatformDrillBackground : DrillBackground
 /** The movement sensor as the drill engine sees it, so tests can replace it. */
 internal interface DrillMotionSensor {
     val isAvailable: Boolean
-    fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit)
+    /** Now, on the clock of the timestamps given to `onMotion`. */
+    fun clockMillis(): Long
+    fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit)
     fun stop()
 }
 
 internal object PhoneMotionSensor : DrillMotionSensor {
     override val isAvailable: Boolean get() = MovementSensor.isAvailable
-    override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit) = MovementSensor.start(onPulse, onSpeed)
+    override fun clockMillis(): Long = MovementSensor.clockMillis()
+    override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit) =
+        MovementSensor.start(onPulse, onSpeed, onMotion)
     override fun stop() = MovementSensor.stop()
 }
 

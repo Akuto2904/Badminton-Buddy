@@ -2,6 +2,7 @@ package com.example.badmintonbuddy
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.SoundPool
@@ -272,6 +273,35 @@ actual object PlatformDrillSounds : DrillSounds {
         if (currentStream != 0) clips?.pool?.stop(currentStream)
         currentStream = 0
         MusicDucker.release()
+    }
+
+    override fun playsOverBluetooth(): Boolean {
+        val manager = context?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        return runCatching { outputTypes(manager).any { it in bluetoothTypes } }.getOrDefault(false)
+    }
+
+    private fun outputTypes(manager: AudioManager): List<Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Where the calls and the beep really go.
+            listOf(attributes, beepAttributes).flatMap { manager.getAudioDevicesForAttributes(it) }.map { it.type }
+        } else {
+            // Older phones only list what is connected; media goes to a connected Bluetooth device by default.
+            manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }
+        }
+
+    private val beepAttributes by lazy {
+        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+    }
+
+    /** SCO is left out: phones list it whenever a headset is paired for calls, and drills never use it. */
+    private val bluetoothTypes: Set<Int> = buildSet {
+        add(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(AudioDeviceInfo.TYPE_HEARING_AID)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(AudioDeviceInfo.TYPE_BLE_HEADSET)
+            add(AudioDeviceInfo.TYPE_BLE_SPEAKER)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(AudioDeviceInfo.TYPE_BLE_BROADCAST)
     }
 
     override fun beep() = PlatformAudioPlayer.playSound("beep.mp3")

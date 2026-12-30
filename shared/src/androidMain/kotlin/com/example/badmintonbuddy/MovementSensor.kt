@@ -5,6 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.SystemClock
+import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Accelerometer feed for footwork drills.
@@ -16,6 +19,7 @@ actual object MovementSensor {
     private val speedEstimator = MovementSpeedEstimator()
     private val gravityFilter = GravityFilter()
     private var listener: SensorEventListener? = null
+    private const val MAX_CLOCK_DIFFERENCE_MILLIS = 1_000L
 
     private val sensorManager: SensorManager?
         get() = AndroidAppContext.applicationContext
@@ -24,7 +28,9 @@ actual object MovementSensor {
     actual val isAvailable: Boolean
         get() = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
 
-    actual fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit) {
+    actual fun clockMillis(): Long = SystemClock.elapsedRealtime()
+
+    actual fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit) {
         stop()
         val manager = sensorManager ?: return
         val accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
@@ -34,6 +40,17 @@ actual object MovementSensor {
         gravityFilter.reset()
 
         val newListener = object : SensorEventListener {
+            /** Sensor times should already be on [clockMillis]'s clock, but some phones use another one. */
+            private var clockOffset: Long? = null
+
+            private fun onLinear(x: Float, y: Float, z: Float, millis: Long) {
+                onSpeed(speedEstimator.onSample(x, y, z, millis))
+                val offset = clockOffset ?: (clockMillis() - millis)
+                    .let { if (abs(it) > MAX_CLOCK_DIFFERENCE_MILLIS) it else 0L }
+                    .also { clockOffset = it }
+                onMotion(sqrt(x * x + y * y + z * z), millis + offset)
+            }
+
             override fun onSensorChanged(event: SensorEvent) {
                 val x = event.values[0]
                 val y = event.values[1]
@@ -44,10 +61,10 @@ actual object MovementSensor {
                         if (detector.onSample(x, y, z, millis)) onPulse()
                         if (linear == null) {
                             val (lx, ly, lz) = gravityFilter.linear(x, y, z, millis)
-                            onSpeed(speedEstimator.onSample(lx, ly, lz, millis))
+                            onLinear(lx, ly, lz, millis)
                         }
                     }
-                    Sensor.TYPE_LINEAR_ACCELERATION -> onSpeed(speedEstimator.onSample(x, y, z, millis))
+                    Sensor.TYPE_LINEAR_ACCELERATION -> onLinear(x, y, z, millis)
                 }
             }
 

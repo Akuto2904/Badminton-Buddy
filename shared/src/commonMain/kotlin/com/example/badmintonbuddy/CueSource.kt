@@ -79,12 +79,19 @@ internal class PatternCues(
 }
 
 /** The source for [config]. Rebuilt for each cue, so setup changes apply straight away. */
-internal fun cueSourceFor(config: DrillConfig, callShots: Boolean, random: Random): CueSource {
+internal fun cueSourceFor(
+    config: DrillConfig,
+    callShots: Boolean,
+    random: Random,
+    /** Recent reaction times, for Smart mode. */
+    reactions: Map<CourtDirection, CornerReactionTotal> = emptyMap()
+): CueSource {
     val pool = config.selectedDirections.toList()
     val focus = config.focusDirection
     return when {
         config.pattern != null -> PatternCues(config.pattern.steps, callShots)
         focus != null -> WeightedCues(pool, focus, config.fakeCuesEnabled, callShots, random)
+        config.smart -> SmartCues(pool, reactions, config.fakeCuesEnabled, callShots, random)
         else -> RandomCues(pool, config.fakeCuesEnabled, callShots, random)
     }
 }
