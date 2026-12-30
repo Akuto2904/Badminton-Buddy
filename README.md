@@ -17,7 +17,7 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 | Equipment guide | Advice for **Racquets**, **Strings**, **Shoes**, **Shuttles** and **Grips**. Pick a category, skill level and budget tier (Value / Balanced / Premium) to see one focused recommendation for that combination; it never mixes skill levels or categories. |
 | Progress | **Your progress** (from Profile, or the **This week** card on Home) shows whether you're improving, using only data the app already records (no new permissions or tracking). Pick **4 weeks / 12 weeks / All time** (remembered, and included in the automatic backup). It shows: a headline such as "Average speed up 0.3 m/s compared with the previous 4 weeks"; tiles for this week, current and longest streak, and totals; weekly line charts of average/top speed, moves per minute and reaction time; a six-corner comparison that names your weakest corner, with **Train this corner**; and monthly win rate plus records against regular opponents. See [Progress](#progress). |
 | Profile | All-time figures that open Progress, then Training History (a card for each month), Match History, saved items (drill setups and favourite guides) and Settings. |
-| Settings | Groups that show what they are set to and open in place: player, drill calls, display (dark mode, high contrast, text size), backup and export, Health Connect, and **Reset all app data** (behind a confirmation dialog). Daily practice reminders are an on/off switch; the app does not show a reminder time. |
+| Settings | Groups that show what they are set to and open in place: player, drill calls, display (theme, high contrast, text size), backup and export, Health Connect, and **Reset all app data** (behind a confirmation dialog). Daily practice reminders are an on/off switch; the app does not show a reminder time. |
 | Health Connect | Off by default, Android 9+. Settings → **Health Connect** → "Save workouts to Health Connect" adds each finished drill and match as a badminton workout with its start and end time. Write-only: the app asks only to write exercise and can't read health data. A one-off **Add my last 30 days** follows. See [Health Connect](#health-connect). |
 | Share results | **Share** after a drill or match, and in session and match details, makes a 1080×1350 image card plus the same result as text, and opens the share sheet (Android). Drills: corners, reps and sets, top speed and reaction time if measured, and the streak. Matches: game scores, winner and format. "Include names" is on for matches; "Include my name" is off for drills. |
 | Automatic backup | Nothing to set up: drills, matches, presets, your own patterns, bookmarks and settings are backed up by the phone's Google backup (Android Auto Backup) and restored automatically when the app is installed on a new phone or reinstalled; onboarding is skipped and a one-time "Welcome back" message says what came back. Form videos aren't included. Settings → **Backup** shows a read-only note, plus optional **Export / Import form videos** (a password-encrypted `.bbbackup` file) and **Export history as CSV**. Android only; iOS shows "Backup is available on Android". |
@@ -133,10 +133,10 @@ Android Auto Backup (Google backup) does the work; the app has no backup setting
 **What is backed up.** Only `filesDir/auto_backup/`, which holds a consistent snapshot the app keeps up to date:
 
 ```
-auto_backup/snapshot.json   formatVersion (5; formats 1 to 4 still import), schemaVersion, createdAtMillis, appVersion, onboarded,
+auto_backup/snapshot.json   formatVersion (6; formats 1 to 5 still import), schemaVersion, createdAtMillis, appVersion, onboarded,
                             counts {drills, matches, presets, bookmarks, patterns},
                             data {drills, matches (incl. editedAtMillis), presets, bookmarks, patterns}   (same JSON as a .bbbackup's data.json)
-auto_backup/settings.json   player name, skill level, budget, audio cues, reminders, dark mode,
+auto_backup/settings.json   player name, skill level, budget, audio cues, reminders, theme,
                             high contrast, text scale, spoken voice confirmations, Progress range,
                             interval and end-change prompts, drill call options (same JSON as its settings.json)
 auto_backup/unrestored/     a copy of a snapshot that couldn't be imported (only if that happened)
@@ -176,7 +176,7 @@ header (plain, authenticated):  "BBBK" | container version u16 | PBKDF2 iteratio
 body: AES-256-GCM chunks, each IV(12) + ciphertext + tag(16), AAD = header + chunk index (u64) + is-last (u8)
 plaintext = ZIP (stored entries):
   manifest.json     format version, app version, DB schema version, creation time, item counts, includesVideos
-  settings.json     player name, skill level, budget, audio cues, reminders, dark mode, high contrast, text scale, spoken voice confirmations, Progress range
+  settings.json     player name, skill level, budget, audio cues, reminders, theme, high contrast, text scale, spoken voice confirmations, Progress range
   data.json         drills (with session details, per-direction speeds and reaction times), matches, presets, bookmarks, patterns; named JSON fields, all with defaults
   clips/index.json  id, title, tag, date, size, Recorded/Uploaded, drawings and notes   (only with videos)
   clips/<id>.mp4    the video                                       (only with videos)
@@ -237,7 +237,7 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 
 ## Accessibility
 
-- Settings for high-contrast mode, dark mode, and text size: a slider that snaps to 0.2× steps from 0.8× to 2×, with tick marks, and resizes the app live while dragged. The bottom tab labels stay on one line at any size (they shrink to fit).
+- Settings for the theme (**System**, the default, follows the phone's dark mode; **Light** and **Dark** don't), high contrast, and text size: a slider that snaps to 0.2× steps from 0.8× to 2×, with tick marks, and resizes the app live while dragged. The bottom tab labels stay on one line at any size (they shrink to fit).
 - Progress charts have TalkBack summaries, a "Show as table" alternative, and markers and line styles so colour is never the only cue (see [Progress](#progress)).
 - Content descriptions and state descriptions on interactive controls for TalkBack, including court zones, bookmark buttons (which name the video, category or equipment advice they save), technique video cards ("Play video"), form-video cards ("Open form video …") and the written guide's expand icon.
 - Video review controls are large and labelled; the speed, loop and position are announced to TalkBack when they change (the position only while paused). The fine-scrub ruler is hidden from TalkBack because the one-frame buttons do the same job. Drawing needs touch, but notes don't.

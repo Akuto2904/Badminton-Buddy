@@ -62,12 +62,11 @@ fun App(youtubeApiKey: String = "") {
     screenViewModels.bindTo(onboardingComplete)
     val playerName by SettingsRepository.playerName.collectAsState()
     val highContrastEnabled by SettingsRepository.highContrastMode.collectAsState()
-    val darkModeEnabled by SettingsRepository.darkModeEnabled.collectAsState()
     val textScale by SettingsRepository.textScale.collectAsState()
     val restoreChecking by AutoRestoreStatus.checking.collectAsState()
     val restoreMessage by AutoRestoreStatus.message.collectAsState()
 
-    AppTheme(highContrast = highContrastEnabled, dark = darkModeEnabled, textScale = textScale) {
+    AppTheme(highContrast = highContrastEnabled, dark = appIsDark(), textScale = textScale) {
         // Screen ViewModels (scoreboard, drill, etc.) live in a store that is cleared when app
         // data is reset, so in-progress state never outlives the data it belongs to.
         CompositionLocalProvider(LocalViewModelStoreOwner provides screenViewModels) {

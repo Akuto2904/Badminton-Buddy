@@ -49,7 +49,7 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
     val cues by SettingsRepository.drillCues.collectAsState()
     val remindersEnabled by SettingsRepository.remindersEnabled.collectAsState()
-    val darkMode by SettingsRepository.darkModeEnabled.collectAsState()
+    val theme by SettingsRepository.themeMode.collectAsState()
     val highContrast by SettingsRepository.highContrastMode.collectAsState()
     val textScale by SettingsRepository.textScale.collectAsState()
 
@@ -80,9 +80,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
             }
         }
         item(key = "display") {
-            ExpandableCard("Display", displaySummary(darkMode, highContrast, textScale), Icons.Default.Contrast) {
-                LabelledSwitch("Dark mode", null, darkMode, SettingsRepository::setDarkModeEnabled)
-                LabelledSwitch("High contrast", "Yellow on black, whichever mode is on", highContrast, SettingsRepository::setHighContrastMode)
+            ExpandableCard("Display", displaySummary(theme, highContrast, textScale), Icons.Default.Contrast) {
+                Text("Theme", style = MaterialTheme.typography.titleSmall)
+                ChoiceRow(ThemeMode.entries.map { it to it.label }, theme, SettingsRepository::setThemeMode)
+                MutedText("System follows the phone's own dark mode.")
+                LabelledSwitch("High contrast", "Yellow on black, whichever theme is on", highContrast, SettingsRepository::setHighContrastMode)
                 TextSizeSetting(textScale)
             }
         }
@@ -128,9 +130,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
 }
 
 /** "Dark, high contrast, large text". */
-internal fun displaySummary(darkMode: Boolean, highContrast: Boolean, textScale: Float): String =
-    listOfNotNull(if (darkMode) "Dark" else "Light", "high contrast".takeIf { highContrast }, "${textScaleLabel(textScale).lowercase()} text")
-        .joinToString(", ")
+internal fun displaySummary(theme: ThemeMode, highContrast: Boolean, textScale: Float): String = listOfNotNull(
+    if (theme == ThemeMode.SYSTEM) "Follows the phone" else theme.label,
+    "high contrast".takeIf { highContrast },
+    "${textScaleLabel(textScale).lowercase()} text"
+).joinToString(", ")
 
 @Composable
 private fun healthConnectSummary(): String {

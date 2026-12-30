@@ -26,9 +26,9 @@ object AutoBackupFormat {
      * always are (missing fields take their defaults).
      * 1: first version. 2: matches carry `editedAtMillis`. 3: settings carry the drill call settings.
      * 4: drill patterns, and settings carry shot calls, handedness and corner labels.
-     * 5: drills carry reaction times.
+     * 5: drills carry reaction times. 6: settings carry the theme.
      */
-    const val FORMAT_VERSION = 5
+    const val FORMAT_VERSION = 6
 
     const val DIR = "auto_backup"
     const val SNAPSHOT = "snapshot.json"

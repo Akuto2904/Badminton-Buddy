@@ -43,10 +43,9 @@ private val HEALTH_PRIVACY = listOf(
 /** Opened from "privacy policy" on Health Connect's permission screens. */
 @Composable
 fun HealthPrivacyScreen(onClose: () -> Unit) {
-    val dark = SettingsRepository.darkModeEnabled.value || SettingsRepository.highContrastMode.value
     val uriHandler = LocalUriHandler.current
     var linkFailed by remember { mutableStateOf(false) }
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+    MaterialTheme(colorScheme = if (appIsDark()) darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Column(
                 Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),

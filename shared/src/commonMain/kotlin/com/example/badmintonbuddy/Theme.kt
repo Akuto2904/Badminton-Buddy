@@ -1,10 +1,13 @@
 package com.example.badmintonbuddy
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -109,6 +112,32 @@ private val ContrastColors = darkColorScheme(
     inverseOnSurface = Color.Black,
     inversePrimary = Color(0xFF5C5C00)
 )
+
+/** Which colours the app uses, as chosen in Settings. */
+enum class ThemeMode(val label: String) {
+    /** Follows the phone's own dark mode. */
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark");
+
+    fun isDark(phoneIsDark: Boolean): Boolean = when (this) {
+        SYSTEM -> phoneIsDark
+        LIGHT -> false
+        DARK -> true
+    }
+
+    companion object {
+        fun fromName(name: String?): ThemeMode? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** Whether the app is dark right now. High contrast counts: it is drawn on black. */
+@Composable
+fun appIsDark(): Boolean {
+    val mode by SettingsRepository.themeMode.collectAsState()
+    val highContrast by SettingsRepository.highContrastMode.collectAsState()
+    return highContrast || mode.isDark(isSystemInDarkTheme())
+}
 
 /** Text never grows past twice its designed size, however the phone's and the app's scales combine. */
 private const val MAX_FONT_SCALE = 2f

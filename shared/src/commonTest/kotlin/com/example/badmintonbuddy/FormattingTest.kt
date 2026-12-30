@@ -42,8 +42,9 @@ class FormattingTest {
 
     @Test
     fun displaySettingsAreSummedUpInOneLine() {
-        assertEquals("Light, standard text", displaySummary(darkMode = false, highContrast = false, textScale = 1f))
-        assertEquals("Dark, high contrast, largest text", displaySummary(darkMode = true, highContrast = true, textScale = 2f))
+        assertEquals("Follows the phone, standard text", displaySummary(ThemeMode.SYSTEM, highContrast = false, textScale = 1f))
+        assertEquals("Light, standard text", displaySummary(ThemeMode.LIGHT, highContrast = false, textScale = 1f))
+        assertEquals("Dark, high contrast, largest text", displaySummary(ThemeMode.DARK, highContrast = true, textScale = 2f))
     }
 
     @Test

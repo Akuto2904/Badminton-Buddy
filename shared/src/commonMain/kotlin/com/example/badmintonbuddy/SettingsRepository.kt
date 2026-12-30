@@ -37,7 +37,7 @@ private class PlatformKeyValueStore(private val settings: Settings) : KeyValueSt
 /**
  * App settings for the single on-device profile (there are no accounts):
  * - Profile: player name, skill level, onboarding, equipment budget, footwork audio cues.
- * - Display: dark mode, high contrast, text size.
+ * - Display: theme (system, light or dark), high contrast, text size.
  * - Daily practice reminders.
  *
  * Upgrades: builds with accounts stored settings under `account.<email>.<key>`, and older builds
@@ -72,8 +72,8 @@ open class SettingsStore internal constructor(
     private val _remindersEnabled = MutableStateFlow(false)
     val remindersEnabled: StateFlow<Boolean> = _remindersEnabled.asStateFlow()
 
-    private val _darkModeEnabled = MutableStateFlow(false)
-    val darkModeEnabled: StateFlow<Boolean> = _darkModeEnabled.asStateFlow()
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _highContrastMode = MutableStateFlow(false)
     val highContrastMode: StateFlow<Boolean> = _highContrastMode.asStateFlow()
@@ -175,7 +175,8 @@ open class SettingsStore internal constructor(
         equipmentBudget = equipmentBudget.value,
         audioEnabled = audioEnabled.value,
         remindersEnabled = remindersEnabled.value,
-        darkModeEnabled = darkModeEnabled.value,
+        darkModeEnabled = themeMode.value == ThemeMode.DARK,
+        theme = themeMode.value.name,
         highContrastMode = highContrastMode.value,
         textScale = textScale.value,
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
@@ -196,7 +197,7 @@ open class SettingsStore internal constructor(
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
     fun backedUpChanges(): Flow<Unit> = merge(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
-        remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
+        remindersEnabled.drop(1), themeMode.drop(1), highContrastMode.drop(1), textScale.drop(1),
         voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1),
         matchPromptsEnabled.drop(1), drillCues.drop(1)
     ).map { }
@@ -207,7 +208,10 @@ open class SettingsStore internal constructor(
         settings.skillLevel?.let(::setSkillLevel)
         settings.equipmentBudget?.let(::setEquipmentBudget)
         settings.audioEnabled?.let(::setAudioEnabled)
-        settings.darkModeEnabled?.let(::setDarkModeEnabled)
+        // Backups from before the System choice only say whether the dark mode switch was on.
+        val theme = ThemeMode.fromName(settings.theme)
+            ?: settings.darkModeEnabled?.let { if (it) ThemeMode.DARK else ThemeMode.SYSTEM }
+        theme?.let(::setThemeMode)
         settings.highContrastMode?.let(::setHighContrastMode)
         settings.textScale?.let(::setTextScale)
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
@@ -241,7 +245,11 @@ open class SettingsStore internal constructor(
         _onboardingComplete.value = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: false
         _equipmentBudget.value = store.getString(KEY_EQUIPMENT_BUDGET)?.takeIf { it in BUDGETS } ?: DEFAULT_BUDGET
         _audioEnabled.value = store.getBoolean(KEY_AUDIO_ENABLED) ?: true
-        _darkModeEnabled.value = store.getBoolean(KEY_DARK_MODE) ?: false
+        _themeMode.value = when (store.getBoolean(KEY_DARK_MODE)) {
+            true -> ThemeMode.DARK
+            false -> ThemeMode.LIGHT
+            null -> ThemeMode.SYSTEM
+        }
         _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
@@ -298,9 +306,10 @@ open class SettingsStore internal constructor(
         applyReminderSchedule(enabled)
     }
 
-    fun setDarkModeEnabled(enabled: Boolean) {
-        store.putBoolean(KEY_DARK_MODE, enabled)
-        _darkModeEnabled.value = enabled
+    /** Stored where the old dark mode switch was, so an earlier choice carries over. Nothing stored is System. */
+    fun setThemeMode(mode: ThemeMode) {
+        if (mode == ThemeMode.SYSTEM) store.remove(KEY_DARK_MODE) else store.putBoolean(KEY_DARK_MODE, mode == ThemeMode.DARK)
+        _themeMode.value = mode
     }
 
     fun setHighContrastMode(enabled: Boolean) {

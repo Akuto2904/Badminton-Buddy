@@ -13,7 +13,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 ```
 
 - **History, presets, patterns, bookmarks:** `val presets by rememberStored(emptyList()) { observeDrillPresets() }` (`StoredState.kt`). The screen redraws when the data changes. Pass whatever the query depends on as a key: `rememberStored(null, id) { matches.observe(id) }`.
-- **Settings:** `val dark by SettingsRepository.darkModeEnabled.collectAsState()`.
+- **Settings:** `val theme by SettingsRepository.themeMode.collectAsState()`.
 - **A running drill:** `FootworkViewModel`, a thin layer over `DrillSessionController`, which owns the drill and outlives the screen.
 - **Rules and maths** are plain functions with no UI (`ScoreRules`, `DrillTiming`, `ProgressStats`, `SmartWeights`, `FrameTiming`), so tests can call them directly. Put new logic in one of these, not in a composable.
 

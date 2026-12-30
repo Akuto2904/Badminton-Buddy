@@ -35,7 +35,7 @@ class SettingsStoreTest {
         assertEquals("Value", settings.equipmentBudget.value)
         assertTrue(settings.audioEnabled.value)
         assertFalse(settings.onboardingComplete.value)
-        assertFalse(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.SYSTEM, settings.themeMode.value)
         assertEquals(1.0f, settings.textScale.value)
     }
 
@@ -88,7 +88,7 @@ class SettingsStoreTest {
         settings.setEquipmentBudget("Premium")
         settings.setAudioEnabled(false)
         settings.setOnboardingComplete(true)
-        settings.setDarkModeEnabled(true)
+        settings.setThemeMode(ThemeMode.DARK)
         settings.setHighContrastMode(true)
         settings.setTextScale(9f)
 
@@ -98,10 +98,50 @@ class SettingsStoreTest {
         assertEquals("Premium", restarted.equipmentBudget.value)
         assertFalse(restarted.audioEnabled.value)
         assertTrue(restarted.onboardingComplete.value, "later launches skip onboarding")
-        assertTrue(restarted.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, restarted.themeMode.value)
         assertTrue(restarted.highContrastMode.value)
         assertEquals(2.0f, restarted.textScale.value, "text size is clamped")
         assertTrue(map.keys.none { it.startsWith("account.") })
+    }
+
+    @Test
+    fun theThemeFollowsThePhoneUntilLightOrDarkIsChosen() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertFalse(settings.themeMode.value.isDark(phoneIsDark = false))
+        assertTrue(settings.themeMode.value.isDark(phoneIsDark = true))
+
+        settings.setThemeMode(ThemeMode.LIGHT)
+        assertFalse(loaded(map).themeMode.value.isDark(phoneIsDark = true))
+        settings.setThemeMode(ThemeMode.DARK)
+        assertTrue(loaded(map).themeMode.value.isDark(phoneIsDark = false))
+        settings.setThemeMode(ThemeMode.SYSTEM)
+        assertEquals(ThemeMode.SYSTEM, loaded(map).themeMode.value, "going back to System is remembered too")
+    }
+
+    @Test
+    fun theOldDarkModeSwitchCarriesOver() {
+        assertEquals(ThemeMode.DARK, loaded(MapStore(mutableMapOf("dark_mode" to true))).themeMode.value)
+        assertEquals(ThemeMode.LIGHT, loaded(MapStore(mutableMapOf("dark_mode" to false))).themeMode.value, "switched off by hand")
+    }
+
+    @Test
+    fun theThemeTravelsInBackupsOldOnesIncluded() {
+        ThemeMode.entries.forEach { mode ->
+            val backup = loaded().apply { setThemeMode(mode) }.backupSettings()
+            assertEquals(mode == ThemeMode.DARK, backup.darkModeEnabled, "older versions of the app read this")
+            val restored = loaded().apply { setThemeMode(ThemeMode.DARK) }
+            restored.restoreBackupSettings(backup)
+            assertEquals(mode, restored.themeMode.value)
+        }
+        // Older backups say "off" both for "never touched" and for "switched off", so off means System.
+        val fromOld = loaded()
+        fromOld.restoreBackupSettings(BackupSettings(darkModeEnabled = true))
+        assertEquals(ThemeMode.DARK, fromOld.themeMode.value)
+        fromOld.restoreBackupSettings(BackupSettings(darkModeEnabled = false))
+        assertEquals(ThemeMode.SYSTEM, fromOld.themeMode.value)
+        fromOld.restoreBackupSettings(BackupSettings(playerName = "Ana", theme = "SEPIA"))
+        assertEquals(ThemeMode.SYSTEM, fromOld.themeMode.value, "a theme this version doesn't know changes nothing")
     }
 
     @Test
@@ -187,7 +227,7 @@ class SettingsStoreTest {
         assertEquals("Premium", settings.equipmentBudget.value)
         assertTrue(settings.onboardingComplete.value, "no onboarding or sign-in after upgrading")
         assertFalse(settings.audioEnabled.value)
-        assertTrue(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, settings.themeMode.value)
         assertEquals(1.3f, settings.textScale.value)
         assertTrue(settings.remindersEnabled.value)
         assertTrue(map.keys.none { it.startsWith("account.") }, "per-account keys removed")
@@ -252,7 +292,7 @@ class SettingsStoreTest {
         assertEquals("Balanced", settings.equipmentBudget.value)
         assertFalse(settings.audioEnabled.value)
         assertTrue(settings.onboardingComplete.value, "old builds treated a saved skill level as onboarded")
-        assertTrue(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, settings.themeMode.value)
         assertEquals(1.2f, settings.textScale.value, "oldest key name still migrates")
         assertTrue(settings.highContrastMode.value)
         assertTrue(settings.remindersEnabled.value)

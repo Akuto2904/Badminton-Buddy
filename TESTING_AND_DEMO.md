@@ -438,7 +438,7 @@ possible, with a real `YOUTUBE_API_KEY`.
       and delete.
 - [ ] Progress, Training History (open a session), Rules, Equipment (every category and level), Saved
       bookmarks.
-- [ ] Settings: change every preference (dark mode, high contrast, text size, drill calls); restart the app
+- [ ] Settings: change every preference (theme, high contrast, text size, drill calls); restart the app
       and they persist. Daily reminder on: the notification permission prompt appears, and the
       reminder notification arrives at its scheduled time and opens the app.
 - [ ] Backup: export form videos (password), import them back; export history CSV and open it.
@@ -446,7 +446,10 @@ possible, with a real `YOUTUBE_API_KEY`.
 - [ ] Settings › About: the version shows "1.0.0 (1)", the privacy policy and email buttons open a browser
       and mail app (or do nothing, without crashing, if none is installed), and the licences list shows.
       Back returns to Settings, then Home.
-- [ ] Status bar: with the phone on its light theme, turn on Dark mode, then High Contrast Mode, in Settings; the
+- [ ] Theme: with Settings, Display on **System**, turn the phone's dark mode on and off while a drill or a warm-up
+      timer runs: the app changes colour at once and nothing restarts. Start the app with the phone dark: no white
+      flash. Then set the app to **Light** and to **Dark**: it stays that way whatever the phone does.
+- [ ] Status bar: with the phone on its light theme, set the app to Dark, then High contrast, in Settings; the
       clock and icons stay readable. Repeat with the phone on its dark theme and the app on its light one.
 - [ ] Predictive back (Android 15+, gesture navigation; on Android 13–14 turn on "Predictive back animations" in
       Developer options): swiping back from a sub-screen returns

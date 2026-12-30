@@ -65,7 +65,7 @@ MORE
 • Quick rules reference: lines, serves, lets and faults
 • Equipment advice for racquets, strings, shoes, shuttles and grips, tailored to your level and budget
 • Daily practice reminders
-• Dark mode, high contrast, adjustable text size and TalkBack support
+• Dark mode that follows your phone, high contrast, adjustable text size and TalkBack support
 
 PRIVATE BY DESIGN
 • No sign-up, and we never receive your data
