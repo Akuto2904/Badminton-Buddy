@@ -30,7 +30,7 @@ FOOTWORK DRILLS
 • Six-corner shadow drills by reps, time or continuous, with sets, rests, random timing and fake cues
 • Corners called aloud by name or number, with an optional split-step tick before each call
 • A big arrow you can read from across the court; group mode for a phone on a stand or a speaker
-• Pocket mode: keeps running with the screen off, with Pause and End in the notification
+• Pocket mode: keeps running with the screen off, with progress, Pause and End in the notification
 • Today's session, picked from your own results, or a Quick start drill in one tap
 • Optional movement sensing estimates your speed and reaction time, overall and to each corner
 • Smart mode calls your slow corners more often

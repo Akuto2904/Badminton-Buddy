@@ -37,6 +37,51 @@ internal object PhoneMotionSensor : DrillMotionSensor {
 /** Title and progress line of the drill notification. */
 internal data class DrillNotificationText(val title: String, val text: String)
 
+/**
+ * How far a drill has got, for a progress bar with a part for each set. Null for an Endless drill, which has
+ * no end to move towards.
+ */
+internal data class DrillLiveProgress(
+    val sets: Int,
+    /** Reps or seconds in a set. */
+    val perSet: Int,
+    val done: Int,
+    /** The few characters Android 16 shows in the status bar: "12/20", "1:05", "Paused". */
+    val chip: String
+) {
+    companion object {
+        /** Android always shows a chip this short in full. */
+        private const val CHIP_LENGTH = 6
+
+        fun of(state: FootworkUiState): DrillLiveProgress? {
+            val session = state.session
+            val config = state.config
+            val (perSet, doneThisSet, count) = when (config.goalMode) {
+                DrillGoalMode.REPS -> Triple(config.targetReps, session.currentSetReps, "${session.currentSetReps}/${config.targetReps}")
+                DrillGoalMode.TIME -> Triple(
+                    config.targetDurationSeconds,
+                    config.targetDurationSeconds - session.timeRemainingSeconds,
+                    formatDuration(session.timeRemainingSeconds)
+                )
+                DrillGoalMode.CONTINUOUS -> return null
+            }
+            val sets = config.totalSets.coerceAtLeast(1)
+            val length = perSet.coerceAtLeast(1)
+            return DrillLiveProgress(
+                sets = sets,
+                perSet = length,
+                done = ((session.currentSet - 1) * length + doneThisSet.coerceIn(0, length)).coerceIn(0, sets * length),
+                chip = when {
+                    session.isPaused -> "Paused"
+                    session.isResting -> "Rest"
+                    count.length > CHIP_LENGTH -> "${session.currentSetReps}"
+                    else -> count
+                }
+            )
+        }
+    }
+}
+
 internal fun drillNotificationText(state: FootworkUiState): DrillNotificationText {
     val session = state.session
     val config = state.config

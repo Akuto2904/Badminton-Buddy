@@ -183,6 +183,7 @@ Tried on an Android 11 emulator with uploaded 30 and 60 fps test clips: frame st
 - [ ] Turn on the split-step tick: it feels right before each call at 250 ms. Try 150 and 400 ms, and a drill with fake cues.
 - [ ] Run a 3-set drill with rests and the screen off, phone in a pocket: calls, rest and set announcements continue, and Pause, Resume and End work from the lock-screen notification.
 - [ ] Play music from another app: it dips under each call and comes back. With "Lower music during calls" off, it doesn't dip.
+- [ ] On a phone with a recent Android 16, start Quick start and leave the app: a chip such as "5/20" is in the status bar, and the lock screen shows a progress bar with one part per set. Pause shows "Paused". An Endless drill has the ordinary notification. On older versions the notification has a plain progress bar.
 - [ ] Group mode with a Bluetooth speaker: calls are clear across the court, the arrow and text are large, and no speed figures show during or after the drill.
 - [ ] TalkBack on, with spoken calls: the whole drill can be followed without looking, and TalkBack doesn't repeat the corner on each cue.
 - [ ] Left/right ear with headphones: left-side corners play on the left, right-side corners on the right.

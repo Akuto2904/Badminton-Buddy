@@ -592,6 +592,21 @@ class DrillSessionControllerTest {
     }
 
     @Test
+    fun liveProgressCountsAcrossSets() {
+        val reps = DrillConfig(targetReps = 20, totalSets = 3)
+        val running = DrillSessionState(isDrillActive = true, currentSet = 2, currentSetReps = 5)
+        fun progress(config: DrillConfig, session: DrillSessionState) = DrillLiveProgress.of(FootworkUiState(config, session))
+        assertEquals(DrillLiveProgress(sets = 3, perSet = 20, done = 25, chip = "5/20"), progress(reps, running))
+        assertEquals("Paused", progress(reps, running.copy(isPaused = true))?.chip)
+        assertEquals(DrillLiveProgress(3, 20, 40, "Rest"), progress(reps, running.copy(currentSetReps = 20, isResting = true)))
+        assertEquals("100", progress(reps.copy(targetReps = 200), running.copy(currentSetReps = 100))?.chip, "100/200 is too long")
+
+        val timed = DrillConfig(goalMode = DrillGoalMode.TIME, targetDurationSeconds = 90, totalSets = 2)
+        assertEquals(DrillLiveProgress(2, 90, 115, "1:05"), progress(timed, running.copy(timeRemainingSeconds = 65)))
+        assertNull(progress(reps.copy(goalMode = DrillGoalMode.CONTINUOUS), running), "Endless has no end to show")
+    }
+
+    @Test
     fun setupWarnsWhenCallsDoNotFitThePace() {
         val fast = DrillConfig(intervalSeconds = 0.6f)
         val warning = callPaceWarning(fast, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)) { 700L }
