@@ -41,8 +41,8 @@ Everything you create is kept in the app's private storage, which other apps can
 - Cookies and site data saved by YouTube's player when you play a video in the app.
 
 **Movement sensing:** during a footwork drill the app can read the phone's motion sensors (accelerometer)
-to estimate how fast you move. The raw sensor readings are processed on the phone and thrown away; only
-the summary figures (moves, average and top speed) are saved with the drill.
+to estimate how fast you move and react. The raw sensor readings are processed on the phone and thrown away; only
+the summary figures (moves, average and top speed, reaction times, and fake cues) are saved with the drill.
 
 ## Android's automatic backup
 
