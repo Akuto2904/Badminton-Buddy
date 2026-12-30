@@ -163,6 +163,8 @@ data class MatchScore(
                 ServiceState(server, box, playerIn(server, box), playerIn(server.other, box))
             }
         }
+    /** Something has been scored, and the match isn't over. */
+    val underWay: Boolean get() = !finished && (finishedSets.isNotEmpty() || pointsA > 0 || pointsB > 0)
     val setsA: Int get() = finishedSets.count { it.winner == Side.A }
     val setsB: Int get() = finishedSets.count { it.winner == Side.B }
     val currentSetNumber: Int get() = finishedSets.size + 1
