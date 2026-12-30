@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -76,7 +77,7 @@ internal fun WeeklyGoalRow(goal: WeeklyGoal) {
     // Grows with the text, up to what seven of them leave room for on a small phone.
     val circle = (28.dp * LocalDensity.current.fontScale).coerceIn(28.dp, 36.dp)
     FlowRow(
-        Modifier.clearAndSetSemantics { contentDescription = goal.spoken },
+        Modifier.padding(vertical = 2.dp).clearAndSetSemantics { contentDescription = goal.spoken },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically

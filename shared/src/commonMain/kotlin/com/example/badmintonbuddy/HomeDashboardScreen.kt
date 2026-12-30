@@ -153,7 +153,7 @@ private fun TodayCards(
             TodaysSession.QuickStart -> MainCard(QUICK_START, quickStart, Icons.Default.PlayArrow, onClick = onQuickStartDrill)
             is TodaysSession.SlowestCorner -> MainCard(
                 title = "Train ${cornerNaming().name(session.corner)}",
-                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average. ${QUICK_START_DRILL.targetReps} reps, with extra calls there.",
+                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
                 icon = Icons.Default.PlayArrow,
                 overline = TODAYS_SESSION
             ) { onTrainCorner(session.corner, session.paceSeconds) }

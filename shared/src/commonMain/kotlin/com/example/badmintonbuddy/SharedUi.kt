@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -66,7 +67,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -74,16 +74,13 @@ import androidx.compose.ui.unit.dp
 // steppers are in Steppers.kt, switch rows in SwitchRow.kt. All colours come from the theme (Theme.kt).
 
 /**
- * The app's single back button style: a filled primary button with a back arrow and a "Back" label.
- * Colours come from the theme, so it is green normally, adapts in dark mode, and is yellow-on-black in
- * high contrast. The arrow is decorative; the text names the button for screen readers (avoids TalkBack
- * reading "Back, Back").
+ * The app's one back button: a plain arrow, so a screen's own action stays its strongest colour. Moved out by
+ * the button's own margin, so the arrow lines up with what is below it.
  */
 @Composable
-fun AppBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Button(onClick = onClick, modifier = modifier) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-        Text("Back", Modifier.padding(start = 8.dp), maxLines = 1, overflow = TextOverflow.Clip)
+internal fun AppBackButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.offset(x = (-12).dp)) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
     }
 }
 
@@ -95,8 +92,9 @@ internal fun ScreenHeader(
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.headlineSmall
 ) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppBackButton(onClick = onBack)
+    // Less than nothing, because the button is drawn 12 dp to the left of its place.
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        AppBackButton(onBack)
         Text(title, Modifier.semantics { heading() }, style = style, fontWeight = FontWeight.Bold)
     }
 }

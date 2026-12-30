@@ -96,7 +96,7 @@ internal fun PatternBuilderScreen(target: PatternBuilderTarget, onBack: () -> Un
     val current = draft
     if (current == null) {
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AppBackButton(onClick = onBack)
+            AppBackButton(onBack)
             if (missing) Text("This pattern no longer exists.")
         }
     } else {
