@@ -111,10 +111,11 @@ These checks are a checklist for the presentation device; they have not all been
 **Footwork and sensors**
 - [ ] Rotate while a drill is active. Confirm the active target, court map, start/stop control, and scroll area remain reachable; check that no content sits behind the system bars.
 - [ ] Do a fast lunge or sprint during a drill: the top speed can now read above 8 m/s (the cap is 20 m/s).
-- [ ] Run a drill and stand still for a few cues in the middle: the completion average matches the moves you made and isn't pulled down by the still cues. A drill where you never move shows no speed figures (not 0.0 m/s) in the dialog, Training History and Home.
+- [ ] Run a drill and stand still for a few cues in the middle: the completion average matches the moves you made and isn't pulled down by the still cues. A drill where you never move shows no average or top speed (not 0.0 m/s) in the summary, Training History and Home.
 - [ ] Run a drill on a phone and move: the pulse dot and move count update, and "Speed now (est.)" rises during each lunge and drops back to 0.0 when you stand still. During rest the speed readout is hidden.
-- [ ] Finish a rep-goal drill: the dialog appears one interval after the final cue (so the last move is measured). It shows average and top speed, and "View figures by direction" lists each direction used, with moves, average and top speed; a direction you didn't move for shows 0 moves and 0.0 m/s. With fake cues on, totals only count true cues.
-- [ ] On an emulator or device without an accelerometer, confirm the drill runs normally and the completion dialog has no speed section.
+- [ ] Finish a rep-goal drill: its summary opens one interval after the final cue (so the last move is measured). One result leads, such as "Fastest average this month", with reps, active time, average and top speed under it. "By direction" lists each direction used, with moves, average and top speed; a direction you didn't move for shows 0 moves and 0.0 m/s. With fake cues on, totals only count true cues.
+- [ ] On the summary, tap around the page: nothing closes it. **Go again** starts the same drill with its countdown. **Done** and Back both return to setup, and the share icon opens the result card. Finish a drill with the app in the background and reopen it: the summary is there.
+- [ ] On an emulator or device without an accelerometer, confirm the drill runs normally and the summary has no speeds and no "By direction" card.
 - [ ] Turn audio cues off and verify a drill remains visual and haptic without audio.
 - [ ] Finish a drill, restart the app, and confirm progress remains in Training History.
 - [ ] End a 3-set drill during its second set, and an **Endless** drill after a minute: both show the summary and are in Training History, with the reps done. The first one's details say "ended early". A drill ended during its countdown isn't saved. Repeat with End on the notification, and by swiping the app away.
@@ -189,9 +190,9 @@ Tried on an Android 11 emulator with uploaded 30 and 60 fps test clips: frame st
 Run on an API 37 emulator (17 December 2026), by system state rather than by ear: 28 spoken clips rendered; calls kept their 2 s pace with the screen off and the phone forced into deep idle; audio focus was requested and released around each call; Pause released the wake lock and Resume took it back; End and removing the app's task released the wake lock and service; group mode left the sensor off; the pace warning appeared at 0.6 s; Numbers kept a 0.6 s pace. Sound quality, music dipping, Bluetooth, TalkBack and real movement sensing still need a phone.
 
 **Reaction times and Smart mode** (not yet fully run on a phone)
-- [ ] Turn on the three left corners and Middle-Right, and move only for the left ones: Middle-Right shows 0 moves (or far fewer than the left corners) in "View figures by direction" and in session details. Run one without moving at all: every direction is listed with 0 moves.
+- [ ] Turn on the three left corners and Middle-Right, and move only for the left ones: Middle-Right shows 0 moves (or far fewer than the left corners) under "By direction" in the summary and in session details. Run one without moving at all: every direction is listed with 0 moves.
 - [ ] Install over the previous build: old drills are still there, and their details say "Not measured" under Reactions.
-- [ ] Phone in a snug pocket, 3 s pace, all 6 corners, standing still before each call. React slowly to one corner on purpose: its reaction time in the summary ("View figures by direction") and in session details is clearly the longest.
+- [ ] Phone in a snug pocket, 3 s pace, all 6 corners, standing still before each call. React slowly to one corner on purpose: its reaction time under "By direction" in the summary and in session details is clearly the longest.
 - [ ] Repeat with **Corner names**: times are similar to Beep mode, not much longer.
 - [ ] Turn on fake cues with **Show which are fake** off: you can't tell a fake from the arrow's colour, the corner, the rep count or the progress bar until the real call comes. Turn it on: fakes are red with a question mark.
 - [ ] Turn on fake cues and move on some fakes on purpose: "Fake cues: fooled … of …" counts them. Stand still for a few real calls: they count as missed.
@@ -429,8 +430,8 @@ possible, with a real `YOUTUBE_API_KEY`.
       nothing is under the status bar or camera cutout.
 - [ ] Home: every card opens its screen; Quick Start starts a drill.
 - [ ] Footwork: start a drill with spoken calls and the split-step tick; group mode; lock the screen (pocket
-      mode): calls continue and the notification's Pause and End work; finish a drill and the completion
-      dialog shows movement stats; save, load and delete a preset; focus-corner drill from Progress.
+      mode): calls continue and the notification's Pause and End work; finish a drill and its summary
+      shows movement stats; save, load and delete a preset; focus-corner drill from Progress.
 - [ ] Scorekeeping: singles and doubles in 3×15, 3×21 and Custom; interval and change-ends prompts; undo;
       switch server; voice scoring (grant mic, "Point to …", "Undo", "What's the score?", "Stop
       listening"). The match appears in Match History; edit scores; head-to-head.

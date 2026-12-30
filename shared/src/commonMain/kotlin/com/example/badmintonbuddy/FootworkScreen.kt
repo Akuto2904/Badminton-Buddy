@@ -10,17 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,7 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 private enum class SetupSheet { SAVED, PATTERNS, CALLS }
 
 /**
- * The Footwork tab: set up a drill, or follow the one that is running. Backed by [FootworkViewModel], a
+ * The Footwork tab: set up a drill, follow the one that is running, or read how the last one went. Backed by [FootworkViewModel], a
  * thin adapter over the app-wide [DrillSessionController].
  *
  * Setup reads top to bottom as the drill does: where to go ([CornerPickerCard] or [PatternCard]), how
@@ -80,8 +76,9 @@ fun FootworkScreen(
         }
     }
 
-    if (session.isDrillActive) {
-        ActiveDrillFullScreen(
+    val finished = session.finished
+    when {
+        session.isDrillActive -> ActiveDrillFullScreen(
             session = session,
             config = config,
             cueNotice = cueNotice,
@@ -89,11 +86,9 @@ fun FootworkScreen(
             onEnd = viewModel::endDrill,
             onSkipRest = viewModel::skipRest
         )
-    } else {
-        FootworkSetup(viewModel, config, cueNotice, onOpen)
+        finished != null -> DrillSummaryScreen(finished, onDone = viewModel::closeSummary, onGoAgain = viewModel::goAgain)
+        else -> FootworkSetup(viewModel, config, cueNotice, onOpen)
     }
-
-    session.finished?.let { DrillCompleteDialog(it, viewModel::closeSummary) }
 }
 
 @Composable
@@ -252,50 +247,4 @@ private fun StartDrillBar(config: DrillConfig, onStart: () -> Unit) {
             detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
-}
-
-/** Shown once every set is done. */
-@Composable
-private fun DrillCompleteDialog(drill: FinishedDrill, onDismiss: () -> Unit) {
-    val config = drill.config
-    val extras = drill.extras
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Workout Complete!",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleLarge
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("Excellent work completing your footwork session!")
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                Text("Total sets: ${drill.setsPlayed}")
-                Text("Total reps completed: ${drill.totalReps}")
-                Text("Active time: ${SessionMetrics.formatDuration(extras.activeSeconds)}")
-                if (extras.sensorActive) {
-                    Text("Movement pulses detected: ${extras.movementPulses}")
-                    Text("Movement rate: ${SessionMetrics.formatRate(drill.movesPerMinute)}")
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    SpeedSummarySection(extras.speed, extras.reactions, config.activeDirections)
-                }
-                ReactionSummarySection(extras.reactions, drill.reactionExclusion)
-                Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
-                if (config.goalMode == DrillGoalMode.TIME) {
-                    Text("Time per set: ${formatDuration(config.targetDurationSeconds)}")
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Finish")
-            }
-        },
-        dismissButton = { ShareFinishedDrillButton(drill) }
-    )
 }

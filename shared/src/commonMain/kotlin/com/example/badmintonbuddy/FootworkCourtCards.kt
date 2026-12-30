@@ -226,6 +226,3 @@ private fun PatternZone(name: String, order: String, modifier: Modifier) {
         }
     }
 }
-
-/** Lets a corner's name wrap after its hyphen: with large text "Front-Right" would otherwise split mid-word. */
-private fun wrappable(name: String) = name.replace("-", "-\u200B")

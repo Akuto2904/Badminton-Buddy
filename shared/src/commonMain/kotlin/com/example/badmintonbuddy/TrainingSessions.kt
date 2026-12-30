@@ -151,7 +151,9 @@ data class TrainingSessionDetail(
                 zonesCount = row.zonesCount.toInt(),
                 hasDetails = detailed,
                 activeSeconds = row.activeSeconds.takeIf { detailed },
-                goalDescription = if (detailed) goalDescription(row) else null,
+                goalDescription = if (detailed) {
+                    goalText(row.goalMode, row.targetReps.toInt(), row.targetDurationSeconds.toInt())
+                } else null,
                 directions = CourtDirection.decode(row.directionsCsv),
                 fakeCuesEnabled = (row.fakeCuesEnabled != 0L).takeIf { detailed },
                 sensorActive = sensor.takeIf { detailed },
@@ -188,11 +190,12 @@ data class TrainingSessionDetail(
                 fakesFooled = count(row.fakesFooled)
             )
         }
-
-        private fun goalDescription(row: DrillHistory): String = when (row.goalMode) {
-            DrillGoalMode.REPS.displayName -> "${row.targetReps} reps per set"
-            DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(row.targetDurationSeconds)} per set"
-            else -> "Endless (no limit)"
-        }
     }
+}
+
+/** What a drill was aiming for, such as "20 reps per set". [goalMode] is a [DrillGoalMode.displayName], as stored. */
+internal fun goalText(goalMode: String, targetReps: Int, targetSeconds: Int): String = when (goalMode) {
+    DrillGoalMode.REPS.displayName -> "$targetReps reps per set"
+    DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(targetSeconds.toLong())} per set"
+    else -> "Endless (no limit)"
 }

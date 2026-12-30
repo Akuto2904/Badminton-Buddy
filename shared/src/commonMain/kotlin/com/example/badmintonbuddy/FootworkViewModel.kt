@@ -129,7 +129,7 @@ class FootworkViewModel(
     }
     fun togglePause() = controller.togglePause()
     fun endDrill() = controller.endDrill()
-    fun onBackDuringDrill() = controller.onBackDuringDrill()
+    fun onBack() = controller.onBack()
     fun skipRest() = controller.skipRest()
 
     /** "Spoken calls couldn't be prepared"; null when there is nothing to say. */
@@ -190,6 +190,7 @@ class FootworkViewModel(
     }
 
     fun closeSummary() = controller.closeSummary()
+    fun goAgain() = controller.goAgain()
 
     fun setInterval(seconds: Float) { controller.updateConfig { it.copy(intervalSeconds = seconds) } }
     fun setGoalMode(mode: DrillGoalMode) { controller.updateConfig { it.copy(goalMode = mode) } }

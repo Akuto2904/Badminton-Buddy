@@ -33,12 +33,17 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /**
  * Full-screen cue shown while a drill runs, sized to read from across the court: a huge rotating arrow
@@ -234,6 +240,66 @@ internal fun ActiveDrillFullScreen(
                     Spacer(Modifier.width(8.dp))
                     Text("End")
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Live readout of the accelerometer: estimated current movement speed plus a pulse dot that briefly
+ * swells on each detected movement burst.
+ */
+@Composable
+private fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpeedMs: Float) {
+    var flash by remember { mutableStateOf(false) }
+    LaunchedEffect(pulses) {
+        if (pulses > 0) {
+            flash = true
+            delay(150L)
+            flash = false
+        }
+    }
+    val dotScale by animateFloatAsState(
+        targetValue = if (flash) 1.6f else 1f,
+        animationSpec = tween(durationMillis = 120)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                val moves = counted(pulses, "movement")
+                contentDescription = if (isResting) "Movement sensor paused during rest, $moves detected"
+                else "Current speed ${formatSpeed(currentSpeedMs)}, $moves detected"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .scale(dotScale)
+                .clip(CircleShape)
+                .background(
+                    if (isResting) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                )
+        )
+        MutedText(
+            text = (if (isResting) "Movement sensor paused during rest" else "Movement sensor") + " • ${counted(pulses, "move")}",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium
+        )
+        if (!isResting) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    formatSpeed(currentSpeedMs),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                MutedText(
+                    "Speed now (est.)",
+                    style = MaterialTheme.typography.labelSmall
+                )
             }
         }
     }

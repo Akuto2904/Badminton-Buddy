@@ -26,6 +26,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Small capitals label above a group | `SectionLabel("RECENT ACTIVITY")` | `SharedUi.kt` |
 | Card with a heading, with or without an icon | `TitledCard(title, icon) { … }` | `SharedUi.kt` |
 | Card title with a button beside it (under it at large text) | `CardHeader(title, detail) { … }` | `SharedUi.kt` |
+| Card of facts, name on the left and value on the right | `FactsCard(title, facts, note)` | `SharedUi.kt` |
 | Group that opens when tapped and shows its value while closed | `ExpandableCard(title, summary, icon) { … }` | `SharedUi.kt` |
 | Rows that open something, together on one card | `RowsCard(rows) { LinkRow(…) }` | `SharedUi.kt` |
 | Row that picks something, with less common actions behind "⋮" | `PickRow(…)` | `SharedUi.kt` |
@@ -63,11 +64,11 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Start-up, tabs, Back and opening sub-screens | `App.kt`; `backDestinationFor` in `PracticeClips.kt` |
 | Home, Profile, Settings | `HomeDashboardScreen.kt`, `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
 | Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |
-| Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt` |
+| Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt`; the summary's one result is chosen by `DrillHeadline.kt` |
 | Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |
 | Speed and reactions | `MovementSensor.kt`, `MovementSpeed.kt`, `ReactionTime.kt` |
 | Patterns and sharing drills | `DrillPatterns.kt`, `PatternBuilderScreen.kt`, `DrillShare.kt`, `DrillShareScreens.kt` |
-| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
+| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `SessionFigures.kt` (the cards it shares with the summary), `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
 | Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
 | Form videos | `PracticeClips*.kt`, `ClipReview*.kt`, `ClipCompareScreen.kt`, `PairedPlayback.kt` |
 | Backup | `AutoBackup.kt`, `BackupModels.kt`, `BackupRows.kt`, `BackupRestore.kt` |

@@ -394,9 +394,9 @@ class DrillSessionControllerTest {
         val h = Harness(this)
         h.start(reps3)
         assertTrue(h.sensorOn)
-        h.controller.onBackDuringDrill()
+        h.controller.onBack()
         assertTrue(h.session.isPaused)
-        h.controller.onBackDuringDrill()
+        h.controller.onBack()
         h.advance(1_000)
         assertFalse(h.session.isDrillActive)
         assertFalse(h.sensorOn)
@@ -427,6 +427,34 @@ class DrillSessionControllerTest {
 
         h.controller.closeSummary()
         assertNull(h.session.finished)
+    }
+
+    @Test
+    fun goAgainRepeatsTheDrillThatJustEnded() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        h.advance(20_000)
+        h.controller.goAgain()
+        h.advance(1_000)
+        assertTrue(h.session.isDrillActive)
+        assertNull(h.session.finished, "the summary gives way to the drill")
+        h.advance(20_000)
+        assertEquals(listOf(3, 3), h.saved)
+        assertEquals(reps3, h.result.config)
+    }
+
+    @Test
+    fun backClosesTheSummary() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        h.advance(20_000)
+        assertNotNull(h.session.finished)
+        h.controller.onBack()
+        h.advance(1_000)
+        assertNull(h.session.finished)
+        assertFalse(h.session.isDrillActive)
+        h.controller.goAgain()
+        assertFalse(h.session.isDrillActive, "there is no drill to repeat")
     }
 
     @Test
@@ -464,9 +492,9 @@ class DrillSessionControllerTest {
         val h = Harness(this)
         h.start(reps3)
         h.advance(3_000)
-        h.controller.onBackDuringDrill()
+        h.controller.onBack()
         h.advance(3_600_000)
-        h.controller.onBackDuringDrill()
+        h.controller.onBack()
         h.advance(1_000)
         val drill = h.savedDrills.single()
         assertEquals(3_000L, drill.finishedAtMillis, "an hour in a bag isn't training")

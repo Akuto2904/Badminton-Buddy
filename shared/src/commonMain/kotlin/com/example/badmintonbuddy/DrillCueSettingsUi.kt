@@ -180,6 +180,9 @@ internal fun cornerNaming(): CornerNaming {
     return cues.naming
 }
 
+/** Lets a corner's name wrap after its hyphen: in a narrow place "Front-Right" would otherwise split mid-word. */
+internal fun wrappable(name: String) = name.replace("-", "-\u200B")
+
 @Composable
 private fun GroupModeSwitch(cues: DrillCueSettings) {
     LabelledSwitch("Group mode", "For a phone on a stand or a speaker: a bigger arrow and call, with the movement sensor and speed figures off.", cues.groupMode) { on ->

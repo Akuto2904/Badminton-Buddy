@@ -158,6 +158,13 @@ class DrillSessionController internal constructor(
         if (uiState.session.isDrillActive) endDrill() else startDrill()
     }
 
+    /** The drill that just ended once more, from its summary. */
+    fun goAgain() {
+        val last = uiState.session.finished ?: return
+        updateConfig { last.config }
+        startDrill()
+    }
+
     /** One-tap Home shortcut: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
     fun startQuickDrill() {
         if (uiState.session.isDrillActive) return
@@ -285,9 +292,14 @@ class DrillSessionController internal constructor(
         }
     }
 
-    /** System Back during a drill: first press pauses, a second press (while paused) ends the drill. */
-    fun onBackDuringDrill() {
-        if (uiState.session.isPaused) endDrill() else pauseDrill()
+    /** System Back: pauses a running drill, ends a paused one, and closes the summary of one that is over. */
+    fun onBack() {
+        val session = uiState.session
+        when {
+            !session.isDrillActive -> closeSummary()
+            session.isPaused -> endDrill()
+            else -> pauseDrill()
+        }
     }
 
     private fun cancelJobs() {

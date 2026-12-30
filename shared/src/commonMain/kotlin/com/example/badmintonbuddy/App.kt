@@ -33,8 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -104,35 +106,37 @@ fun App(youtubeApiKey: String = "") {
                 LaunchedEffect(
                     drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled, drillCues.callShots, drillCues.cornerLabels
                 ) { footworkViewModel.preloadCues() }
-                // The drill outlives the activity: reopening the app mid-drill goes straight to it.
+                // A drill has the whole screen from its start until its summary is closed. Derived, because the
+                // session changes several times a second while a drill runs.
+                val drillOnScreen by remember(footworkViewModel) {
+                    derivedStateOf { footworkViewModel.uiState.session.let { it.isDrillActive || it.finished != null } }
+                }
+                // The drill outlives the activity: reopening the app goes straight to it, or to its summary.
                 LaunchedEffect(Unit) {
-                    if (footworkViewModel.uiState.session.isDrillActive) {
+                    if (drillOnScreen) {
                         destination = null
                         selectedTabIndex = FOOTWORK_TAB
                     }
                 }
-                val drillRunning = destination == null && selectedTabIndex == FOOTWORK_TAB &&
-                    footworkViewModel.uiState.session.isDrillActive
-                // System Back: sub-screen → its parent; running drill → pause, then end; other tab → Home.
-                // Only Back on the Home tab root exits the app.
+                val fullScreen = destination == null && selectedTabIndex == FOOTWORK_TAB && drillOnScreen
+                // System Back: sub-screen → its parent; running drill → pause, then end; its summary → setup;
+                // other tab → Home. Only Back on the Home tab root exits the app.
                 NavigationBackHandler(
                     state = rememberNavigationEventState(NavigationEventInfo.None),
-                    isBackEnabled = destination != null || drillRunning || selectedTabIndex != HOME_TAB,
+                    isBackEnabled = destination != null || selectedTabIndex != HOME_TAB,
                     onBackCompleted = {
                         when {
                             // Match History returns to wherever it was opened from (Scorekeeping, Home or Profile).
                             destination == MATCH_HISTORY_DESTINATION -> destination = matchHistoryReturn
                             destination != null -> destination = backDestinationFor(destination)
-                            selectedTabIndex == FOOTWORK_TAB && footworkViewModel.uiState.session.isDrillActive ->
-                                footworkViewModel.onBackDuringDrill()
+                            fullScreen -> footworkViewModel.onBack()
                             else -> selectedTabIndex = HOME_TAB
                         }
                     }
                 )
                 Scaffold(
                     bottomBar = {
-                        // Hidden during sub-screens and while a drill runs full-screen.
-                        if (destination == null && !drillRunning) {
+                        if (destination == null && !fullScreen) {
                             BottomNavigationBar(
                                 selectedIndex = selectedTabIndex,
                                 onTabSelected = { selectedTabIndex = it }

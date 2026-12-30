@@ -490,6 +490,34 @@ internal fun StatRow(stats: List<Pair<String, String>>) {
     }
 }
 
+/** A titled card of facts, one per line: what it is on the left, its value on the right. A [note] can follow. */
+@Composable
+internal fun FactsCard(title: String, facts: List<Pair<String, String>>, note: String? = null) {
+    TitledCard(title, spacing = 8.dp) {
+        facts.forEachIndexed { index, (label, value) ->
+            if (index > 0) HorizontalDivider()
+            Row(
+                Modifier.fillMaxWidth().semantics(mergeDescendants = true) { },
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MutedText(label, Modifier.weight(1f))
+                Text(
+                    value,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+        note?.let { CardNote(it) }
+    }
+}
+
+/** Small print at the bottom of a card. */
+@Composable
+internal fun CardNote(text: String) = MutedText(text, Modifier.padding(top = 4.dp), MaterialTheme.typography.bodySmall)
+
 /** The "›" at the end of a row that opens something. Decorative, so TalkBack skips it. */
 @Composable
 internal fun Chevron(style: TextStyle = MaterialTheme.typography.headlineSmall) {
