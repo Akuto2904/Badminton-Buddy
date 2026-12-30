@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +56,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -136,21 +134,12 @@ internal fun FittedVideo(
     }
 }
 
+/** A titled group of video tools. */
 @Composable
-internal fun ControlSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            content()
-        }
-    }
-}
+internal fun ControlSection(title: String, content: @Composable ColumnScope.() -> Unit) =
+    TitledCard(title, spacing = 10.dp, content = content)
 
+/** Buttons side by side, wrapping onto more lines when they do not fit. */
 @Composable
 internal fun ControlRow(content: @Composable () -> Unit) {
     FlowRow(
@@ -214,6 +203,7 @@ internal fun ChoiceButton(
     }
 }
 
+/** A label and switch as one large touch target. */
 @Composable
 internal fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
@@ -242,6 +232,7 @@ internal fun TransportRow(playing: Boolean, enabled: Boolean, onPlayPause: () ->
     }
 }
 
+/** One button per playback speed. */
 @Composable
 internal fun SpeedPicker(speed: ClipSpeed, onSpeed: (ClipSpeed) -> Unit) {
     // A live region, so TalkBack says the new speed when it changes.
@@ -320,10 +311,8 @@ internal fun FineScrubStrip(
     val line = MaterialTheme.colorScheme.onSurfaceVariant
     val marker = MaterialTheme.colorScheme.primary
     Column(Modifier.clearAndSetSemantics {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            "Fine scrub: drag right to go forward, left to go back. One notch is one frame.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        MutedText(
+            "Fine scrub: drag right to go forward, left to go back. One notch is one frame."
         )
         Canvas(
             Modifier.fillMaxWidth().height(CONTROL_HEIGHT)

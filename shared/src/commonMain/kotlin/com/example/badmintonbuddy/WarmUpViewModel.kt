@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The chosen routine and its exercise timer. */
 class WarmUpViewModel : ViewModel() {
     var phase by mutableStateOf(RoutinePhase.WARM_UP)
         private set

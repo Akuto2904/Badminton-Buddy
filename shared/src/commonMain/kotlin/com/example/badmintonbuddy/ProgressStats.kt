@@ -3,21 +3,7 @@ package com.example.badmintonbuddy
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * The local UTC offset in force at a given instant. Taking the instant (rather than one fixed offset)
- * keeps sessions on the right local day and week across daylight-saving changes.
- */
-fun interface UtcOffsetAt {
-    fun offsetMillis(utcMillis: Long): Long
-
-    companion object {
-        fun fixed(offsetMillis: Long) = UtcOffsetAt { offsetMillis }
-
-        /** The device's time zone, including its past and future clock changes. */
-        val device: UtcOffsetAt = UtcOffsetAt { localUtcOffsetMillisAt(it) }
-    }
-}
-
+/** The time ranges Progress can show. */
 enum class ProgressRange(val label: String, val weeks: Int?, val phrase: String) {
     LAST_4_WEEKS("4 weeks", 4, "last 4 weeks"),
     LAST_12_WEEKS("12 weeks", 12, "last 12 weeks"),
@@ -27,45 +13,6 @@ enum class ProgressRange(val label: String, val weeks: Int?, val phrase: String)
         val DEFAULT = LAST_12_WEEKS
         fun fromName(name: String?): ProgressRange = entries.firstOrNull { it.name == name } ?: DEFAULT
     }
-}
-
-data class CivilDate(val year: Int, val month: Int, val day: Int)
-
-/** Local calendar maths on epoch days (days since 1970-01-01 in local time). */
-object LocalDays {
-    const val DAY_MILLIS = 86_400_000L
-    private val MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-
-    fun epochDay(utcMillis: Long, tz: UtcOffsetAt): Long =
-        (utcMillis + tz.offsetMillis(utcMillis)).floorDiv(DAY_MILLIS)
-
-    /** The Monday of [epochDay]'s week (1970-01-01 was a Thursday). */
-    fun mondayOf(epochDay: Long): Long = epochDay - (epochDay + 3).mod(7L)
-
-    /** UTC instant of local midnight starting [epochDay]. */
-    fun startOfDayUtc(epochDay: Long, tz: UtcOffsetAt): Long {
-        val local = epochDay * DAY_MILLIS
-        return local - tz.offsetMillis(local - tz.offsetMillis(local))
-    }
-
-    /** Proleptic Gregorian date for an epoch day (H. Hinnant's civil_from_days). */
-    fun civil(epochDay: Long): CivilDate {
-        val z = epochDay + 719_468
-        val era = z.floorDiv(146_097L)
-        val doe = z - era * 146_097
-        val yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        val mp = (5 * doy + 2) / 153
-        val day = (doy - (153 * mp + 2) / 5 + 1).toInt()
-        val month = (if (mp < 10) mp + 3 else mp - 9).toInt()
-        val year = (yoe + era * 400 + if (month <= 2) 1 else 0).toInt()
-        return CivilDate(year, month, day)
-    }
-
-    /** "3 Nov". */
-    fun dayMonth(epochDay: Long): String = civil(epochDay).let { "${it.day} ${MONTHS[it.month - 1]}" }
-
-    fun monthYear(year: Int, month: Int): String = "${MONTHS[month - 1]} $year"
 }
 
 data class SpeedWeek(
@@ -144,6 +91,7 @@ data class Headline(
     val previousSessions: Int
 )
 
+/** Everything the Progress screen shows, worked out by [ProgressStats.report]. */
 data class ProgressReport(
     val range: ProgressRange,
     val todayEpochDay: Long,
@@ -417,19 +365,17 @@ object ProgressStats {
         val deltaTenths = ((recentAverage - previousAverage) * 10f).roundToInt()
         val suffix = "compared with the previous $HEADLINE_WEEKS weeks"
         val text = when {
-            deltaTenths > 0 -> "Average speed up ${tenths(deltaTenths)} m/s $suffix"
-            deltaTenths < 0 -> "Average speed down ${tenths(-deltaTenths)} m/s $suffix"
+            deltaTenths > 0 -> "Average speed up ${formatTenths(deltaTenths)} m/s $suffix"
+            deltaTenths < 0 -> "Average speed down ${formatTenths(-deltaTenths)} m/s $suffix"
             else -> "Average speed steady at ${oneDecimal(recentAverage)} m/s $suffix"
         }
         return Headline(text, recentAverage, previousAverage, recent.size, previous.size)
     }
 
     fun oneDecimal(value: Float): String {
-        val t = (abs(value) * 10f).roundToInt()
-        return (if (value < 0f && t != 0) "-" else "") + tenths(t)
+        val tenths = (abs(value) * 10f).roundToInt()
+        return formatTenths(if (value < 0f) -tenths else tenths)
     }
-
-    private fun tenths(t: Int) = "${t / 10}.${t % 10}"
 }
 
 /** Plain-language chart summaries (TalkBack) and empty-state messages. */

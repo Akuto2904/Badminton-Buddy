@@ -14,7 +14,6 @@ actual object PracticeClipStore {
     actual suspend fun saveReview(id: String, review: ClipReview) = Unit
     actual suspend fun delete(id: String) = Unit
     actual suspend fun deleteAll() = Unit
-    actual fun formatDate(millis: Long): String = PracticeClipRules.formatUtcDate(millis)
 }
 
 @Composable

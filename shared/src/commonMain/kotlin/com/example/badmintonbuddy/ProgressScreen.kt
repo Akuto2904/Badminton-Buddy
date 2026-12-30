@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -46,14 +45,11 @@ fun ProgressScreen(
     /** Starts a focus drill on the corner at the given pace (seconds per move). */
     onTrainCorner: (CourtDirection, Float) -> Unit
 ) {
-    val repository = DatabaseProvider.repository
     val range by SettingsRepository.progressRange.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
     val tz = UtcOffsetAt.device
     val fromMillis = remember(range) { ProgressStats.loadFromMillis(range, currentTimeMillis(), tz) }
-    val data by remember(repository, fromMillis) {
-        repository?.observeProgressData(fromMillis) ?: flowOf(ProgressData(emptyList(), emptyList(), emptyList(), null))
-    }.collectAsState(initial = null)
+    val data by rememberStored(null, fromMillis, whenClosed = ProgressData(emptyList(), emptyList(), emptyList(), null)) { observeProgressData(fromMillis) }
     val report by produceState<ProgressReport?>(null, data, range, playerName) {
         val loaded = data
         value = if (loaded == null) null else withContext(Dispatchers.Default) {
@@ -67,15 +63,7 @@ fun ProgressScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppBackButton(onClick = onBack)
-                Text(
-                    "Your progress",
-                    modifier = Modifier.padding(start = 12.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            ScreenHeader("Your progress", onBack)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -117,15 +105,7 @@ fun ProgressScreen(
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text.uppercase(),
-        modifier = Modifier.semantics { heading() },
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        fontWeight = FontWeight.Bold
-    )
-}
+private fun SectionTitle(text: String) = SectionLabel(text.uppercase(), Modifier.semantics { heading() })
 
 @Composable
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
@@ -138,14 +118,9 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
 private fun HeadlineCard(headline: Headline?) {
     if (headline == null) {
-        EmptyState(
+        MutedText(
             "Your headline appears once you have ${ProgressStats.MIN_HEADLINE_SESSIONS} drills with the motion sensor on " +
                 "in the last 4 weeks and in the 4 weeks before."
         )
@@ -191,7 +166,7 @@ private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
 private fun Tile(title: String, value: String, detail: String, modifier: Modifier) {
     OutlinedCard(modifier.heightIn(min = 96.dp).semantics(mergeDescendants = true) { }) {
         Column(Modifier.padding(12.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            MutedText(title, style = MaterialTheme.typography.labelMedium)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(detail, style = MaterialTheme.typography.bodySmall)
         }
@@ -203,7 +178,7 @@ private fun SpeedSection(report: ProgressReport) {
     SectionCard("Average speed") {
         val points = report.speed.count { it.averageMs != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
-            EmptyState(ProgressText.emptyTrend(points, "speed trend"))
+            MutedText(ProgressText.emptyTrend(points, "speed trend"))
             return@SectionCard
         }
         TrendLineChart(
@@ -232,7 +207,7 @@ private fun RateSection(report: ProgressReport) {
     SectionCard("Moves per minute") {
         val points = report.rate.count { it.movesPerMinute != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
-            EmptyState(ProgressText.emptyTrend(points, "moves-per-minute trend"))
+            MutedText(ProgressText.emptyTrend(points, "moves-per-minute trend"))
             return@SectionCard
         }
         TrendLineChart(
@@ -254,7 +229,7 @@ private fun ReactionSection(report: ProgressReport) {
     SectionCard("Reaction time (est.)") {
         val points = report.reaction.count { it.medianMs != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
-            EmptyState(ProgressText.emptyTrend(points, "reaction-time trend"))
+            MutedText(ProgressText.emptyTrend(points, "reaction-time trend"))
         } else {
             TrendLineChart(
                 xLabels = report.reaction.map { it.label },
@@ -270,11 +245,10 @@ private fun ReactionSection(report: ProgressReport) {
                 toggleKey = "reaction-table"
             )
         }
-        Text(
+        MutedText(
             "Estimated by your phone's motion sensor; lower is quicker. $PHONE_PLACEMENT_TIP " +
                 "Drills with Bluetooth sound or in group mode aren't included.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall
         )
     }
 }
@@ -284,7 +258,7 @@ private fun CornerSection(report: ProgressReport, onTrain: (CourtDirection) -> U
     val comparison = report.corners
     SectionCard("Corner speeds") {
         if (comparison.corners.all { it.averageMs == null }) {
-            EmptyState("Do drills with the motion sensor on to compare your speed to each corner.")
+            MutedText("Do drills with the motion sensor on to compare your speed to each corner.")
             return@SectionCard
         }
         val weakest = comparison.weakest
@@ -305,10 +279,9 @@ private fun CornerSection(report: ProgressReport, onTrain: (CourtDirection) -> U
             Button(onClick = { onTrain(weakest) }, modifier = Modifier.fillMaxWidth()) {
                 Text("Train this corner (${naming.name(weakest)})")
             }
-            Text(
+            MutedText(
                 "Starts a drill to all six corners with about 40% of cues to ${naming.name(weakest)}, at your usual pace.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
         }
     }
@@ -319,7 +292,7 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
     SectionCard("Match results") {
         val name = playerName.trim()
         if (trends.countedMatches == 0) {
-            EmptyState(
+            MutedText(
                 if (name.isEmpty()) {
                     "Add your name in Profile & settings, then enter it as a player on the scoreboard to see your win rate."
                 } else {
@@ -348,7 +321,7 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
                 Text("vs ${it.opponent}: ${it.wins} won, ${it.losses} lost", style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            EmptyState("Opponent records appear after ${ProgressStats.MIN_OPPONENT_MATCHES} finished matches against the same opponent.")
+            MutedText("Opponent records appear after ${ProgressStats.MIN_OPPONENT_MATCHES} finished matches against the same opponent.")
         }
         val note = buildString {
             append("Counts finished matches where \"$name\" is one of the players, ${range.phrase}.")
@@ -358,7 +331,7 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
                 append(" included because your name isn't on exactly one side.")
             }
         }
-        Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MutedText(note, style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -367,12 +340,7 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
 fun ProgressHomeCard(headline: Headline?, currentStreakDays: Int, onOpen: () -> Unit) {
     Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "YOUR PROGRESS",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
+            SectionLabel("YOUR PROGRESS", color = MaterialTheme.colorScheme.primary)
             Text(
                 when {
                     headline != null -> headline.text

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
+/** First launch: an optional name and a skill level, passed to [onComplete] in that order. */
 @Composable
 fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
     var step by rememberSaveable { mutableStateOf(0) }
@@ -46,7 +47,7 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp)
         ) {
-            Text("BADMINTON BUDDY", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            SectionLabel("BADMINTON BUDDY", color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(16.dp))
             Text(
                 if (step == 0) "Welcome to your next rally." else "How do you play?",
@@ -54,11 +55,10 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(8.dp))
-            Text(
+            MutedText(
                 if (step == 0) "Create a simple player profile to tailor your training and equipment advice."
                 else "Choose your current level. You can change it later in Profile settings.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(24.dp))
 

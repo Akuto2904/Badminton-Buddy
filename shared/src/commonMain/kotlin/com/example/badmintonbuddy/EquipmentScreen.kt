@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
@@ -62,7 +61,7 @@ fun EquipmentScreen(onBack: () -> Unit, initialSection: String = equipmentSectio
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     AppBackButton(onClick = onBack)
-                    Eyebrow("EQUIPMENT GUIDE", MaterialTheme.colorScheme.primary)
+                    SectionLabel("EQUIPMENT GUIDE", color = MaterialTheme.colorScheme.primary)
                 }
                 Text("Find your right fit.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             }
@@ -169,7 +168,7 @@ private fun FocusedRecommendationCard(
             }
             recommendation.keyPoint?.let { keyPoint ->
                 HorizontalDivider()
-                Text(keyPoint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MutedText(keyPoint)
             }
             ReadAloudButton(
                 controller = readAloud,
@@ -185,9 +184,7 @@ private class EquipmentBookmark(val saved: Boolean, val toggle: () -> Unit)
 @Composable
 private fun rememberEquipmentBookmark(section: String, skillLevel: String, advice: TailoredAdvice): EquipmentBookmark {
     val repository = DatabaseProvider.repository
-    val savedSections by remember(repository) {
-        repository?.observeSavedTrainingSections() ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    val savedSections by rememberStored(emptyList()) { observeSavedTrainingSections() }
     val scope = rememberCoroutineScope()
     val sectionId = equipmentBookmarkId(section, skillLevel)
     val isSaved = savedSections.any { it.sectionId == sectionId }
@@ -225,11 +222,6 @@ private fun Pill(text: String, container: Color, content: Color) {
             fontWeight = FontWeight.Bold
         )
     }
-}
-
-@Composable
-private fun Eyebrow(text: String, color: Color) {
-    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = color)
 }
 
 private fun sectionLabel(section: String): String = when (section) {

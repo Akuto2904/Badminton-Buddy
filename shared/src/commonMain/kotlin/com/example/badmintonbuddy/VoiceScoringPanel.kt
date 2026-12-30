@@ -139,15 +139,13 @@ fun VoiceScoringSection(
             ) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Voice scoring", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
+                    MutedText(
                         "Keep listening and score hands-free on this screen.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
-                    Text(
+                    MutedText(
                         "The screen stays on while voice scoring is on.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
                 Switch(checked = continuousOn, onCheckedChange = null, enabled = unavailable == null)
@@ -311,11 +309,10 @@ private fun VoiceHelpContent(names: PlayerNames, type: MatchType, onClose: () ->
             Text(heading, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             phrases.forEach { Text(it, style = MaterialTheme.typography.bodyLarge) }
         }
-        Text(
+        MutedText(
             "If a command isn't clear (no side, both sides, or a name on both teams) nothing changes, and the " +
                 "screen shows what was heard.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall
         )
         TextButton(onClick = onClose, modifier = Modifier.align(Alignment.End).padding(bottom = 16.dp)) { Text("Close") }
     }

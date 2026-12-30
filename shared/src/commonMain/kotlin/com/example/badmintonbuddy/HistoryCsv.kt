@@ -121,10 +121,7 @@ object HistoryCsv {
     /** 2.345 → "2.3"; locale-independent so the decimal point is always '.'. */
     fun oneDecimal(value: Double): String {
         if (value.isNaN() || value.isInfinite()) return ""
-        val tenths = (value * 10).roundToLong()
-        val sign = if (tenths < 0) "-" else ""
-        val abs = kotlin.math.abs(tenths)
-        return "$sign${abs / 10}.${abs % 10}"
+        return formatTenths((value * 10).roundToLong())
     }
 
     /** ISO-8601 local date-time from calendar fields (the platform supplies the time zone). */

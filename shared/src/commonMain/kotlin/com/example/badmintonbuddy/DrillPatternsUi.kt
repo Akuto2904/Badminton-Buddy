@@ -72,10 +72,9 @@ internal fun SelectedPatternCard(pattern: DrillPattern, onClear: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Pattern: ${pattern.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(patternStepsText(pattern.steps, naming), style = MaterialTheme.typography.bodyMedium)
-            Text(
+            MutedText(
                 "Plays in this order and loops, with the pace, sets and rests below. Corner choices and fake cues are for random drills only.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
             OutlinedButton(onClick = onClear) { Text("Back to random corners") }
         }
@@ -111,10 +110,8 @@ internal fun DrillPatternsCard(
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Drill patterns", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                "Set sequences instead of random corners.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            MutedText(
+                "Set sequences instead of random corners."
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { onOpen(PATTERN_NEW) }) { Text("Create pattern") }
@@ -159,10 +156,9 @@ private fun PatternRow(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(pattern.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
+                MutedText(
                     (if (pattern.steps.size == 1) "1 step" else "${pattern.steps.size} steps") + if (selected) " • Selected" else "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
             Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null)

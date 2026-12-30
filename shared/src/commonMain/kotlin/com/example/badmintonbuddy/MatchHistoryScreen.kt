@@ -11,16 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -29,7 +25,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,15 +44,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+/** Every saved match, or head-to-head records per opponent. */
 @Composable
 fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
-    val repository = DatabaseProvider.repository?.matches
-    val matches by remember(repository) {
-        repository?.observeAll() ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    val matches by rememberStored(emptyList()) { this.matches.observeAll() }
     val headToHead = remember(matches) { HeadToHead.summarize(matches) }
     var showHeadToHead by rememberSaveable { mutableStateOf(false) }
     var expandedPair by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,10 +68,8 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
         }
         if (matches.isEmpty()) {
             item {
-                Text(
-                    "No matches yet. Matches are saved automatically in Start Match after each completed set.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                MutedText(
+                    "No matches yet. Matches are saved automatically in Start Match after each completed set."
                 )
             }
         } else if (!showHeadToHead) {
@@ -104,16 +94,13 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
     }
 }
 
+/** One match: its sets, sharing, corrections, more sets, and delete. */
 @Composable
 fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () -> Unit) {
     val repository = DatabaseProvider.repository?.matches
     val loading = remember { Any() }
-    val state by remember(repository, matchId) {
-        repository?.observe(matchId) ?: flowOf(null)
-    }.collectAsState(initial = loading)
-    val allMatches by remember(repository) {
-        repository?.observeAll() ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    val state by rememberStored(loading, matchId, whenClosed = null) { this.matches.observe(matchId) }
+    val allMatches by rememberStored(emptyList()) { this.matches.observeAll() }
     val scoreboard = scorekeepingViewModel()
     val scope = rememberCoroutineScope()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
@@ -154,14 +141,13 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                     }
                 }
                 item {
-                    Text(
+                    MutedText(
                         if (match.completed) {
                             "Adding a set reopens this match on the scoreboard. The new set is added to this record, and the head-to-head updates when it finishes."
                         } else {
                             "Resume to keep scoring this match where it stopped."
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
@@ -206,14 +192,6 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
     }
 }
 
-@Composable
-private fun ScreenHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppBackButton(onClick = onBack)
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    }
-}
-
 /**
  * Corrects a finished match: each game's final score and the player names. Games are checked against
  * the match's own format as you type; the winner shown is recomputed from the corrected games.
@@ -247,10 +225,9 @@ private fun EditMatchDialog(
         title = { Text("Edit scores") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
+                MutedText(
                     "${match.config.formatSummary()}. Each game must have one winner and can't go past the cap.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodySmall
                 )
                 match.sets.indices.forEach { i ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -326,7 +303,7 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    PracticeClipStore.formatDate(match.updatedAtMillis),
+                    formatDateTime(match.updatedAtMillis),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
@@ -339,11 +316,10 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            Text(
+            MutedText(
                 "${match.config.matchType.label} • ${match.config.formatSummary()} • " +
                     match.sets.joinToString("  ") { "${it.pointsA}–${it.pointsB}" },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
             match.winner?.let {
                 Text("${match.label(it)} won", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
@@ -433,13 +409,12 @@ private fun HeadToHeadCard(record: HeadToHeadRecord, expanded: Boolean, onClick:
                     (if (record.inProgress > 0) " • ${record.inProgress} in progress" else ""),
                 style = MaterialTheme.typography.bodyMedium
             )
-            Text(
+            MutedText(
                 "Sets ${record.setsWonX}–${record.setsWonY} • Points ${record.pointsX}–${record.pointsY}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
             Text(
-                "Last played ${PracticeClipStore.formatDate(record.lastPlayedMillis)}" +
+                "Last played ${formatDateTime(record.lastPlayedMillis)}" +
                     if (onClick != null) (if (expanded) " • Hide matches" else " • Show ${record.matchesPlayed} match(es)") else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary

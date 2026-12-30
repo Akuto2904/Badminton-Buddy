@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** The clip list, and the recording, upload and edits in progress. */
 class PracticeClipsViewModel : ViewModel() {
     var clips by mutableStateOf<List<PracticeClip>>(emptyList())
         private set

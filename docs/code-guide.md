@@ -1,0 +1,80 @@
+# Code guide
+
+Where things are and what to re-use, for anyone changing the app. What each feature does, and why, is in the [README](../README.md); tests and phone checks are in [TESTING_AND_DEMO.md](../TESTING_AND_DEMO.md).
+
+Almost everything is in `shared/src/commonMain/kotlin/com/example/badmintonbuddy/`. Files ending in `.android.kt` or `.ios.kt` hold the platform halves of the `expect` declarations there.
+
+## How a screen gets its data
+
+```
+SQLite ── DrillHistoryRepository ── rememberStored { … } ──┐
+                                                           ├── screen
+SettingsRepository (StateFlows) ── collectAsState() ───────┘
+```
+
+- **History, presets, patterns, bookmarks:** `val presets by rememberStored(emptyList()) { observeDrillPresets() }` (`StoredState.kt`). The screen redraws when the data changes. Pass whatever the query depends on as a key: `rememberStored(null, id) { matches.observe(id) }`.
+- **Settings:** `val dark by SettingsRepository.darkModeEnabled.collectAsState()`.
+- **A running drill:** `FootworkViewModel`, a thin layer over `DrillSessionController`, which owns the drill and outlives the screen.
+- **Rules and maths** are plain functions with no UI (`ScoreRules`, `DrillTiming`, `ProgressStats`, `SmartWeights`, `FrameTiming`), so tests can call them directly. Put new logic in one of these, not in a composable.
+
+## Re-use these
+
+| Need | Use | File |
+|---|---|---|
+| Colours and text size | `AppTheme`, then `MaterialTheme.colorScheme` (never a fixed colour) | `Theme.kt` |
+| Back button and title of a sub-screen | `ScreenHeader(title, onBack)` | `SharedUi.kt` |
+| Small capitals label above a group | `SectionLabel("RECENT ACTIVITY")` | `SharedUi.kt` |
+| Card with a heading, with or without an icon | `TitledCard(title, icon) { … }` | `SharedUi.kt` |
+| Hint, caption or empty state | `MutedText(text)` | `SharedUi.kt` |
+| Figure over its caption | `StatColumn("42", "Sessions")` | `SharedUi.kt` |
+| "›" on a row that opens something | `Chevron()` | `SharedUi.kt` |
+| Label and switch as one touch target | `Modifier.switchRow(…)` | `SwitchRow.kt` |
+| Slider with −/+ buttons | `SliderStepper(…)` | `Steppers.kt` |
+| Whole number with −/+ buttons | `NumberStepper(…)` | `Steppers.kt` |
+| Row of common values to pick from | `QuickPickRow(…)` | `Steppers.kt` |
+| Large buttons for the video tools | `ControlButton`, `ChoiceButton`, `ToggleRow` | `ClipReviewControls.kt` |
+| Line and bar charts with a table for TalkBack | `TrendLineChart`, `CornerBarChart`, `ChartTable` | `ProgressCharts.kt` |
+| Read a page aloud | `rememberReadAloudController`, `ReadAloudButton` | `ReadAloud.kt` |
+| "2:00" | `formatDuration(seconds)` | `Formatting.kt` |
+| "2.4" from tenths, "1.2" from seconds | `formatTenths`, `formatIntervalSeconds` | `Formatting.kt` |
+| "2.4 m/s", "240 ms" | `formatSpeed`, `formatReaction` | `MovementSpeed.kt`, `ReactionTime.kt` |
+| Date and time in the phone's format | `formatDateTime(millis)` | `LocalDays.kt` |
+| Local days, weeks and months | `LocalDays`, `UtcOffsetAt.device` | `LocalDays.kt` |
+| Corner names as the player set them | `cornerNaming().name(corner)` | `DrillCueSettingsUi.kt` |
+| Corners to and from stored text | `CourtDirection.encode`, `CourtDirection.decode` | `CourtDirection.kt` |
+
+Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "1m 35s" for a finished drill, while `formatDuration` writes "1:35" for a timer.
+
+## Where each area lives
+
+| Area | Files |
+|---|---|
+| Start-up, tabs, Back and opening sub-screens | `App.kt`; `backDestinationFor` in `PracticeClips.kt` |
+| Home, Profile, Settings | `HomeDashboardScreen.kt`, `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
+| Footwork setup | `FootworkScreen.kt` puts the cards in order. The cards: `FootworkPaceAndGoalCards.kt`, `FootworkCourtCards.kt`, `FootworkCueCards.kt` (Smart and fake cues), `FootworkPresets.kt`, `DrillCueSettingsUi.kt`, `DrillPatternsUi.kt` |
+| Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt` |
+| Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |
+| Speed and reactions | `MovementSensor.kt`, `MovementSpeed.kt`, `ReactionTime.kt` |
+| Patterns and sharing drills | `DrillPatterns.kt`, `PatternBuilderScreen.kt`, `DrillShare.kt`, `DrillShareScreens.kt` |
+| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
+| Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
+| Form videos | `PracticeClips*.kt`, `ClipReview*.kt`, `ClipCompareScreen.kt`, `PairedPlayback.kt` |
+| Backup | `AutoBackup.kt`, `BackupModels.kt`, `BackupRows.kt`, `BackupRestore.kt` |
+
+## Common changes
+
+**Add a sub-screen.** Give it a `…_DESTINATION` constant next to the screen, add a branch in `App.kt`, and open it with that constant, never the text. If Back should go somewhere other than the tab it was opened from, add it to `backDestinationFor`. Start the screen with `ScreenHeader`.
+
+**Add a setting.** Add the key, flow and setter in `SettingsRepository.kt`. If it should survive a new phone, add it to `BackupSettings` too, with a default so older backups still load.
+
+**Add a database column.**
+1. Change the table in the `.sq` file and add the next numbered `.sqm` migration (the last is `11.sqm`), with a default for existing rows.
+2. Add the field, with a default, to the `Backup…` class in `BackupModels.kt`, and to both functions for that table in `BackupRows.kt`. A field missed there is silently lost when a player changes phone.
+3. Raise the backup format version, as the last few migrations did.
+4. Add a host test that migrates the old schema (see `ReactionTimeHostTest`).
+
+**Long lists.** Give each row its own `items` entry in a `LazyColumn`. One `item` that loops over everything builds every row at once. `TrainingHistoryScreen` shows how to keep the look of a single card.
+
+## Comments
+
+Every screen and shared function has a short `/** … */` saying what it is for. Inside functions, comment only what the code can't say: why a limit exists, or what goes wrong without it. Use the words the player sees in the app.

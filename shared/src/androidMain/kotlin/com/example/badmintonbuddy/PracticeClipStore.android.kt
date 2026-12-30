@@ -90,10 +90,6 @@ actual object PracticeClipStore {
         }
     }
 
-    actual fun formatDate(millis: Long): String =
-        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-            .format(java.util.Date(millis))
-
     /** Encrypts a captured temp video into private storage and records its metadata. Caller deletes [source]. */
     internal suspend fun importCapture(source: File): PracticeClip = withContext(Dispatchers.IO) {
         val length = source.length()

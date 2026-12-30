@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
@@ -21,12 +20,9 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.badmintonbuddy.db.SavedDrillPreset
 import com.example.badmintonbuddy.db.SavedTrainingSection
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+/** Saved items: drill presets and bookmarked guides. The value is kept from when it was called "Saved Bookmarks". */
+const val SAVED_ITEMS_DESTINATION = "Saved Bookmarks"
+
+/** Saved drill presets and bookmarked guides. */
 @Composable
 fun SavedItemsScreen(
     onBack: () -> Unit,
@@ -45,12 +44,8 @@ fun SavedItemsScreen(
     onSectionSelected: (SavedTrainingSection) -> Unit
 ) {
     val repository = DatabaseProvider.repository
-    val presets by remember(repository) {
-        repository?.observeDrillPresets() ?: flowOf(emptyList<SavedDrillPreset>())
-    }.collectAsState(initial = emptyList())
-    val sections by remember(repository) {
-        repository?.observeSavedTrainingSections() ?: flowOf(emptyList<SavedTrainingSection>())
-    }.collectAsState(initial = emptyList())
+    val presets by rememberStored(emptyList()) { observeDrillPresets() }
+    val sections by rememberStored(emptyList()) { observeSavedTrainingSections() }
     val scope = rememberCoroutineScope()
     val footworkViewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() }
 
@@ -61,20 +56,16 @@ fun SavedItemsScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AppBackButton(onClick = onBack)
-                    Text("Saved items", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                }
-                Text(
+                ScreenHeader("Saved items", onBack)
+                MutedText(
                     "Your favourite training sections and reusable drill setups.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
         }
 
         item {
-            Text("SAVED DRILLS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            SectionLabel("SAVED DRILLS", color = MaterialTheme.colorScheme.primary)
         }
         if (presets.isEmpty()) {
             item { EmptySavedItemCard("No saved drills yet. Save a setup from Footwork.") }
@@ -93,7 +84,7 @@ fun SavedItemsScreen(
 
         item {
             Spacer(Modifier.height(4.dp))
-            Text("FAVOURITE TRAINING", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            SectionLabel("FAVOURITE TRAINING", color = MaterialTheme.colorScheme.primary)
         }
         if (sections.isEmpty()) {
             item { EmptySavedItemCard("No favourites yet. Bookmark a technique or equipment recommendation.") }
@@ -144,10 +135,8 @@ private fun SavedPresetItem(
                         "CONTINUOUS" -> "continuous"
                         else -> "${preset.targetReps} reps"
                     }
-                    Text(
-                        "${preset.goalMode.lowercase()} • ${preset.totalSets} set(s) • $goalSummary",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    MutedText(
+                        "${preset.goalMode.lowercase()} • ${preset.totalSets} set(s) • $goalSummary"
                     )
                 }
                 IconButton(onClick = onDelete) {

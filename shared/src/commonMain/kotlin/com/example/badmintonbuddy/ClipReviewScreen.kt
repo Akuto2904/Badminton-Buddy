@@ -206,9 +206,8 @@ private fun PlaybackSection(
         )
         FineScrub(player, enabled)
         SpeedPicker(speed, onSpeed)
-        Text(
-            if (speed == ClipSpeed.NORMAL) "Sound plays at 1× only." else "Sound is off below 1×.",
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+        MutedText(
+            if (speed == ClipSpeed.NORMAL) "Sound plays at 1× only." else "Sound is off below 1×."
         )
         ToggleRow("Mirror (flip left and right)", mirrored, onMirrored)
         HorizontalDivider()
@@ -367,9 +366,8 @@ private fun NotesSection(player: ClipPlayer, review: ClipReview, editor: ReviewE
             spoken = "Add a note at ${FrameTiming.spokenTime(player.frameUs)}"
         )
         if (review.isEmpty) {
-            Text(
-                "Notes and drawings you add are listed here, so you can jump back to them.",
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+            MutedText(
+                "Notes and drawings you add are listed here, so you can jump back to them."
             )
         }
         val open: (Long) -> Unit = {
@@ -492,4 +490,5 @@ private fun ShareStillSection(
     }
 }
 
+/** "1 note", "3 notes". */
 internal fun countOf(count: Int, noun: String): String = "$count $noun" + if (count == 1) "" else "s"

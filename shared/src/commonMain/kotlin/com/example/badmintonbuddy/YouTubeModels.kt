@@ -36,6 +36,7 @@ data class YouTubeThumbnail(
     val url: String = ""
 )
 
+/** YouTube returns titles with HTML codes such as "&amp;"; this turns them back into characters. */
 fun String.decodeHtmlEntities(): String = this
     .replace("&quot;", "\"")
     .replace("&#39;", "'")

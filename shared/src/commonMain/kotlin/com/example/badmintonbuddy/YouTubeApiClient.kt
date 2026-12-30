@@ -8,6 +8,7 @@ import io.ktor.client.request.parameter
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
+/** Searches the YouTube Data API for tutorials. */
 class YouTubeApiClient(
     private val apiKey: String,
     private val client: HttpClient = HttpClient {

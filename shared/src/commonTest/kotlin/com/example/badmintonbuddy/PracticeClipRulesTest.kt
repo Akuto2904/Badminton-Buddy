@@ -22,12 +22,6 @@ class PracticeClipRulesTest {
     }
 
     @Test
-    fun formatsUtcDates() {
-        assertEquals("1 Jan 1970", PracticeClipRules.formatUtcDate(0))
-        assertEquals("29 Feb 2024", PracticeClipRules.formatUtcDate(1_709_164_800_000))
-    }
-
-    @Test
     fun chunkLayoutRoundTripsPlainLength() {
         val plainSizes = listOf(1L, ClipChunkLayout.PLAIN_CHUNK.toLong(), ClipChunkLayout.PLAIN_CHUNK * 3L + 17)
         plainSizes.forEach { plain ->

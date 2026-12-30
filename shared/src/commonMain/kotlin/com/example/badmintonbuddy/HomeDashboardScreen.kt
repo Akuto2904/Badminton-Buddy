@@ -42,14 +42,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.badmintonbuddy.db.DrillHistory
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
-private const val WEEK_MILLIS = 7L * 24L * 60L * 60L * 1000L
+private const val WEEK_MILLIS = 7L * LocalDays.DAY_MILLIS
 
+/** The Home tab: Quick Start, progress, today's recommendation, links and recent activity. */
 @Composable
 fun HomeDashboardScreen(
     playerName: String,
@@ -68,17 +67,15 @@ fun HomeDashboardScreen(
     onOpenSession: (Long) -> Unit,
     onOpenMatch: (Long) -> Unit
 ) {
-    val repository = DatabaseProvider.repository
-    val history by remember(repository) {
-        repository?.observeAllDrills() ?: flowOf(emptyList<DrillHistory>())
-    }.collectAsState(initial = emptyList())
-    val matches by remember(repository) {
-        repository?.matches?.observeAll() ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    val history by rememberStored(emptyList()) { observeAllDrills() }
+    val matches by rememberStored(emptyList()) { this.matches.observeAll() }
     val recentActivity = remember(history, matches) { RecentActivity.merge(history, matches) }
     var progressExpanded by rememberSaveable { mutableStateOf(false) }
-    val now = currentTimeMillis()
-    val weeklyHistory = history.filter { it.completedAtMillis >= now - WEEK_MILLIS }
+    // Worked out when the history changes, not on every redraw.
+    val weeklyHistory = remember(history) {
+        val weekAgo = currentTimeMillis() - WEEK_MILLIS
+        history.filter { it.completedAtMillis >= weekAgo }
+    }
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val today = remember { DailyTraining.today() }
     // Progress card: the 4-week speed headline if there is one, otherwise the current streak.
@@ -107,12 +104,7 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text(
-                            "✦  BADMINTON BUDDY",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        SectionLabel("✦  BADMINTON BUDDY", color = MaterialTheme.colorScheme.primary)
                         Text("YOUR TRAINING HOME", style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = onOpenSettings) {
@@ -124,10 +116,9 @@ fun HomeDashboardScreen(
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
+                MutedText(
                     "Build consistency one rally at a time.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.bodyLarge
                 )
             }
         }
@@ -163,7 +154,7 @@ fun HomeDashboardScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionEyebrow("TODAY’S TRAINING")
+                SectionLabel("TODAY’S TRAINING")
                 TodaysTrainingCard(
                     training = today,
                     skillLevel = skillLevel,
@@ -185,12 +176,10 @@ fun HomeDashboardScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionEyebrow("RECENT ACTIVITY")
+                SectionLabel("RECENT ACTIVITY")
                 if (recentActivity.isEmpty()) {
-                    Text(
-                        "Finish a drill or score a match and it will appear here.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    MutedText(
+                        "Finish a drill or score a match and it will appear here."
                     )
                 }
                 recentActivity.forEach { entry ->
@@ -216,7 +205,7 @@ fun HomeDashboardScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionEyebrow("YOUR WEEKLY PROGRESS")
+                SectionLabel("YOUR WEEKLY PROGRESS")
                 Card(
                     onClick = { progressExpanded = !progressExpanded },
                     modifier = Modifier.fillMaxWidth().semantics {
@@ -242,11 +231,9 @@ fun HomeDashboardScreen(
                             )
                         }
                         if (weeklyHistory.isEmpty() && !progressExpanded) {
-                            Text(
+                            MutedText(
                                 "Finish a drill to start building your weekly history.",
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                modifier = Modifier.padding(horizontal = 18.dp)
                             )
                         }
                         if (progressExpanded) {
@@ -280,15 +267,15 @@ private fun ActivityRow(kind: String, timestampMillis: Long, title: String, deta
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "$kind • ${PracticeClipStore.formatDate(timestampMillis)}",
+                    "$kind • ${formatDateTime(timestampMillis)}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MutedText(detail, style = MaterialTheme.typography.bodySmall)
             }
-            Text("›", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            Chevron()
         }
     }
 }
@@ -312,10 +299,8 @@ private fun PreviousSessions(
             fontWeight = FontWeight.Bold
         )
         if (sessions.isEmpty()) {
-            Text(
-                "No footwork sessions yet. Finish a drill to see it here.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            MutedText(
+                "No footwork sessions yet. Finish a drill to see it here."
             )
         }
         sessions.forEach { session ->
@@ -388,28 +373,18 @@ private fun DashboardLinkCard(eyebrow: String, description: String, onClick: () 
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionEyebrow(eyebrow)
+                SectionLabel(eyebrow)
                 Text(description, style = MaterialTheme.typography.bodyLarge)
             }
-            Text("›", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+            Chevron(MaterialTheme.typography.headlineMedium)
         }
     }
-}
-
-@Composable
-private fun SectionEyebrow(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
 
 @Composable
 private fun ProgressMetric(value: String, label: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        MutedText(label, style = MaterialTheme.typography.bodySmall)
     }
 }

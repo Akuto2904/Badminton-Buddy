@@ -103,6 +103,7 @@ class GravityFilter(private val timeConstantMillis: Float = 800f) {
     }
 }
 
+/** Estimated speed towards one corner over a drill. */
 data class DirectionSpeed(
     val direction: CourtDirection,
     val moves: Int,
@@ -110,6 +111,7 @@ data class DirectionSpeed(
     val topMs: Float
 )
 
+/** Estimated speed over a whole drill, and per corner. */
 data class MovementSpeedSummary(
     /** Moves where movement was detected (peak speed at or above the minimum). */
     val moves: Int,
@@ -215,5 +217,5 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS
 /** "2.4 m/s" with one decimal, without platform-specific formatting. */
 fun formatSpeed(speedMs: Float): String {
     val tenths = (speedMs * 10f + 0.5f).toInt().coerceAtLeast(0)
-    return "${tenths / 10}.${tenths % 10} m/s"
+    return "${formatTenths(tenths)} m/s"
 }

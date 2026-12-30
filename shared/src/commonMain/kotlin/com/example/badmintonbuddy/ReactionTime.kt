@@ -255,6 +255,7 @@ class ReactionTracker {
 /** A corner's reactions over several sessions. */
 data class CornerReactionTotal(val medianMs: Int, val reactions: Int)
 
+/** Summaries of measured reactions, and their stored form. */
 object ReactionStats {
     fun median(values: List<Int>): Int? = weightedMedian(values.map { it to 1 })
 
@@ -297,6 +298,7 @@ object ReactionStats {
     }.distinctBy { it.direction }
 }
 
+/** "240 ms". */
 fun formatReaction(millis: Int): String = "$millis ms"
 
 /** "Fake cues: fooled 3 of 12", or null when no fake was shown. */

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -21,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,10 +32,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.badmintonbuddy.db.SavedTrainingSection
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
+/**
+ * Videos for one category, with its written guide while offline. [initialVideoId] opens straight on a
+ * bookmarked video.
+ */
 @Composable
 fun TechniqueVideoScreen(
     category: String,
@@ -51,13 +50,8 @@ fun TechniqueVideoScreen(
     }
     val query = queryForCategory(category)
     val videos = viewModel.videoList
-    val repository = DatabaseProvider.repository
-    val savedSections by remember(repository) {
-        repository?.observeSavedTrainingSections()
-            ?: flowOf(emptyList<SavedTrainingSection>())
-    }.collectAsState(initial = emptyList())
+    val savedSections by rememberStored(emptyList()) { observeSavedTrainingSections() }
     val savedIds = remember(savedSections) { savedSections.mapTo(HashSet()) { it.sectionId } }
-    val scope = rememberCoroutineScope()
     var selectedVideoId by rememberSaveable(category) { mutableStateOf<String?>(initialVideoId) }
     val selectedVideo = remember(videos, selectedVideoId) {
         videos.firstOrNull { it.id.videoId == selectedVideoId }
@@ -92,18 +86,7 @@ fun TechniqueVideoScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AppBackButton(onClick = onBack)
-            Text(
-                category,
-                Modifier.padding(start = 12.dp),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        ScreenHeader(category, onBack, Modifier.fillMaxWidth().padding(16.dp))
 
         when {
             videos.isEmpty() && viewModel.isLoading -> Box(
@@ -175,18 +158,7 @@ fun TechniqueVideoScreen(
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold
                                 )
-                                val sectionId = "technique-video:${video.id.videoId ?: video.snippet.title}"
-                                SavedSectionBookmarkButton(saved = sectionId in savedIds, itemLabel = video.snippet.title) {
-                                    scope.launch {
-                                        repository?.toggleSavedTrainingSection(
-                                            sectionId = sectionId,
-                                            category = category,
-                                            title = video.snippet.title,
-                                            subtitle = video.snippet.description,
-                                            currentlySaved = sectionId in savedIds
-                                        )
-                                    }
-                                }
+                                VideoBookmarkButton(video, category, savedIds)
                             }
                             if (isOnline) {
                                 YouTubePlayer(
@@ -207,8 +179,6 @@ fun TechniqueVideoScreen(
                     }
                 }
                 items(videos, key = { it.id.videoId.orEmpty() }) { video ->
-                    val sectionId = "technique-video:${video.id.videoId ?: video.snippet.title}"
-                    val isSaved = sectionId in savedIds
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -240,21 +210,33 @@ fun TechniqueVideoScreen(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                            SavedSectionBookmarkButton(saved = isSaved, itemLabel = video.snippet.title) {
-                                scope.launch {
-                                    repository?.toggleSavedTrainingSection(
-                                        sectionId = sectionId,
-                                        category = category,
-                                        title = video.snippet.title,
-                                        subtitle = video.snippet.description,
-                                        currentlySaved = isSaved
-                                    )
-                                }
-                            }
+                            VideoBookmarkButton(video, category, savedIds)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/** Bookmarks of videos are saved under this prefix and the YouTube video ID. */
+internal const val VIDEO_BOOKMARK_PREFIX = "technique-video:"
+
+@Composable
+private fun VideoBookmarkButton(video: YouTubeVideoItem, category: String, savedIds: Set<String>) {
+    val scope = rememberCoroutineScope()
+    val title = video.snippet.title
+    val sectionId = VIDEO_BOOKMARK_PREFIX + (video.id.videoId ?: title)
+    val saved = sectionId in savedIds
+    SavedSectionBookmarkButton(saved = saved, itemLabel = title) {
+        scope.launch {
+            DatabaseProvider.repository?.toggleSavedTrainingSection(
+                sectionId = sectionId,
+                category = category,
+                title = title,
+                subtitle = video.snippet.description,
+                currentlySaved = saved
+            )
         }
     }
 }

@@ -24,6 +24,8 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 
 ## Architecture
 
+Changing the code? [docs/code-guide.md](docs/code-guide.md) lists the pieces to re-use, where each area lives, and the steps for adding a screen, setting or database column.
+
 - **`shared`**: almost all of the app. This is the Compose UI, view models (`FootworkViewModel`, `WarmUpViewModel`, `PracticeClipsViewModel`), and the repositories.
   - `commonMain`: shared UI and logic, with `expect` declarations for platform APIs (audio, text-to-speech, database driver, reminders, movement sensor, practice-clip storage/camera/player).
   - `androidMain` / `iosMain`: the `actual` implementations.

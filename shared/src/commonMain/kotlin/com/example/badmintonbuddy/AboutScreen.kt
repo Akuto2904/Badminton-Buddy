@@ -3,7 +3,6 @@ package com.example.badmintonbuddy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
@@ -130,18 +128,10 @@ fun AboutScreen(onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AppBackButton(onClick = onBack)
-                Text(
-                    "About",
-                    Modifier.padding(start = 12.dp).semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            ScreenHeader("About", onBack, style = MaterialTheme.typography.headlineMedium)
         }
         item {
-            AboutCard("Badminton Buddy") {
+            TitledCard("Badminton Buddy") {
                 Text(
                     if (version.isBlank()) "Version unavailable" else "Version $version",
                     style = MaterialTheme.typography.bodyLarge
@@ -155,7 +145,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            AboutCard("Privacy") {
+            TitledCard("Privacy") {
                 Text(
                     "Read how the app handles your data, what is backed up, and what is sent to YouTube.",
                     style = MaterialTheme.typography.bodyMedium
@@ -166,7 +156,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            AboutCard("Contact") {
+            TitledCard("Contact") {
                 Text("Questions, bugs or ideas: $CONTACT_EMAIL", style = MaterialTheme.typography.bodyMedium)
                 OutlinedButton(
                     onClick = { open("mailto:$CONTACT_EMAIL?subject=Badminton%20Buddy%20$version") },
@@ -196,7 +186,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            AboutCard("Apache License 2.0") {
+            TitledCard("Apache License 2.0") {
                 Text(
                     "Licensed under the Apache License, Version 2.0. You may not use these files except in " +
                         "compliance with the License. Unless required by applicable law or agreed to in writing, " +
@@ -211,36 +201,20 @@ fun AboutScreen(onBack: () -> Unit) {
             }
         }
         item {
-            AboutCard("MIT License") {
+            TitledCard("MIT License") {
                 Text(MIT_LICENCE_TEXT, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
-            AboutCard(BSD_3) {
+            TitledCard(BSD_3) {
                 Text(BSD_LICENCE_TEXT, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
-            Text(
+            MutedText(
                 "YouTube videos are provided by YouTube and remain the property of their creators.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = MaterialTheme.typography.bodySmall
             )
-        }
-    }
-}
-
-@Composable
-private fun AboutCard(title: String, content: @Composable () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-            content()
         }
     }
 }

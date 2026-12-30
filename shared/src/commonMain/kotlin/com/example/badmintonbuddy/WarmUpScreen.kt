@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -29,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
+/** Guided warm-up and cool-down with a timer per exercise. */
 @Composable
 fun WarmUpScreen(
     onBack: () -> Unit,
@@ -44,10 +41,7 @@ fun WarmUpScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                AppBackButton(onClick = onBack)
-                Text(WARM_UP_DESTINATION, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            }
+            ScreenHeader(WARM_UP_DESTINATION, onBack)
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -63,10 +57,8 @@ fun WarmUpScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(routine.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "${routine.summary} • ~${(routine.totalSeconds + 59) / 60} min",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                MutedText(
+                    "${routine.summary} • ~${(routine.totalSeconds + 59) / 60} min"
                 )
                 Row(
                     modifier = Modifier.switchRow(value = viewModel.autoAdvance, onValueChange = { viewModel.toggleAutoAdvance() }),
