@@ -30,6 +30,9 @@ interface DrillSounds {
     fun beep()
     fun tick()
     fun stop()
+
+    /** Whether drill sounds are going to a Bluetooth device right now. */
+    fun playsOverBluetooth(): Boolean = false
 }
 
 expect object PlatformDrillSounds : DrillSounds
@@ -110,6 +113,9 @@ class DrillCues internal constructor(
     }
 
     fun stop() = sounds.stop()
+
+    /** True when this drill's sounds reach the player over Bluetooth, so nobody knows when they are heard. */
+    fun delayedByBluetooth(): Boolean = audioEnabled() && sounds.playsOverBluetooth()
 
     companion object {
         /** The first render can take a few seconds; after this the drill starts with beeps. */

@@ -1,0 +1,10 @@
+-- v11 -> v12: reaction times. NULL (every existing row) = not measured.
+-- directionReactions is "FRONT_LEFT:5:412;…": valid reactions and their median in ms.
+ALTER TABLE DrillHistory ADD COLUMN reactionMedianMs INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN reactionBestMs INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN reactionValid INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN reactionAnticipated INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN reactionMissed INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN directionReactions TEXT;
+ALTER TABLE DrillHistory ADD COLUMN fakesShown INTEGER;
+ALTER TABLE DrillHistory ADD COLUMN fakesFooled INTEGER;

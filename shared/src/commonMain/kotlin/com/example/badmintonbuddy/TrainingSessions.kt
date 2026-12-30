@@ -26,12 +26,25 @@ object SessionMetrics {
         return if (s >= 3600) "${s / 3600}h ${(s % 3600) / 60}m" else "${s / 60}m ${(s % 60).toString().padStart(2, '0')}s"
     }
 
-    /** "FRONT_LEFT:3:24:31;…" (moves, then average and top speed in tenths of m/s). Locale-proof, compact. */
-    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>): String = rows.joinToString(";") {
-        "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}"
-    }
+    /**
+     * "FRONT_LEFT:3:24:31;FRONT_LEFT:still:2;…" (moves, then average and top speed in tenths of m/s; and
+     * cues the player didn't move for). Locale-proof, compact.
+     */
+    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>, still: Map<CourtDirection, Int> = emptyMap()): String =
+        (rows.map { "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}" } +
+            still.map { (corner, count) -> "${corner.name}:$STILL:$count" }).joinToString(";")
 
-    /** Tolerant decode: malformed or unknown entries are skipped rather than failing the screen. */
+    /** The cues without a move in [encoded]. Empty for drills saved without them. */
+    fun decodeStill(encoded: String): Map<CourtDirection, Int> = encoded.split(';').mapNotNull { entry ->
+        val parts = entry.split(':')
+        if (parts.size != 3 || parts[1] != STILL) return@mapNotNull null
+        val corner = CourtDirection.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+        parts[2].toIntOrNull()?.takeIf { it > 0 }?.let { corner to it }
+    }.toMap()
+
+    private const val STILL = "still"
+
+    /** Tolerant decode of the measured moves: malformed or unknown entries are skipped rather than failing the screen. */
     fun decodeDirectionSpeeds(encoded: String): List<DirectionSpeed> =
         encoded.split(';').mapNotNull { entry ->
             val parts = entry.split(':')
@@ -42,6 +55,13 @@ object SessionMetrics {
             val top = parts[3].toIntOrNull() ?: return@mapNotNull null
             DirectionSpeed(direction, moves, avg / 10f, top / 10f)
         }.filter { it.moves > 0 && it.averageMs > 0f }
+
+    /** A row for each of the drill's [directions], in court order; those without a measured move show zeros. */
+    fun directionFigures(directions: Collection<CourtDirection>, measured: List<DirectionSpeed>): List<DirectionSpeed> =
+        CourtDirection.entries.mapNotNull { direction ->
+            measured.firstOrNull { it.direction == direction }
+                ?: DirectionSpeed(direction, 0, 0f, 0f).takeIf { direction in directions }
+        }
 
     /**
      * A stored speed only counts as a measurement when it is at least a real move's peak; null, NaN, 0
@@ -62,7 +82,9 @@ data class SessionExtras(
     val fakeCuesEnabled: Boolean,
     val sensorActive: Boolean,
     val movementPulses: Int,
-    val speed: MovementSpeedSummary?
+    val speed: MovementSpeedSummary?,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null
 )
 
 /** A Training History row mapped for display. Fields that weren't recorded are null. */
@@ -86,8 +108,14 @@ data class TrainingSessionDetail(
     val measuredMoves: Int,
     val averageSpeedMs: Float?,
     val topSpeedMs: Float?,
-    val perDirection: List<DirectionSpeed>
+    val perDirection: List<DirectionSpeed>,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null
 ) {
+    /** What session details show per direction: every direction drilled if the sensor was on. */
+    val directionFigures: List<DirectionSpeed>
+        get() = SessionMetrics.directionFigures(if (sensorActive == true) directions else emptyList(), perDirection)
+
     companion object {
         fun from(row: DrillHistory): TrainingSessionDetail {
             val detailed = row.detailVersion >= 1
@@ -114,7 +142,23 @@ data class TrainingSessionDetail(
                 measuredMoves = row.measuredMoves.toInt(),
                 averageSpeedMs = SessionMetrics.measuredSpeed(row.averageSpeedMs),
                 topSpeedMs = SessionMetrics.measuredSpeed(row.topSpeedMs),
-                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds)
+                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds),
+                reactions = reactions(row)
+            )
+        }
+
+        private fun reactions(row: DrillHistory): ReactionSummary? {
+            fun count(value: Long?) = (value ?: 0L).toInt().coerceAtLeast(0)
+            if (row.reactionValid == null) return null
+            return ReactionSummary(
+                medianMs = row.reactionMedianMs?.toInt()?.takeIf { it > 0 },
+                bestMs = row.reactionBestMs?.toInt()?.takeIf { it > 0 },
+                valid = count(row.reactionValid),
+                anticipated = count(row.reactionAnticipated),
+                missed = count(row.reactionMissed),
+                perCorner = ReactionStats.decode(row.directionReactions),
+                fakesShown = count(row.fakesShown),
+                fakesFooled = count(row.fakesFooled)
             )
         }
 

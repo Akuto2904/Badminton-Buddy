@@ -28,7 +28,8 @@ object DrillSession {
             sensor = PhoneMotionSensor,
             background = PlatformDrillBackground,
             settings = { SettingsRepository.drillCues.value },
-            saveDrill = ::saveToHistory
+            saveDrill = ::saveToHistory,
+            recentSpeeds = { DatabaseProvider.repository?.recentCornerSpeeds(SmartWeights.SESSIONS).orEmpty() }
         )
     }
 
@@ -56,6 +57,8 @@ class DrillSessionController internal constructor(
     private val background: DrillBackground,
     private val settings: () -> DrillCueSettings,
     private val saveDrill: suspend (DrillConfig, Int, SessionExtras) -> Unit,
+    /** Per-corner speeds of the latest drills that have any, for Smart mode. */
+    private val recentSpeeds: suspend () -> List<Map<CourtDirection, CornerSpeed>> = { emptyList() },
     private val now: () -> Long = ::currentTimeMillis,
     private val random: Random = Random.Default
 ) {
@@ -79,6 +82,11 @@ class DrillSessionController internal constructor(
     private var restJob: Job? = null
     private val speedTracker = MovementSpeedTracker()
     private var lastSpeedPublishMillis = 0L
+    private val reactionTracker = ReactionTracker()
+    /** Set as soon as anything makes this session's reaction times meaningless. */
+    private var reactionExclusion: ReactionExclusion? = null
+    /** What Smart mode knows from earlier drills; null until loaded. */
+    private var smartHistory: List<Map<CourtDirection, CornerSpeed>>? = null
 
     /** Goes up with every drill, so the tail of a finished one can't release the next one's service. */
     private var generation = 0
@@ -191,10 +199,15 @@ class DrillSessionController internal constructor(
                 movementSensorActive = false,
                 movementPulses = 0,
                 currentSpeedMs = 0f,
-                speedSummary = null
+                speedSummary = null,
+                reactionSummary = null,
+                reactionExclusion = null
             )
         )
         speedTracker.reset()
+        reactionTracker.reset()
+        reactionExclusion = null
+        smartHistory = null
         activeMillis = 0L
         activeSegmentStart = null
         // Started while the app is on screen, which is what lets it play sound in the background later.
@@ -219,7 +232,9 @@ class DrillSessionController internal constructor(
                         uiState = uiState.copy(session = session.copy(movementPulses = session.movementPulses + 1))
                     }
                 },
-                onSpeed = ::onSpeedSample
+                onSpeed = ::onSpeedSample,
+                // Also fed during rests, so the tracker knows whether the player has settled.
+                onMotion = { magnitude, at -> if (uiState.session.isDrillActive) reactionTracker.onSample(magnitude, at) }
             )
         }.onSuccess {
             uiState = uiState.copy(session = uiState.session.copy(movementSensorActive = true))
@@ -232,7 +247,7 @@ class DrillSessionController internal constructor(
         if (!session.isDrillActive) return
         val idle = session.isResting || session.isPaused
         val shown = if (idle) 0f else speedMs
-        if (!idle) speedTracker.onSpeed(speedMs)
+        if (!idle) speedTracker.onSpeed(speedMs, sensor.clockMillis())
         val time = now()
         if (time - lastSpeedPublishMillis >= SPEED_PUBLISH_INTERVAL_MS) {
             lastSpeedPublishMillis = time
@@ -275,7 +290,8 @@ class DrillSessionController internal constructor(
         if (!uiState.session.isDrillActive || uiState.session.isPaused) return
         endActiveSegment()
         cancelJobs()
-        speedTracker.closeWindow()
+        speedTracker.closeWindow(cutShort = true)
+        reactionTracker.close(sensor.clockMillis())
         uiState = uiState.copy(
             session = uiState.session.copy(
                 isPaused = true,
@@ -346,11 +362,52 @@ class DrillSessionController internal constructor(
         setStartJob = engine {
             val spoken = cues.begin()
             uiState = uiState.copy(session = uiState.session.copy(spokenCalls = spoken))
+            checkReactionExclusion()
+            if (uiState.config.smart && smartHistory == null) smartHistory = loadSmartHistory()
             startActiveSegment()
             val announcement = cues.announce(phrase, beep)
             launchDrillLoop(DrillTiming.getReadyMillis(announcement, tickLeadMillis))
             if (uiState.config.goalMode == DrillGoalMode.TIME) launchTimerLoop()
         }
+    }
+
+    /** Checked before every set and at the end, because a speaker can connect during a drill. */
+    private fun checkReactionExclusion() {
+        if (reactionExclusion != null) return
+        reactionExclusion = when {
+            settings().groupMode -> ReactionExclusion.GROUP_MODE
+            cues.delayedByBluetooth() -> ReactionExclusion.BLUETOOTH
+            else -> null
+        }
+    }
+
+    /** Without history Smart mode plays evenly, so a failure never holds up a drill. */
+    private suspend fun loadSmartHistory(): List<Map<CourtDirection, CornerSpeed>> = try {
+        recentSpeeds()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        logWarning("DrillSession", "Unable to load earlier speeds: ${error.message}")
+        emptyList()
+    }
+
+    /** This drill counts too, so Smart mode adapts while the player drills. */
+    private fun smartSpeeds(config: DrillConfig): Map<CourtDirection, CornerSpeed> {
+        // Without a single move the phone probably isn't on the player, as for saved drills.
+        val current = speedTracker.summary().takeIf { it.hasData }?.let { CornerSpeed.of(it.perDirection, it.still) }
+        return SmartWeights.speeds(config.selectedDirections.toList(), current.orEmpty(), smartHistory.orEmpty())
+    }
+
+    /**
+     * Plays and shows a cue. Returns when it started, on the sensor's clock: a spoken call starts when it
+     * is played, and in Beep mode the arrow is the cue. The phone doesn't report when a sound really leaves
+     * the speaker, so its small, steady delay is part of the reaction time.
+     */
+    private fun startCue(corner: CourtDirection, shot: ShotType?, show: (DrillSessionState) -> DrillSessionState): Long {
+        val calledAt = sensor.clockMillis()
+        cues.call(corner, shot)
+        uiState = uiState.copy(session = show(uiState.session))
+        return if (uiState.session.spokenCalls) calledAt else sensor.clockMillis()
     }
 
     /** Waits [gapMillis] until the next cue, with the split-step tick on the way if it is on. */
@@ -378,7 +435,7 @@ class DrillSessionController internal constructor(
             while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
                 val config = uiState.config
                 val session = uiState.session
-                val source = cueSourceFor(config, settings().callShots, random)
+                val source = cueSourceFor(config, settings().callShots, random, if (config.smart) smartSpeeds(config) else emptyMap())
                 val cue = source.next(CuePosition(session.currentDirection, session.currentSetReps)) ?: break
                 val trueTarget = cue.corner
 
@@ -415,8 +472,10 @@ class DrillSessionController internal constructor(
                     )
                     fakeMillis = duration
 
-                    cues.call(fakeTarget)
-                    uiState = uiState.copy(session = uiState.session.copy(currentDirection = fakeTarget, currentShot = null, isFakeActive = true))
+                    val fakeAt = startCue(fakeTarget, null) {
+                        it.copy(currentDirection = fakeTarget, currentShot = null, isFakeActive = true)
+                    }
+                    reactionTracker.onFake(fakeAt)
                     speedTracker.onCue(null) // movement toward a fake isn't credited to any direction
                     delay(duration)
                 }
@@ -424,20 +483,23 @@ class DrillSessionController internal constructor(
                 if (!uiState.session.isDrillActive || uiState.session.isResting) break
 
                 // 3. True target
-                cues.call(trueTarget, cue.shot)
-                uiState = uiState.copy(
-                    session = uiState.session.copy(
+                val cueAt = startCue(trueTarget, cue.shot) {
+                    it.copy(
                         currentDirection = trueTarget,
                         currentShot = cue.shot,
                         isFakeActive = false,
                         currentSetReps = session.currentSetReps + 1,
                         totalCompletedReps = session.totalCompletedReps + 1
                     )
+                }
+                val gap = DrillTiming.delayAfterCueMillis(interval, fakeMillis)
+                reactionTracker.onCue(trueTarget, cueAt, gap)
+                speedTracker.onCue(
+                    trueTarget,
+                    if (reactionTracker.settled) cueAt else cueAt + MovementSpeedTracker.carryOverMillis(gap)
                 )
-                speedTracker.onCue(trueTarget)
                 keepAlive()
 
-                val gap = DrillTiming.delayAfterCueMillis(interval, fakeMillis)
                 if (DrillRules.repLimitReached(config, uiState.session)) {
                     // Rep goal: complete after the final move's interval so that move is measured too.
                     // No cue follows, so there is no split-step tick.
@@ -471,7 +533,8 @@ class DrillSessionController internal constructor(
         val session = uiState.session
         drillJob?.cancel()
         timerJob?.cancel()
-        speedTracker.closeWindow()
+        speedTracker.closeWindow(cutShort = config.goalMode == DrillGoalMode.TIME)
+        reactionTracker.close(sensor.clockMillis())
         endActiveSegment()
 
         if (DrillRules.hasMoreSets(config, session)) {
@@ -484,6 +547,8 @@ class DrillSessionController internal constructor(
         } else {
             val activeSeconds = activeMillis / 1000L
             val speedSummary = if (session.movementSensorActive) speedTracker.summary() else null
+            checkReactionExclusion()
+            val reactions = if (session.movementSensorActive && reactionExclusion == null) reactionTracker.summary() else null
             val movesPerMinute = SessionMetrics.movesPerMinute(
                 session.movementPulses, activeSeconds, session.movementSensorActive
             )
@@ -495,7 +560,8 @@ class DrillSessionController internal constructor(
                 fakeCuesEnabled = config.fakesActive,
                 sensorActive = session.movementSensorActive,
                 movementPulses = session.movementPulses,
-                speed = speedSummary
+                speed = speedSummary,
+                reactions = reactions
             )
 
             // Entire workout complete
@@ -510,6 +576,8 @@ class DrillSessionController internal constructor(
                     showCompletionDialog = true,
                     currentSpeedMs = 0f,
                     speedSummary = speedSummary,
+                    reactionSummary = reactions,
+                    reactionExclusion = reactionExclusion,
                     activeSeconds = activeSeconds,
                     movesPerMinute = movesPerMinute
                 )

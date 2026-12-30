@@ -36,6 +36,7 @@ object ShareCards {
             playerName?.trim()?.takeIf { it.isNotEmpty() }?.let { ShareRow("Player", it) },
             ShareRow("Corners", corners(session)),
             session.topSpeedMs?.let { ShareRow("Top speed", "${formatSpeed(it)} (est.)") },
+            session.reactions?.medianMs?.let { ShareRow("Reaction time", "${formatReaction(it)} (est.)") },
             streakDays.takeIf { it > 0 }?.let { ShareRow("Streak", count(it, "day")) }
         )
     )

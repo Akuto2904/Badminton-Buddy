@@ -117,7 +117,9 @@ data class MovementSpeedSummary(
     val averageMs: Float,
     val topMs: Float,
     /** One entry per cued direction that had at least one measured move, in court order. */
-    val perDirection: List<DirectionSpeed>
+    val perDirection: List<DirectionSpeed>,
+    /** Cues the player didn't move for, by corner. They don't affect the averages above. */
+    val still: Map<CourtDirection, Int> = emptyMap()
 ) {
     val hasData: Boolean get() = moves > 0
 }
@@ -125,30 +127,54 @@ data class MovementSpeedSummary(
 /**
  * Attributes speed to drill cues: each true cue opens a window, and that window's peak speed is
  * recorded as one move toward the cued direction when the next cue (or rest/end) closes it.
+ *
+ * Speed left over from the move before isn't credited: only the rise above the lowest speed seen in the
+ * window counts, and with [onCue]'s `ignoreUntilMillis` the start of the window is skipped altogether.
+ * A move that starts from standing still is recorded at its full peak.
  */
 class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS) {
     private val peaks = mutableMapOf<CourtDirection, MutableList<Float>>()
+    private val still = mutableMapOf<CourtDirection, Int>()
     private var windowDirection: CourtDirection? = null
     private var windowPeak = 0f
+    private var windowLowest = 0f
+    /** Without a sample there is no telling whether the player moved. */
+    private var windowMeasured = false
+    private var ignoreUntil = Long.MIN_VALUE
+    private var lastSpeed = 0f
 
-    /** A new true cue for [direction]; pass null for fake cues so their movement isn't attributed. */
-    fun onCue(direction: CourtDirection?) {
+    /**
+     * A new true cue for [direction]; pass null for fake cues so their movement isn't attributed.
+     * Until [ignoreUntilMillis] the player can only be finishing the move before (see [carryOverMillis]).
+     */
+    fun onCue(direction: CourtDirection?, ignoreUntilMillis: Long = Long.MIN_VALUE) {
         closeWindow()
         windowDirection = direction
+        windowLowest = lastSpeed
+        ignoreUntil = ignoreUntilMillis
     }
 
-    fun onSpeed(speedMs: Float) {
-        if (windowDirection != null && speedMs > windowPeak) windowPeak = speedMs
+    fun onSpeed(speedMs: Float, atMillis: Long = 0L) {
+        lastSpeed = speedMs
+        if (windowDirection == null) return
+        windowMeasured = true
+        if (atMillis < ignoreUntil || speedMs < windowLowest) windowLowest = speedMs
+        else windowPeak = maxOf(windowPeak, speedMs - windowLowest)
     }
 
-    /** Ends the current window (rest, stop or completion). */
-    fun closeWindow() {
+    /**
+     * Ends the current window (rest, stop or completion). When it is [cutShort] the player may not have had
+     * time to move, so standing still isn't held against them.
+     */
+    fun closeWindow(cutShort: Boolean = false) {
         val direction = windowDirection
-        if (direction != null && windowPeak >= minMoveSpeedMs) {
-            peaks.getOrPut(direction) { mutableListOf() }.add(windowPeak)
+        if (direction != null) {
+            if (windowPeak >= minMoveSpeedMs) peaks.getOrPut(direction) { mutableListOf() }.add(windowPeak)
+            else if (windowMeasured && !cutShort) still[direction] = (still[direction] ?: 0) + 1
         }
         windowDirection = null
         windowPeak = 0f
+        windowMeasured = false
     }
 
     fun summary(): MovementSpeedSummary {
@@ -161,19 +187,28 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS
                 val list = peaks[direction]
                 if (list.isNullOrEmpty()) null
                 else DirectionSpeed(direction, list.size, list.sum() / list.size, list.max())
-            }
+            },
+            still = still.toMap()
         )
     }
 
     fun reset() {
         peaks.clear()
+        still.clear()
+        lastSpeed = 0f
         windowDirection = null
         windowPeak = 0f
+        windowMeasured = false
     }
 
     companion object {
         /** A cue window whose peak stays below this is a wait/stationary window, not a move. */
         const val MIN_MOVE_SPEED_MS = 0.3f
+        /** Hearing a call and stopping what you were doing takes about this long. */
+        const val CARRY_OVER_MILLIS = 500L
+
+        /** How much of the time after a cue to skip when the player was still moving as it came. */
+        fun carryOverMillis(nextCueInMillis: Long): Long = minOf(CARRY_OVER_MILLIS, nextCueInMillis / 2)
     }
 }
 

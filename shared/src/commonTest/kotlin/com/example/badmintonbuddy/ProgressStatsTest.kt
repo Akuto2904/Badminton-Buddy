@@ -43,7 +43,8 @@ internal object ProgressFixtures {
         movesPerMinute: Float? = null,
         reps: Int = 20,
         activeSeconds: Long? = 60L,
-        perDirection: List<DirectionSpeed> = emptyList()
+        perDirection: List<DirectionSpeed> = emptyList(),
+        reactions: ReactionSummary? = null
     ) = TrainingSessionDetail(
         id = nextId++,
         completedAtMillis = millis,
@@ -63,7 +64,8 @@ internal object ProgressFixtures {
         measuredMoves = perDirection.sumOf { it.moves },
         averageSpeedMs = average,
         topSpeedMs = top,
-        perDirection = perDirection
+        perDirection = perDirection,
+        reactions = reactions
     )
 
     fun match(
@@ -412,5 +414,45 @@ class ProgressStatsTest {
             ProgressText.speedSummary(ProgressRange.LAST_12_WEEKS, weeks)
         )
         assertEquals("Moves per minute, last 4 weeks: no data yet.", ProgressText.rateSummary(ProgressRange.LAST_4_WEEKS, emptyList()))
+    }
+
+    private fun reactionSession(vararg corners: Pair<CourtDirection, Pair<Int, Int>>, speeds: Map<CourtDirection, Float> = emptyMap()) =
+        ProgressFixtures.session(
+            ProgressFixtures.at(2026, 11, 3),
+            perDirection = speeds.map { (corner, speed) -> DirectionSpeed(corner, 5, speed, speed) },
+            reactions = ReactionSummary(400, 300, 10, 0, 0, corners.map { (corner, r) -> CornerReaction(corner, r.first, r.second) }, 0, 0)
+        )
+
+    @Test
+    fun weakestCornerGoesBySpeedWhateverTheReactionTimes() {
+        val quickFeet = CourtDirection.FRONT_LEFT
+        val slowFeet = CourtDirection.BACK_RIGHT
+        val speeds = mapOf(quickFeet to 3f, slowFeet to 1.5f)
+        // The corner with the quicker feet has the slower reaction, so the two measures disagree.
+        val comparison = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400), speeds = speeds) })
+        assertEquals(slowFeet, comparison.weakest)
+        assertEquals("Your slowest corner is Back-Right.", ProgressText.cornerHint(comparison))
+        assertTrue("Front-Left 3.0 m/s" in ProgressText.cornerSummary(ProgressRange.DEFAULT, comparison))
+        assertEquals(CornerReactionTotal(700, 20), comparison.corners.first { it.direction == quickFeet }.reaction, "still shown")
+
+        val reactionsOnly = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400)) })
+        assertEquals(CornerVerdict.NOT_ENOUGH_DATA, reactionsOnly.verdict)
+    }
+
+    @Test
+    fun reactionTrendAveragesSessionMediansByWeek() {
+        val tz = UtcOffsetAt.fixed(0)
+        fun drill(day: Int, median: Int?) = ProgressFixtures.session(
+            ProgressFixtures.at(2026, 11, day), reactions = ReactionSummary(median, median, 0, 0, 0, emptyList(), 0, 0)
+        )
+        val weeks = listOf(2, 9, 16).map { ProgressFixtures.epochDay(2026, 11, it) }
+        val sessions = listOf(drill(3, 500), drill(4, 400), drill(10, null), ProgressFixtures.session(ProgressFixtures.at(2026, 11, 11)), drill(17, 380))
+        val trend = ProgressStats.reactionTrend(sessions, weeks, tz)
+        assertEquals(listOf(450f, null, 380f), trend.map { it.medianMs })
+        assertEquals(listOf(2, 0, 1), trend.map { it.sessions })
+        assertEquals(
+            "Reaction time, last 12 weeks: improved from 450 to 380 ms; best week 16 Nov. Lower is quicker.",
+            ProgressText.reactionSummary(ProgressRange.LAST_12_WEEKS, trend)
+        )
     }
 }

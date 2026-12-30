@@ -61,6 +61,7 @@ class DrillHistoryRepository private constructor(
                 return@withContext
             }
             val speed = extras.speed?.takeIf { it.hasData }
+            val reactions = extras.reactions
             queries.insertDrillWithDetails(
                 completedAtMillis = completedAtMillis,
                 goalMode = goalMode,
@@ -79,8 +80,23 @@ class DrillHistoryRepository private constructor(
                 measuredMoves = (speed?.moves ?: 0).toLong(),
                 averageSpeedMs = speed?.averageMs?.toDouble(),
                 topSpeedMs = speed?.topMs?.toDouble(),
-                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection) } ?: ""
+                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection, it.still) } ?: "",
+                reactionMedianMs = reactions?.medianMs?.toLong(),
+                reactionBestMs = reactions?.bestMs?.toLong(),
+                reactionValid = reactions?.valid?.toLong(),
+                reactionAnticipated = reactions?.anticipated?.toLong(),
+                reactionMissed = reactions?.missed?.toLong(),
+                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner) },
+                fakesShown = reactions?.fakesShown?.toLong(),
+                fakesFooled = reactions?.fakesFooled?.toLong()
             )
+        }
+    }
+
+    /** What Smart mode learns from: the latest [sessions] drills with measured moves, newest first. */
+    suspend fun recentCornerSpeeds(sessions: Int): List<Map<CourtDirection, CornerSpeed>> = withContext(Dispatchers.Default) {
+        queries.selectRecentSpeedDrills(sessions.toLong()).executeAsList().map {
+            CornerSpeed.of(SessionMetrics.decodeDirectionSpeeds(it.directionSpeeds), SessionMetrics.decodeStill(it.directionSpeeds))
         }
     }
 
@@ -296,7 +312,15 @@ class DrillHistoryRepository private constructor(
                         measuredMoves = d.measuredMoves,
                         averageSpeedMs = d.averageSpeedMs,
                         topSpeedMs = d.topSpeedMs,
-                        directionSpeeds = d.directionSpeeds
+                        directionSpeeds = d.directionSpeeds,
+                        reactionMedianMs = d.reactionMedianMs,
+                        reactionBestMs = d.reactionBestMs,
+                        reactionValid = d.reactionValid,
+                        reactionAnticipated = d.reactionAnticipated,
+                        reactionMissed = d.reactionMissed,
+                        directionReactions = d.directionReactions,
+                        fakesShown = d.fakesShown,
+                        fakesFooled = d.fakesFooled
                     )
                 },
                 matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { m ->
@@ -387,7 +411,15 @@ class DrillHistoryRepository private constructor(
                     measuredMoves = d.measuredMoves,
                     averageSpeedMs = d.averageSpeedMs,
                     topSpeedMs = d.topSpeedMs,
-                    directionSpeeds = d.directionSpeeds
+                    directionSpeeds = d.directionSpeeds,
+                    reactionMedianMs = d.reactionMedianMs,
+                    reactionBestMs = d.reactionBestMs,
+                    reactionValid = d.reactionValid,
+                    reactionAnticipated = d.reactionAnticipated,
+                    reactionMissed = d.reactionMissed,
+                    directionReactions = d.directionReactions,
+                    fakesShown = d.fakesShown,
+                    fakesFooled = d.fakesFooled
                 )
                 afterRow(++rows)
             }

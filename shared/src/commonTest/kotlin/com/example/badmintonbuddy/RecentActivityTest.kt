@@ -13,7 +13,9 @@ class RecentActivityTest {
         targetReps = 20, targetDurationSeconds = 0, directionsCsv = "", fakeCuesEnabled = 0,
         sensorActive = if (detailed) 1 else 0, movementPulses = if (detailed) 50 else 0, measuredMoves = 0,
         averageSpeedMs = if (detailed) 2.4 else null, topSpeedMs = null, directionSpeeds = "",
-        ownerEmail = "local"
+        ownerEmail = "local",
+        reactionMedianMs = null, reactionBestMs = null, reactionValid = null, reactionAnticipated = null,
+        reactionMissed = null, directionReactions = null, fakesShown = null, fakesFooled = null
     )
 
     private fun match(id: Long, updated: Long, sets: List<FinishedSet> = listOf(FinishedSet(21, 17)), completed: Boolean = true) =

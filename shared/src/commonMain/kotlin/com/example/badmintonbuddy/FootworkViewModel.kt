@@ -36,6 +36,12 @@ data class DrillConfig(
     val focusDirection: CourtDirection? = null,
 
     /**
+     * Favour the corners the player moves to slowly (see [SmartWeights]). Random drills without a
+     * [focusDirection] only. Not stored in presets, and loading one leaves it as it is.
+     */
+    val smart: Boolean = false,
+
+    /**
      * Sequence to play instead of random corners. While set, [selectedDirections], [focusDirection] and
      * the fake cue settings are ignored (but kept, for when the pattern is cleared). Not stored in presets.
      */
@@ -85,6 +91,10 @@ data class DrillSessionState(
     val currentSpeedMs: Float = 0f,
     /** Speed results for the finished workout (overall and per direction); null until completion. */
     val speedSummary: MovementSpeedSummary? = null,
+    /** Reaction results of the finished workout; null until completion, without a sensor, or when excluded. */
+    val reactionSummary: ReactionSummary? = null,
+    /** Why the finished workout has no reaction times, when there is a reason to tell. */
+    val reactionExclusion: ReactionExclusion? = null,
     /** Active drilling time of the finished workout (rest and pauses excluded). */
     val activeSeconds: Long = 0L,
     /** Detected movements per active minute; null without a sensor or for very short sessions. */
@@ -114,6 +124,10 @@ class FootworkViewModel(
     fun startFocusDrill(focus: CourtDirection, intervalSeconds: Float) =
         controller.startFocusDrill(focus, intervalSeconds)
     fun clearFocusDirection() = controller.updateConfig { it.copy(focusDirection = null) }
+    /** Smart mode replaces a focus corner. */
+    fun setSmart(enabled: Boolean) = controller.updateConfig {
+        it.copy(smart = enabled, focusDirection = if (enabled) null else it.focusDirection)
+    }
     fun togglePause() = controller.togglePause()
     fun endDrill() = controller.endDrill()
     fun onBackDuringDrill() = controller.onBackDuringDrill()

@@ -37,7 +37,9 @@ class TrainingSessionsTest {
         averageSpeedMs = averageSpeedMs,
         topSpeedMs = topSpeedMs,
         directionSpeeds = directionSpeeds,
-        ownerEmail = "local"
+        ownerEmail = "local",
+        reactionMedianMs = null, reactionBestMs = null, reactionValid = null, reactionAnticipated = null,
+        reactionMissed = null, directionReactions = null, fakesShown = null, fakesFooled = null
     )
 
     @Test
@@ -68,6 +70,11 @@ class TrainingSessionsTest {
         )
         assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(SessionMetrics.encodeDirectionSpeeds(rows)))
         assertEquals(emptyList(), SessionMetrics.decodeDirectionSpeeds(""))
+        val still = mapOf(CourtDirection.FRONT_LEFT to 2, CourtDirection.BACK_RIGHT to 5)
+        val stored = SessionMetrics.encodeDirectionSpeeds(rows, still)
+        assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(stored))
+        assertEquals(still, SessionMetrics.decodeStill(stored))
+        assertEquals(emptyMap(), SessionMetrics.decodeStill("FRONT_LEFT:3:24:31;NOWHERE:still:2;BACK_LEFT:still:x;BACK_LEFT:still:0"))
         val partial = SessionMetrics.decodeDirectionSpeeds("NOWHERE:1:2:3;FRONT_LEFT:x:2:3;BACK_LEFT:2:15:20;junk")
         assertEquals(listOf(DirectionSpeed(CourtDirection.BACK_LEFT, 2, 1.5f, 2.0f)), partial)
     }
@@ -135,5 +142,19 @@ class TrainingSessionsTest {
     fun backFromSessionDetailReturnsToTrainingHistory() {
         assertEquals(TRAINING_HISTORY_DESTINATION, backDestinationFor(trainingSessionDestination(42)))
         assertNull(backDestinationFor(TRAINING_HISTORY_DESTINATION))
+    }
+
+    @Test
+    fun everyDrilledDirectionHasFiguresEvenWithoutMovement() {
+        val moved = DirectionSpeed(CourtDirection.MIDDLE_LEFT, 5, 2.4f, 3.1f)
+        fun none(direction: CourtDirection) = DirectionSpeed(direction, 0, 0f, 0f)
+        val drilled = setOf(CourtDirection.MIDDLE_RIGHT, CourtDirection.MIDDLE_LEFT)
+        assertEquals(listOf(moved, none(CourtDirection.MIDDLE_RIGHT)), SessionMetrics.directionFigures(drilled, listOf(moved)))
+        assertEquals(drilled.map(::none).sortedBy { it.direction }, SessionMetrics.directionFigures(drilled, emptyList()))
+
+        val session = ProgressFixtures.session(0, perDirection = listOf(moved))
+        val directions = drilled.toList()
+        assertEquals(2, session.copy(directions = directions, sensorActive = true).directionFigures.size)
+        assertEquals(listOf(moved), session.copy(directions = directions, sensorActive = false).directionFigures, "nothing was measured")
     }
 }

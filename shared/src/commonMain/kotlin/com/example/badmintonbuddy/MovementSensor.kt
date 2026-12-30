@@ -15,9 +15,14 @@ expect object MovementSensor {
 
     /**
      * Starts listening. On the main thread, [onPulse] fires for each detected movement burst and
-     * [onSpeed] receives the current estimated movement speed in m/s for every sample.
+     * [onSpeed] receives the current estimated movement speed in m/s for every sample. [onMotion]
+     * receives the strength of the linear acceleration (gravity removed, m/s²) and when it was measured,
+     * on the clock of [clockMillis].
      */
-    fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit)
+    fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit)
+
+    /** Now, on the same clock as the times given to `onMotion`. */
+    fun clockMillis(): Long
 
     /** Stops listening. Safe to call repeatedly. */
     fun stop()

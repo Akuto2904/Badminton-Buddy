@@ -20,7 +20,16 @@ CREATE TABLE DrillHistory (
     topSpeedMs REAL,
     directionSpeeds TEXT NOT NULL DEFAULT '',
     -- Added in migration 5.sqm. Accounts are gone: always 'local' (see 8.sqm), kept for upgrades.
-    ownerEmail TEXT NOT NULL DEFAULT ''
+    ownerEmail TEXT NOT NULL DEFAULT '',
+    -- Added in migration 11.sqm. NULL = not measured (older rows, no sensor, Bluetooth sound, group mode).
+    reactionMedianMs INTEGER,
+    reactionBestMs INTEGER,
+    reactionValid INTEGER,
+    reactionAnticipated INTEGER,
+    reactionMissed INTEGER,
+    directionReactions TEXT,
+    fakesShown INTEGER,
+    fakesFooled INTEGER
 );
 
 CREATE INDEX DrillHistory_owner ON DrillHistory(ownerEmail, completedAtMillis);
@@ -56,8 +65,16 @@ INSERT INTO DrillHistory (
     averageSpeedMs,
     topSpeedMs,
     directionSpeeds,
+    reactionMedianMs,
+    reactionBestMs,
+    reactionValid,
+    reactionAnticipated,
+    reactionMissed,
+    directionReactions,
+    fakesShown,
+    fakesFooled,
     ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local');
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local');
 
 selectAllDrills:
 SELECT *
@@ -83,6 +100,14 @@ SELECT paceSeconds
 FROM DrillHistory
 ORDER BY completedAtMillis DESC
 LIMIT 1;
+
+-- Smart mode: the latest drills with at least one measured move.
+selectRecentSpeedDrills:
+SELECT *
+FROM DrillHistory
+WHERE measuredMoves > 0
+ORDER BY completedAtMillis DESC
+LIMIT :count;
 
 selectDrillById:
 SELECT *

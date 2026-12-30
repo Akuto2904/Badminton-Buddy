@@ -354,6 +354,9 @@ fun FootworkScreen(
                     )
                 }
                 item {
+                    SmartModeCard(isDrillActive = session.isDrillActive, config = config, onToggle = viewModel::setSmart)
+                }
+                item {
                     DeceptiveCuesCard(
                         isDrillActive = session.isDrillActive,
                         config = config,
@@ -444,8 +447,9 @@ fun FootworkScreen(
                         Text("Movement pulses detected: ${session.movementPulses}")
                         Text("Movement rate: ${SessionMetrics.formatRate(session.movesPerMinute)}")
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        SpeedSummarySection(session.speedSummary)
+                        SpeedSummarySection(session.speedSummary, session.reactionSummary, config.activeDirections)
                     }
+                    ReactionSummarySection(session.reactionSummary, session.reactionExclusion)
                     Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
                     if (config.goalMode == DrillGoalMode.TIME) {
                         Text("Time per set: ${formatDuration(config.targetDurationSeconds)}")
@@ -629,7 +633,7 @@ internal fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpee
 
 /** Completion-dialog section: overall average/top speed with an expandable per-direction table. */
 @Composable
-private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
+private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: ReactionSummary?, directions: Set<CourtDirection>) {
     var showDirections by rememberSaveable { mutableStateOf(false) }
     if (summary == null || !summary.hasData) {
         Text(
@@ -637,19 +641,20 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        return
+        if (summary == null) return
+    } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            SpeedStat(formatSpeed(summary.averageMs), "Average speed")
+            SpeedStat(formatSpeed(summary.topMs), "Top speed")
+        }
+        Text(
+            "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        SpeedStat(formatSpeed(summary.averageMs), "Average speed")
-        SpeedStat(formatSpeed(summary.topMs), "Top speed")
-    }
-    Text(
-        "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
     TextButton(onClick = { showDirections = !showDirections }) {
-        Text(if (showDirections) "Hide speed by direction" else "View speed by direction")
+        Text(if (showDirections) "Hide figures by direction" else "View figures by direction")
     }
     if (showDirections) {
         val naming = cornerNaming()
@@ -658,12 +663,17 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
             Text("Moves", Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text("Avg", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             Text("Top", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            if (reactions != null) {
+                Text("React", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
         }
-        summary.perDirection.forEach { row ->
+        SessionMetrics.directionFigures(directions, summary.perDirection).forEach { row ->
+            val reaction = reactions?.medianFor(row.direction)?.let(::formatReaction)
             Row(
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
                     contentDescription = "${naming.name(row.direction)}: ${row.moves} moves, " +
-                        "average ${formatSpeed(row.averageMs)}, top ${formatSpeed(row.topMs)}"
+                        "average ${formatSpeed(row.averageMs)}, top ${formatSpeed(row.topMs)}" +
+                        if (reactions != null) ", reaction ${reaction ?: "not measured"}" else ""
                 }
             ) {
                 Text(naming.name(row.direction), Modifier.weight(1.4f), style = MaterialTheme.typography.bodySmall)
@@ -673,11 +683,47 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?) {
                     formatSpeed(row.topMs),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (row.topMs == summary.topMs) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (row.moves > 0 && row.topMs == summary.topMs) FontWeight.Bold else FontWeight.Normal
                 )
+                if (reactions != null) {
+                    Text(reaction ?: "–", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
+}
+
+/** Completion-dialog section: reaction time and fakes, or why there is none. */
+@Composable
+private fun ReactionSummarySection(summary: ReactionSummary?, exclusion: ReactionExclusion?) {
+    val note = MaterialTheme.typography.bodySmall
+    val noteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    if (exclusion != null) {
+        Text(exclusion.message, style = note, color = noteColor)
+        return
+    }
+    if (summary == null) return
+    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+    val median = summary.medianMs
+    if (median == null) {
+        Text(
+            "No reaction time was measured. Stand still until each call, then move. $PHONE_PLACEMENT_TIP",
+            style = note,
+            color = noteColor
+        )
+    } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            SpeedStat(formatReaction(median), "Reaction time")
+            summary.bestMs?.let { SpeedStat(formatReaction(it), "Best") }
+        }
+        Text(
+            "Estimated from ${summary.valid} measured reactions (the middle one). " +
+                "Started too early: ${summary.anticipated}. Missed: ${summary.missed}. $PHONE_PLACEMENT_TIP",
+            style = note,
+            color = noteColor
+        )
+    }
+    fakeCueResult(summary)?.let { Text(it) }
 }
 
 @Composable
@@ -1477,6 +1523,42 @@ private fun PresetChip(
             borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
         )
     )
+}
+
+@Composable
+private fun SmartModeCard(isDrillActive: Boolean, config: DrillConfig, onToggle: (Boolean) -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.switchRow(value = config.smart, enabled = !isDrillActive, onValueChange = onToggle),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Smart", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Targets your slow corners",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = config.smart, onCheckedChange = null, enabled = !isDrillActive)
+            }
+            if (config.smart) {
+                Text(
+                    if (config.selectedDirections.size < 3) {
+                        "Choose at least 3 corners, or there is nothing to favour."
+                    } else {
+                        "Goes by your average speed to each corner: in this drill once each has been called " +
+                            "${SmartWeights.MIN_CUES} times, and in your last ${SmartWeights.SESSIONS} drills until then. " +
+                            "A call you don't move for counts as slow. $PHONE_PLACEMENT_TIP"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
 }
 
 /**
