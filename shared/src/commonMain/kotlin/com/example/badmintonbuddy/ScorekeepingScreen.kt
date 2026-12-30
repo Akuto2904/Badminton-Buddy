@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Remove
@@ -39,6 +41,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
@@ -68,6 +71,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import kotlinx.coroutines.delay
 
 /** The app's one scoreboard, shared by Start Match and Match history; starts on the last-used format. */
@@ -113,6 +119,19 @@ fun ScorekeepingScreen(
     // ends or the screen leaves composition.
     val underWay = !score.finished && (score.finishedSets.isNotEmpty() || Side.entries.any { score.points(it) > 0 })
     if (voice.enabled || underWay) KeepScreenOn()
+    val fullScoreboard = rememberFullScoreboardState()
+    val banner = prompt?.takeIf { raised -> raised.events.none { it is MatchEvent.MatchOver } }
+    if (fullScoreboard.isOpen) {
+        FullScreenWindow(sideways = fullScoreboard.turnScreen)
+        // Takes Back before the app's own handler, so it leaves full screen first.
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = true,
+            onBackCompleted = fullScoreboard.close
+        )
+        FullScoreboard(viewModel, voice, banner, onClose = fullScoreboard.close)
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -120,7 +139,12 @@ fun ScorekeepingScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            ScreenHeader("Start Match", onBack)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScreenHeader("Start Match", onBack, Modifier.weight(1f))
+                IconButton(onClick = fullScoreboard.open, modifier = Modifier.offset(x = 12.dp)) {
+                    Icon(Icons.Default.Fullscreen, contentDescription = "Full-screen scoreboard")
+                }
+            }
         }
 
         // The defaults let scoring start at once, so setup stays closed until it is wanted.
@@ -164,9 +188,9 @@ fun ScorekeepingScreen(
             }
         }
 
-        if (prompt != null && prompt.events.none { it is MatchEvent.MatchOver }) {
-            item(key = "prompt-${prompt.id}") {
-                MatchPromptBanner(prompt, onDismiss = viewModel::dismissPrompt)
+        if (banner != null) {
+            item(key = "prompt-${banner.id}") {
+                MatchPromptBanner(banner, onDismiss = viewModel::dismissPrompt)
             }
         }
 
@@ -385,7 +409,7 @@ private fun ScoringFormatTip(onSwitch: () -> Unit, onDismiss: () -> Unit) {
 
 /** Interval or between-games banner with its countdown; dismissible. */
 @Composable
-private fun MatchPromptBanner(prompt: MatchPrompt, onDismiss: () -> Unit) {
+internal fun MatchPromptBanner(prompt: MatchPrompt, onDismiss: () -> Unit) {
     val secondsLeft by produceState(prompt.secondsLeft(currentTimeMillis()), prompt.id) {
         while (value > 0) {
             delay(250)
@@ -422,7 +446,7 @@ private fun MatchPromptBanner(prompt: MatchPrompt, onDismiss: () -> Unit) {
     }
 }
 
-private fun statusLine(score: MatchScore, names: PlayerNames): String {
+internal fun statusLine(score: MatchScore, names: PlayerNames): String {
     val type = score.config.matchType
     if (score.finished) {
         val winner = score.winner
@@ -435,6 +459,13 @@ private fun statusLine(score: MatchScore, names: PlayerNames): String {
     val receiver = names.player(service.receivingSide, service.receiverIndex, type)
     return "Game ${score.currentSetNumber} • Games ${score.setsA}–${score.setsB}$extraGame\n" +
         "$server serves from the ${service.box.label.lowercase()} to $receiver"
+}
+
+/** One side's score for TalkBack, on both scoreboards. */
+internal fun scoreDescription(side: Side, label: String, score: MatchScore): String {
+    val games = counted(score.sets(side), "game")
+    if (score.finished) return "$label: $games won"
+    return "$label: ${counted(score.points(side), "point")}, $games" + (if (score.server == side) ", serving" else "") + ". Tap to add a point."
 }
 
 @Composable
@@ -452,11 +483,7 @@ private fun ScorePanel(
     Card(
         onClick = onAdd,
         enabled = !finished,
-        modifier = modifier.semantics(mergeDescendants = true) {
-            val games = counted(score.sets(side), "game")
-            contentDescription = if (finished) "$label: $games won"
-            else "$label: ${counted(points, "point")}, $games" + (if (serving) ", serving" else "") + ". Tap to add a point."
-        },
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = scoreDescription(side, label, score) },
         colors = CardDefaults.cardColors(
             containerColor = if (serving) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,

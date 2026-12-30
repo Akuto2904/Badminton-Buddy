@@ -70,7 +70,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Speed and reactions | `MovementSensor.kt`, `MovementSpeed.kt`, `ReactionTime.kt` |
 | Patterns and sharing drills | `DrillPatterns.kt`, `PatternBuilderScreen.kt`, `DrillShare.kt`, `DrillShareScreens.kt` |
 | Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `SessionFigures.kt` (the cards it shares with the summary), `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
-| Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
+| Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `FullScoreboard.kt` (sideways and full screen), `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
 | Form videos | `PracticeClips*.kt`, `ClipReview*.kt`, `ClipCompareScreen.kt`, `PairedPlayback.kt` |
 | Backup | `AutoBackup.kt`, `BackupModels.kt`, `BackupRows.kt`, `BackupRestore.kt` |
 
