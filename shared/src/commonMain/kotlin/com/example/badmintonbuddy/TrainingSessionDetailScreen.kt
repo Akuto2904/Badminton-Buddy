@@ -82,7 +82,10 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
                 }
                 item { SessionSection("Drill", drillRows(detail)) }
                 item { SessionSection("Movement", movementRows(detail)) }
-                if (detail.perDirection.isNotEmpty()) {
+                item {
+                    SessionSection("Reactions (est.)", reactionRows(detail))
+                }
+                if (detail.perDirection.isNotEmpty() || detail.reactions?.perCorner?.isNotEmpty() == true) {
                     item { DirectionTable(detail) }
                 }
                 if (!detail.hasDetails) {
@@ -180,6 +183,18 @@ private fun movementRows(d: TrainingSessionDetail): List<Pair<String, String>> =
     )
 }
 
+private fun reactionRows(d: TrainingSessionDetail): List<Pair<String, String>> {
+    val r = d.reactions ?: return listOf("Reaction time" to "Not measured")
+    return listOfNotNull(
+        "Reaction time (median)" to (r.medianMs?.let(::formatReaction) ?: "No reaction measured"),
+        r.bestMs?.let { "Best reaction" to formatReaction(it) },
+        "Measured reactions" to "${r.valid}",
+        "Started too early" to "${r.anticipated}",
+        "Missed" to "${r.missed}",
+        if (r.fakesShown > 0) "Fooled by fake cues" to "${r.fakesFooled} of ${r.fakesShown}" else null
+    )
+}
+
 @Composable
 private fun SessionSection(title: String, rows: List<Pair<String, String>>) {
     Card(modifier = Modifier.fillMaxWidth()) {
@@ -216,9 +231,12 @@ private fun SessionSection(title: String, rows: List<Pair<String, String>>) {
 private fun DirectionTable(detail: TrainingSessionDetail) {
     val naming = cornerNaming()
     SessionSection(
-        "Speed by direction (est.)",
-        detail.perDirection.map { row ->
-            naming.name(row.direction) to "${row.moves} moves • avg ${formatSpeed(row.averageMs)} • top ${formatSpeed(row.topMs)}"
+        "By direction (est.)",
+        CourtDirection.entries.mapNotNull { direction ->
+            val speed = detail.perDirection.firstOrNull { it.direction == direction }
+                ?.let { "${it.moves} moves • avg ${formatSpeed(it.averageMs)} • top ${formatSpeed(it.topMs)}" }
+            val reaction = detail.reactions?.medianFor(direction)?.let { "reaction ${formatReaction(it)}" }
+            listOfNotNull(speed, reaction).takeIf { it.isNotEmpty() }?.let { naming.name(direction) to it.joinToString(" • ") }
         }
     )
 }

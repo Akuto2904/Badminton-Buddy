@@ -185,10 +185,18 @@ private fun ChartLegend(series: List<ChartSeries>, colors: List<Color>) {
  * *and* hatched, with "(weakest)" written next to it, so it stands out without relying on colour.
  */
 @Composable
-fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary: String, modifier: Modifier = Modifier) {
+fun CornerBarChart(
+    corners: List<CornerStat>,
+    weakest: CourtDirection?,
+    summary: String,
+    modifier: Modifier = Modifier,
+    basis: CornerBasis = CornerBasis.SPEED
+) {
+    val byReaction = basis == CornerBasis.REACTION
+    fun valueOf(corner: CornerStat) = if (byReaction) corner.reaction?.medianMs?.toFloat() else corner.averageMs
     val colors = MaterialTheme.colorScheme
     val naming = cornerNaming()
-    val maxValue = corners.mapNotNull { it.averageMs }.maxOrNull() ?: 1f
+    val maxValue = corners.mapNotNull(::valueOf).maxOrNull() ?: 1f
     Column(
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -202,12 +210,12 @@ fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary:
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
                 )
-                val average = corner.averageMs
-                if (average == null) {
+                val value = valueOf(corner)
+                if (value == null) {
                     Text("No data", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 } else {
                     Canvas(Modifier.weight(1f).height(16.dp)) {
-                        val width = size.width * (average / maxValue).coerceIn(0.02f, 1f)
+                        val width = size.width * (value / maxValue).coerceIn(0.02f, 1f)
                         val color = if (isWeakest) colors.error else colors.primary
                         drawRect(color, size = Size(width, size.height))
                         if (isWeakest) {
@@ -229,7 +237,7 @@ fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary:
                         }
                     }
                     Text(
-                        "${ProgressStats.oneDecimal(average)} m/s" + if (isWeakest) " (weakest)" else "",
+                        (if (byReaction) formatReaction(value.toInt()) else "${ProgressStats.oneDecimal(value)} m/s") + if (isWeakest) " (weakest)" else "",
                         Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
@@ -237,7 +245,11 @@ fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary:
                 }
             }
         }
-        Text("Average speed (m/s) per corner", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+        Text(
+            if (byReaction) "Reaction time (ms, est.) per corner. Shorter is quicker." else "Average speed (m/s) per corner",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurfaceVariant
+        )
     }
 }
 

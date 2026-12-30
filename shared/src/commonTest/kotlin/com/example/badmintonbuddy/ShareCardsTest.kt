@@ -42,6 +42,15 @@ class ShareCardsTest {
     }
 
     @Test
+    fun drillCardShowsReactionTimeOnlyWhenMeasured() {
+        fun rows(median: Int?) = ShareCards.drill(
+            testDrill().copy(reactions = ReactionSummary(median, median, 1, 0, 0, emptyList(), 0, 0)), 0, null, utc
+        ).rows.map { it.label to it.value }
+        assertTrue("Reaction time" to "412 ms (est.)" in rows(412))
+        assertTrue(rows(null).none { it.first == "Reaction time" })
+    }
+
+    @Test
     fun matchTextWithAndWithoutNames() {
         assertEquals(
             "Badminton match, 15 Jan 2027\n2–1, Sam won\nSides: Sam v Priya\nGame 1: 15–11\nGame 2: 13–15\n" +

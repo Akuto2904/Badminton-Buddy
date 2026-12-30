@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 const val PROGRESS_DESTINATION = "Progress"
 
@@ -105,6 +106,7 @@ fun ProgressScreen(
         item { ConsistencyTiles(current.consistency, current.range) }
         item { SpeedSection(current) }
         item { RateSection(current) }
+        item { ReactionSection(current) }
         item {
             CornerSection(current) { corner ->
                 onTrainCorner(corner, data?.latestPaceSeconds ?: QUICK_START_DRILL.intervalSeconds)
@@ -248,20 +250,54 @@ private fun RateSection(report: ProgressReport) {
 }
 
 @Composable
+private fun ReactionSection(report: ProgressReport) {
+    SectionCard("Reaction time (est.)") {
+        val points = report.reaction.count { it.medianMs != null }
+        if (points < ProgressStats.MIN_CHART_POINTS) {
+            EmptyState(ProgressText.emptyTrend(points, "reaction-time trend"))
+        } else {
+            TrendLineChart(
+                xLabels = report.reaction.map { it.label },
+                series = listOf(ChartSeries("Reaction time", report.reaction.map { it.medianMs })),
+                unit = "ms",
+                summary = ProgressText.reactionSummary(report.range, report.reaction)
+            )
+            ChartTable(
+                header = listOf("Week of", "Reaction", "Drills"),
+                rows = report.reaction.map {
+                    listOf(it.label, it.medianMs?.let { ms -> formatReaction(ms.roundToInt()) } ?: "–", "${it.sessions}")
+                },
+                toggleKey = "reaction-table"
+            )
+        }
+        Text(
+            "Estimated by your phone's motion sensor; lower is quicker. $PHONE_PLACEMENT_TIP " +
+                "Drills with Bluetooth sound or in group mode aren't included.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun CornerSection(report: ProgressReport, onTrain: (CourtDirection) -> Unit) {
     val comparison = report.corners
-    SectionCard("Corner speeds") {
-        if (comparison.corners.all { it.averageMs == null }) {
+    val byReaction = comparison.basis == CornerBasis.REACTION
+    SectionCard(if (byReaction) "Corner reactions" else "Corner speeds") {
+        if (!byReaction && comparison.corners.all { it.averageMs == null }) {
             EmptyState("Do drills with the motion sensor on to compare your speed to each corner.")
             return@SectionCard
         }
         val weakest = comparison.weakest
         val naming = cornerNaming()
-        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison, naming))
+        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison, naming), basis = comparison.basis)
         ChartTable(
-            header = listOf("Corner", "Average", "Moves", "Drills"),
+            header = listOf("Corner", "Speed", "Moves", "Reaction", "Reactions"),
             rows = comparison.corners.map {
-                listOf(naming.name(it.direction), it.averageMs?.let(::speedText) ?: "–", "${it.moves}", "${it.sessions}")
+                listOf(
+                    naming.name(it.direction), it.averageMs?.let(::speedText) ?: "–", "${it.moves}",
+                    it.reaction?.let { r -> formatReaction(r.medianMs) } ?: "–", "${it.reaction?.reactions ?: 0}"
+                )
             },
             toggleKey = "corner-table"
         )

@@ -79,7 +79,25 @@ data class SpeedWeek(
 
 data class RateWeek(val weekStartDay: Long, val label: String, val movesPerMinute: Float?, val sessions: Int)
 
-data class CornerStat(val direction: CourtDirection, val averageMs: Float?, val moves: Int, val sessions: Int)
+data class ReactionWeek(
+    val weekStartDay: Long,
+    val label: String,
+    /** Mean of the week's session medians; null = no session with a reaction time. */
+    val medianMs: Float?,
+    val sessions: Int
+)
+
+data class CornerStat(
+    val direction: CourtDirection,
+    val averageMs: Float?,
+    val moves: Int,
+    val sessions: Int,
+    /** Null without a valid reaction to this corner. */
+    val reaction: CornerReactionTotal? = null
+)
+
+/** What the weakest corner was picked by. */
+enum class CornerBasis { SPEED, REACTION }
 
 enum class CornerVerdict { NOT_ENOUGH_DATA, WEAKEST, TIED, ALL_EQUAL }
 
@@ -90,7 +108,8 @@ data class CornerComparison(
     /** Set only when [verdict] is [CornerVerdict.WEAKEST]. */
     val weakest: CourtDirection?,
     /** The corners sharing the slowest average when [verdict] is [CornerVerdict.TIED]. */
-    val tiedSlowest: List<CourtDirection> = emptyList()
+    val tiedSlowest: List<CourtDirection> = emptyList(),
+    val basis: CornerBasis = CornerBasis.SPEED
 )
 
 data class Consistency(
@@ -134,6 +153,7 @@ data class ProgressReport(
     val todayEpochDay: Long,
     val speed: List<SpeedWeek>,
     val rate: List<RateWeek>,
+    val reaction: List<ReactionWeek>,
     val corners: CornerComparison,
     val consistency: Consistency,
     val matches: MatchTrends,
@@ -183,6 +203,7 @@ object ProgressStats {
             todayEpochDay = today,
             speed = speedTrend(inRange, weeks, tz),
             rate = rateTrend(inRange, weeks, tz),
+            reaction = reactionTrend(inRange, weeks, tz),
             corners = cornerComparison(inRange),
             consistency = consistency(sessions, inRange, matches, activity, today, tz),
             matches = matchTrends(matchesInRange, playerName, tz),
@@ -245,12 +266,24 @@ object ProgressStats {
         }
     }
 
+    fun reactionTrend(sessions: List<TrainingSessionDetail>, weeks: List<Long>, tz: UtcOffsetAt): List<ReactionWeek> {
+        val byWeek = sessions.mapNotNull { session -> session.reactions?.medianMs?.let { session.completedAtMillis to it } }
+            .groupBy({ LocalDays.mondayOf(LocalDays.epochDay(it.first, tz)) }, { it.second })
+        return weeks.map { week ->
+            val medians = byWeek[week].orEmpty()
+            ReactionWeek(week, LocalDays.dayMonth(week), medians.takeIf { it.isNotEmpty() }?.average()?.toFloat(), medians.size)
+        }
+    }
+
     /**
-     * Per-corner average speed (weighted by measured moves) over [sessions]. Corners with no
-     * measurements aren't compared. A verdict needs at least two compared corners, each with
-     * [MIN_CORNER_MOVES] moves over [MIN_CORNER_SESSIONS] sessions.
+     * Per-corner average speed (weighted by measured moves) and median reaction time over [sessions].
+     * Corners with no measurements aren't compared. The weakest corner is the one with the slowest
+     * reaction once every compared corner has enough reactions ([CornerReactionTotal.enough]). Until then
+     * it is the one with the lowest speed, which needs [MIN_CORNER_MOVES] moves over
+     * [MIN_CORNER_SESSIONS] sessions for every corner. Both need at least two compared corners.
      */
     fun cornerComparison(sessions: List<TrainingSessionDetail>): CornerComparison {
+        val reactions = ReactionStats.byCorner(sessions.mapNotNull { it.reactions?.perCorner })
         val stats = CourtDirection.entries.map { direction ->
             val rows = sessions.mapNotNull { session ->
                 session.perDirection.firstOrNull { it.direction == direction && it.moves > 0 && it.averageMs > 0f }
@@ -260,19 +293,29 @@ object ProgressStats {
                 direction = direction,
                 averageMs = if (moves == 0) null else (rows.sumOf { it.averageMs.toDouble() * it.moves } / moves).toFloat(),
                 moves = moves,
-                sessions = rows.size
+                sessions = rows.size,
+                reaction = reactions[direction]
             )
+        }
+        val trained = stats.filter { it.moves > 0 || it.reaction != null }
+        if (trained.size >= 2 && trained.all { it.reaction?.enough == true }) {
+            val longest = trained.maxOf { it.reaction!!.medianMs }
+            return verdict(stats, trained.size, trained.filter { it.reaction!!.medianMs == longest }, CornerBasis.REACTION)
         }
         val compared = stats.filter { it.moves > 0 }
         val enough = compared.size >= 2 &&
             compared.all { it.moves >= MIN_CORNER_MOVES && it.sessions >= MIN_CORNER_SESSIONS }
         if (!enough) return CornerComparison(stats, CornerVerdict.NOT_ENOUGH_DATA, null)
         val slowestAverage = compared.minOf { it.averageMs!! }
-        val slowest = compared.filter { it.averageMs!! - slowestAverage < TIE_EPSILON_MS }.map { it.direction }
-        return when {
-            slowest.size == compared.size -> CornerComparison(stats, CornerVerdict.ALL_EQUAL, null)
-            slowest.size > 1 -> CornerComparison(stats, CornerVerdict.TIED, null, slowest)
-            else -> CornerComparison(stats, CornerVerdict.WEAKEST, slowest.single())
+        return verdict(stats, compared.size, compared.filter { it.averageMs!! - slowestAverage < TIE_EPSILON_MS }, CornerBasis.SPEED)
+    }
+
+    private fun verdict(stats: List<CornerStat>, compared: Int, slowest: List<CornerStat>, basis: CornerBasis): CornerComparison {
+        val corners = slowest.map { it.direction }
+        return when (corners.size) {
+            compared -> CornerComparison(stats, CornerVerdict.ALL_EQUAL, null, basis = basis)
+            1 -> CornerComparison(stats, CornerVerdict.WEAKEST, corners.single(), basis = basis)
+            else -> CornerComparison(stats, CornerVerdict.TIED, null, corners, basis)
         }
     }
 
@@ -433,11 +476,30 @@ object ProgressText {
     fun rateSummary(range: ProgressRange, weeks: List<RateWeek>): String =
         trend("Moves per minute", "moves/min", range, weeks.mapNotNull { w -> w.movesPerMinute?.let { w.label to it } })
 
+    fun reactionSummary(range: ProgressRange, weeks: List<ReactionWeek>): String {
+        val points = weeks.mapNotNull { week -> week.medianMs?.let { week.label to it.roundToInt() } }
+        val prefix = "Reaction time, ${range.phrase}"
+        if (points.isEmpty()) return "$prefix: no data yet."
+        val (first, last) = points.first() to points.last()
+        val change = when {
+            points.size == 1 -> return "$prefix: only the week of ${first.first} so far, ${first.second} ms."
+            last.second < first.second -> "improved from ${first.second} to ${last.second} ms"
+            last.second > first.second -> "slowed from ${first.second} to ${last.second} ms"
+            else -> "stayed at ${last.second} ms"
+        }
+        return "$prefix: $change; best week ${points.minBy { it.second }.first}. Lower is quicker."
+    }
+
     fun cornerSummary(range: ProgressRange, comparison: CornerComparison, naming: CornerNaming = CornerNaming()): String {
-        val measured = comparison.corners.filter { it.averageMs != null }
-        val prefix = "Average speed by corner, ${range.phrase}"
+        val byReaction = comparison.basis == CornerBasis.REACTION
+        val prefix = "${if (byReaction) "Reaction time" else "Average speed"} by corner, ${range.phrase}"
+        val measured = comparison.corners.mapNotNull { corner ->
+            val value = if (byReaction) corner.reaction?.let { formatReaction(it.medianMs) }
+            else corner.averageMs?.let { "${ProgressStats.oneDecimal(it)} m/s" }
+            value?.let { "${naming.name(corner.direction)} $it" }
+        }
         if (measured.isEmpty()) return "$prefix: no corner speeds yet."
-        val values = measured.joinToString("; ") { "${naming.name(it.direction)} ${ProgressStats.oneDecimal(it.averageMs!!)} m/s" }
+        val values = measured.joinToString("; ")
         val verdict = when (comparison.verdict) {
             CornerVerdict.WEAKEST -> " Weakest corner: ${naming.name(comparison.weakest!!)}."
             CornerVerdict.TIED -> " Slowest corners tied: ${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }}."
@@ -463,11 +525,15 @@ object ProgressText {
     }
 
     fun cornerHint(comparison: CornerComparison, naming: CornerNaming = CornerNaming()): String = when (comparison.verdict) {
-        CornerVerdict.WEAKEST -> "Your slowest corner is ${naming.name(comparison.weakest!!)}."
-        CornerVerdict.TIED -> "${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }} are tied as your slowest corners."
-        CornerVerdict.ALL_EQUAL -> "All your measured corners are equally quick."
+        CornerVerdict.WEAKEST -> "Your slowest corner is ${naming.name(comparison.weakest!!)}${basis(comparison)}."
+        CornerVerdict.TIED ->
+            "${comparison.tiedSlowest.joinToString(" and ") { naming.name(it) }} are tied as your slowest corners${basis(comparison)}."
+        CornerVerdict.ALL_EQUAL -> "All your measured corners are equally quick${basis(comparison)}."
         CornerVerdict.NOT_ENOUGH_DATA ->
             "Not enough data yet: each corner you train needs ${ProgressStats.MIN_CORNER_MOVES} measured moves " +
                 "over ${ProgressStats.MIN_CORNER_SESSIONS} drills with the motion sensor on."
     }
+
+    private fun basis(comparison: CornerComparison) =
+        if (comparison.basis == CornerBasis.REACTION) ", going by reaction time" else ""
 }
