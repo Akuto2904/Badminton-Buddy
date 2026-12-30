@@ -85,7 +85,9 @@ internal data class DrillLiveProgress(
 internal fun drillNotificationText(state: FootworkUiState): DrillNotificationText {
     val session = state.session
     val config = state.config
-    val set = "Set ${session.currentSet} of ${config.totalSets}"
+    // Between two drills of a plan the next one is at its first set.
+    val block = session.block?.let { "Drill ${it.number} of ${it.count} • " }.orEmpty()
+    val set = block + "Set ${session.currentSet.coerceAtLeast(1)} of ${config.totalSets}"
     val progress = when (config.goalMode) {
         DrillGoalMode.REPS -> "$set • Rep ${session.currentSetReps} of ${config.targetReps}"
         DrillGoalMode.TIME -> "$set • ${formatDuration(session.timeRemainingSeconds)} left • Rep ${session.currentSetReps}"
@@ -96,7 +98,8 @@ internal fun drillNotificationText(state: FootworkUiState): DrillNotificationTex
         session.countdownSeconds != null -> DrillNotificationText("Footwork drill starting", progress)
         session.isResting -> DrillNotificationText(
             "Rest • ${session.restTimeRemaining} s",
-            "Next: set ${session.currentSet + 1} of ${config.totalSets}"
+            if (session.isBlockRest) session.block?.let { "Next: drill ${it.number} of ${it.count}" }.orEmpty()
+            else "Next: ${block.replaceFirstChar(Char::lowercase)}set ${session.currentSet + 1} of ${config.totalSets}"
         )
         else -> DrillNotificationText("Footwork drill running", progress)
     }

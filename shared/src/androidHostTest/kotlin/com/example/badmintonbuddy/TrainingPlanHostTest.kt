@@ -71,9 +71,9 @@ class TrainingPlanHostTest {
         val start = plans.startBeginner()
         plans.finishSession(start, true, listOf(10, 20, 30), good, 31)
         val next = assertNotNull(plans.active())
-        assertEquals(PlanState(0, 1, 29, listOf(1, 0, 0, 0)), next.state)
+        assertEquals(PlanState(0, 1, 30, listOf(1, 0, 0, 0)), next.state, "never faster without the player's word")
         assertEquals("Round the court", next.nextSession?.title)
-        assertEquals(listOf(2.9f, 2.9f, 2.9f), next.nextDrills().map { it.intervalSeconds })
+        assertEquals(listOf(3f, 3f, 3f), next.nextDrills().map { it.intervalSeconds })
         val log = plans.observeLogs(start.id).first().single()
         assertEquals(PlanSessionLog(log.id, 31, 0, 0, true, 0, 30, listOf(10, 20, 30), good, null), log)
     }
@@ -96,8 +96,17 @@ class TrainingPlanHostTest {
         assertEquals(PlanState(0, 1, 29, listOf(1, 0, 0, 0)), plans.active()?.state)
         assertEquals(SessionFeel.TOO_EASY, plans.observeLogs(start.id).first().single().feel)
         val measured = plans.finishSession(plans.active()!!, true, listOf(20), good, 21)
-        plans.setFeel(start.id, measured.id, SessionFeel.TOO_HARD)
-        assertEquals(28, plans.active()?.state?.paceTenths)
+        plans.setFeel(start.id, measured.id, SessionFeel.TOO_EASY)
+        assertEquals(PlanState(1, 0, 28, listOf(1, 1, 0, 0)), plans.active()?.state)
+        // What the speed already did isn't done again, and "too hard" takes back the step up.
+        val slow = plans.finishSession(plans.active()!!, true, listOf(30), KeepUp(100, 0.6), 31)
+        assertEquals(30, plans.active()?.state?.paceTenths)
+        plans.setFeel(start.id, slow.id, SessionFeel.TOO_HARD)
+        assertEquals(PlanState(1, 1, 30, listOf(0, 1, 0, 0)), plans.active()?.state)
+        val hard = plans.finishSession(plans.active()!!, true, listOf(40), good, 41)
+        assertEquals(listOf(0, 2, 0, 0), plans.active()?.state?.steps)
+        plans.setFeel(start.id, hard.id, SessionFeel.TOO_HARD)
+        assertEquals(PlanState(2, 0, 31, listOf(0, 1, 0, 0)), plans.active()?.state)
     }
 
     @Test

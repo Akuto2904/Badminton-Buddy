@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
  * backup snapshot is then rewritten (empty), so the next launch doesn't restore what was erased.
  */
 suspend fun resetAllAppData() {
+    TrainingPlanSession.runner.reset()
     DrillSession.controller.reset()
     DatabaseProvider.repository?.deleteAllData()
     ReminderScheduler.setPlanReminder(null)

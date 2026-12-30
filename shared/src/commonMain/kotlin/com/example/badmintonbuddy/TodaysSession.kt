@@ -11,6 +11,9 @@ sealed interface TodaysSession {
     /** [everPlayed] is false when no match has been scored yet. */
     data class Match(val everPlayed: Boolean) : TodaysSession
 
+    /** The next session of the active training plan. [day] is the chosen day it falls on. */
+    data class Plan(val enrollment: PlanEnrollment, val session: PlanSession, val day: Long?) : TodaysSession
+
     companion object {
         /** Until this many drills, Today just offers Quick start. */
         const val MIN_DRILLS = 3
@@ -18,7 +21,7 @@ sealed interface TodaysSession {
         const val MATCH_DUE_DAYS = 14
 
         /**
-         * The slowest corner by average speed over the last 4 weeks, as Progress works it out, or a match when
+         * A training plan comes first: its next session waits, also on other days. Without one it is the slowest corner by average speed over the last 4 weeks, as Progress works it out, or a match when
          * none was played lately. When both apply they take turns by day, so today's suggestion stays put.
          * Reaction time is never judged.
          */
@@ -26,8 +29,10 @@ sealed interface TodaysSession {
             sessions: List<TrainingSessionDetail>,
             matches: List<SavedMatch>,
             todayEpochDay: Long,
-            tz: UtcOffsetAt
+            tz: UtcOffsetAt,
+            plan: ActivePlan? = null
         ): TodaysSession {
+            plan?.enrollment?.nextSession?.let { return Plan(plan.enrollment, it, plan.nextDay(todayEpochDay, tz)) }
             if (sessions.size < MIN_DRILLS) return QuickStart
             val lastMatchDay = matches.maxOfOrNull { LocalDays.epochDay(it.updatedAtMillis, tz) }
             val match = Match(everPlayed = lastMatchDay != null)

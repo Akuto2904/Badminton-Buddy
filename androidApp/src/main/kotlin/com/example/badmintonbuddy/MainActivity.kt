@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         HealthConnect.start(applicationContext)
         SharedCardFiles.clearAtStart(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
+        TrainingPlanSession.startReminders()
         if (savedInstanceState == null) TabIntents.receive(intent)
         setContent {
             val dark = appIsDark()

@@ -81,7 +81,7 @@ actual object NotificationPermissionHelper {
     private fun showRationale(activity: ComponentActivity) {
         AlertDialog.Builder(activity)
             .setTitle("Allow notifications")
-            .setMessage("Badminton Buddy uses notifications for daily practice reminders, and for the Pause and End buttons while a drill runs.")
+            .setMessage("Badminton Buddy uses notifications for practice reminders, and for the Pause and End buttons while a drill runs.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Continue") { _, _ -> launchPermissionRequest(activity) }
             .show()
@@ -275,10 +275,10 @@ actual object ReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Daily Training Reminders",
+                "Training reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Daily reminders to practise badminton."
+                description = "Reminders to practise, every day or for your training plan."
             }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)

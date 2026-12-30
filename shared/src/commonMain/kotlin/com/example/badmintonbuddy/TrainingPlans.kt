@@ -96,7 +96,7 @@ object PlanRules {
     /** Length of a fake, and the time added to the pace of a block that has them. */
     const val FAKE_TENTHS = 3
 
-    /** Speed against the player's usual speed, and what it does to the next session. */
+    /** Speed against the player's usual speed, and what it does to the next session. The first two need "Too easy" as well. */
     const val MUCH_FASTER_FROM = 1.10
     const val FASTER_FROM = 0.95
     const val SAME_FROM = 0.85
@@ -257,6 +257,16 @@ data class JudgedCalls(
 
 /** How a session went against the player's own usual speed. 1.0 = as fast as usual. */
 data class KeepUp(val calls: Int, val ratio: Double) {
+    /** The ratio in words. No percentage: early on there is no usual speed yet, only moves made and missed. */
+    val text: String
+        get() = when {
+            ratio >= PlanRules.MUCH_FASTER_FROM -> "Faster than your usual speed"
+            ratio >= PlanRules.FASTER_FROM -> "You kept up well"
+            ratio >= PlanRules.SAME_FROM -> "You kept up with most of it"
+            ratio >= PlanRules.SLOWER_FROM -> "That pace was a stretch"
+            else -> "That pace was too fast for now"
+        }
+
     companion object {
         /**
          * Compares each block's calls with the [usual] speed to the same corners. At a corner without a usual
@@ -281,7 +291,7 @@ data class KeepUp(val calls: Int, val ratio: Double) {
     }
 }
 
-/** The player's own word, asked for when a session couldn't be measured. */
+/** The player's own word, asked for after every session. */
 enum class SessionFeel(val label: String) { TOO_EASY("Too easy"), ABOUT_RIGHT("About right"), TOO_HARD("Too hard") }
 
 /** Where a player is in a plan, and how hard it is for them now. */
@@ -307,22 +317,31 @@ data class PlanChange(val paceTenths: Int, val step: Int)
 
 /** Moves a player through a plan. Nothing gets harder because time has passed, only because of how a session went. */
 object PlanProgress {
+    /**
+     * The speed alone never makes a plan faster: someone at their usual speed every time would be pushed to the
+     * fastest pace within weeks. It takes the player's word that it was too easy, and speed that held up.
+     * Without an answer ([feel] is null) the pace can only stay or get slower.
+     */
     fun change(keepUp: KeepUp?, feel: SessionFeel?, completed: Boolean): PlanChange {
         val ratio = keepUp?.ratio
-        val pace = when {
-            ratio == null -> when (feel) {
-                SessionFeel.TOO_EASY -> -1
-                SessionFeel.TOO_HARD -> 1
-                SessionFeel.ABOUT_RIGHT, null -> 0
-            }
-            ratio >= PlanRules.MUCH_FASTER_FROM -> -2
-            ratio >= PlanRules.FASTER_FROM -> -1
-            ratio >= PlanRules.SAME_FROM -> 0
+        val slower = when {
+            ratio == null || ratio >= PlanRules.SAME_FROM -> 0
             ratio >= PlanRules.SLOWER_FROM -> 1
             else -> 2
         }
+        val pace = when (feel) {
+            SessionFeel.TOO_EASY -> when {
+                ratio == null -> -1
+                ratio >= PlanRules.MUCH_FASTER_FROM -> -2
+                ratio >= PlanRules.FASTER_FROM -> -1
+                else -> slower
+            }
+            SessionFeel.TOO_HARD -> maxOf(slower, 1)
+            SessionFeel.ABOUT_RIGHT, null -> slower
+        }
         val step = when {
             !completed -> -1
+            feel == SessionFeel.TOO_HARD -> if (ratio != null && ratio < PlanRules.SLOWER_FROM) -1 else 0
             ratio != null -> if (ratio >= PlanRules.SAME_FROM) 1 else if (ratio < PlanRules.SLOWER_FROM) -1 else 0
             feel == SessionFeel.TOO_EASY || feel == SessionFeel.ABOUT_RIGHT -> 1
             else -> 0
@@ -347,17 +366,24 @@ object PlanProgress {
     fun withDays(state: PlanState, days: Int): PlanState =
         if (state.session < days) state else state.copy(week = state.week + 1, session = 0)
 
-    /** Back to the first session of this week, or of the last one once the plan is finished. Pace and steps stay. */
-    fun repeatWeek(plan: TrainingPlan, state: PlanState): PlanState =
-        state.copy(week = state.week.coerceAtMost(plan.weeks.lastIndex), session = 0)
+    /**
+     * The week [repeatWeek] goes back to: this one, or the one just finished when this one hasn't been started
+     * (also when the plan is over). Null before the plan's first session, where there is nothing to repeat.
+     */
+    fun weekToRepeat(state: PlanState): Int? = if (state.session > 0) state.week else (state.week - 1).takeIf { it >= 0 }
+
+    /** Back to the first session of [weekToRepeat]. Pace and steps stay. */
+    fun repeatWeek(state: PlanState): PlanState = weekToRepeat(state)?.let { state.copy(week = it, session = 0) } ?: state
 }
+
+/** "Week 2 · Session 1 of 3". */
+fun planPlaceText(state: PlanState, days: Int): String = "Week ${state.week + 1} · Session ${state.session + 1} of $days"
 
 /** "Week 2 · Session 1 of 3: Front–back speed". Null once the plan is finished. */
 fun planPositionText(plan: TrainingPlan, state: PlanState, days: Int): String? {
     if (state.isFinished(plan)) return null
-    val sessions = plan.sessions(state.week, days)
-    val session = sessions.getOrNull(state.session) ?: return null
-    return "Week ${state.week + 1} · Session ${state.session + 1} of ${sessions.size}: ${session.title}"
+    val session = plan.sessions(state.week, days).getOrNull(state.session) ?: return null
+    return "${planPlaceText(state, days)}: ${session.title}"
 }
 
 /** What a finished plan achieved. Speeds and reaction times are null unless both ends of the plan have them. */

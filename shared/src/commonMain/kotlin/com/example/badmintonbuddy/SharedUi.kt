@@ -501,6 +501,15 @@ internal fun StatRow(stats: List<Pair<String, String>>) {
 @Composable
 internal fun FactsCard(title: String, facts: List<Pair<String, String>>, note: String? = null) {
     TitledCard(title, spacing = 8.dp) {
+        FactRows(facts)
+        note?.let { CardNote(it) }
+    }
+}
+
+/** The lines of a [FactsCard], for a card that has more in it. */
+@Composable
+internal fun FactRows(facts: List<Pair<String, String>>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         facts.forEachIndexed { index, (label, value) ->
             if (index > 0) HorizontalDivider()
             Row(
@@ -517,7 +526,6 @@ internal fun FactsCard(title: String, facts: List<Pair<String, String>>, note: S
                 )
             }
         }
-        note?.let { CardNote(it) }
     }
 }
 

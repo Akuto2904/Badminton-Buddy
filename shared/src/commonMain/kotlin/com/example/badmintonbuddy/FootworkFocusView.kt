@@ -67,7 +67,9 @@ internal fun ActiveDrillFullScreen(
     cueNotice: String?,
     onTogglePause: () -> Unit,
     onEnd: () -> Unit,
-    onSkipRest: () -> Unit
+    onSkipRest: () -> Unit,
+    /** Under the status line; during a rest between drills, the one that comes next. */
+    drillName: String? = config.pattern?.name
 ) {
     val cues by SettingsRepository.drillCues.collectAsState()
     // Shown only while a drill is running or paused, so the screen stays awake for exactly that long.
@@ -100,8 +102,8 @@ internal fun ActiveDrillFullScreen(
                 color = accent,
                 textAlign = TextAlign.Center
             )
-            config.pattern?.let {
-                Text(it.name, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            drillName?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
             }
             if (config.goalMode != DrillGoalMode.CONTINUOUS) {
                 Spacer(Modifier.height(8.dp))
@@ -213,7 +215,8 @@ internal fun ActiveDrillFullScreen(
             Spacer(Modifier.height(12.dp))
             if (session.isResting) {
                 OutlinedButton(onClick = onSkipRest, modifier = Modifier.fillMaxWidth()) {
-                    Text("Skip rest & start set ${session.currentSet + 1}")
+                    val block = session.block?.takeIf { session.isBlockRest }
+                    Text(if (block != null) "Skip rest & start drill ${block.number}" else "Skip rest & start set ${session.currentSet + 1}")
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -306,15 +309,21 @@ private fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpeed
 }
 
 /** The line above the arrow. An unmarked fake reads like the real call that follows it. */
-internal fun drillStatus(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): String = when {
-    session.isPaused -> "PAUSED • SET ${session.currentSet}/${config.totalSets}"
-    session.isResting -> "REST • NEXT: SET ${session.currentSet + 1}/${config.totalSets}"
-    session.isFakeActive && markFakes -> "FAKE CUE"
-    else -> when (config.goalMode) {
-        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${shownReps(session, markFakes)}/${config.targetReps}"
-        DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
-        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${shownReps(session, markFakes)}"
+internal fun drillStatus(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): String {
+    val block = session.block?.let { "DRILL ${it.number}/${it.count}" }
+    val next = "NEXT: " + if (session.isBlockRest) block.orEmpty() else "SET ${session.currentSet + 1}/${config.totalSets}"
+    return when {
+        session.isPaused -> "PAUSED • " + if (session.isResting) next else listOfNotNull(block, "SET ${session.currentSet}/${config.totalSets}").joinToString(" • ")
+        session.isResting -> "REST • $next"
+        session.isFakeActive && markFakes -> "FAKE CUE"
+        else -> listOfNotNull(block, callingStatus(session, config, markFakes)).joinToString(" • ")
     }
+}
+
+private fun callingStatus(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): String = when (config.goalMode) {
+    DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${shownReps(session, markFakes)}/${config.targetReps}"
+    DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
+    DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${shownReps(session, markFakes)}"
 }
 
 /** A real call counts its rep at once, so an unmarked fake has to show that rep as well. */

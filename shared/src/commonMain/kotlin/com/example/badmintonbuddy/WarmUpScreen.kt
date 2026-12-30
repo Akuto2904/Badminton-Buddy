@@ -33,37 +33,53 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** Items above the first exercise in the list. */
-private const val ITEMS_ABOVE_EXERCISES = 3
-
-/**
- * Guided warm-up and cool-down. One button starts the routine, and the timer's controls stay at the
- * bottom of the screen while it runs. The exercise being done opens and scrolls into view by itself.
- */
+/** Guided warm-up and cool-down, opened from Train. A training plan has the same two in [PlanRoutineScreen]. */
 @Composable
 fun WarmUpScreen(
     onBack: () -> Unit,
     viewModel: WarmUpViewModel = viewModel(key = "warm-up") { WarmUpViewModel() }
 ) {
+    RoutineScreen(
+        viewModel,
+        above = listOf(
+            { ScreenHeader(WARM_UP_DESTINATION, onBack) },
+            { ChoiceRow(RoutinePhase.entries.map { it to it.label }, viewModel.phase, viewModel::selectPhase) }
+        )
+    )
+}
+
+/**
+ * A routine to follow along: [above], then its exercises. One button starts it, and the timer's controls stay
+ * at the bottom of the screen while it runs, with [below] under them. The exercise being done opens and scrolls
+ * into view by itself.
+ */
+@Composable
+internal fun RoutineScreen(viewModel: WarmUpViewModel, above: List<@Composable () -> Unit>, below: (@Composable () -> Unit)? = null) {
     // Paused rather than stopped, so looking at another tab doesn't lose the place in the routine.
     DisposableEffect(Unit) { onDispose { viewModel.pause() } }
     val routine = viewModel.routine
     val listState = rememberLazyListState()
     LaunchedEffect(viewModel.timer.exerciseId) {
         val index = routine.exercises.indexOfFirst { it.id == viewModel.timer.exerciseId }
-        if (index >= 0) listState.animateScrollToItem(ITEMS_ABOVE_EXERCISES + index)
+        if (index >= 0) listState.animateScrollToItem(above.size + 1 + index)
     }
     if (viewModel.timer.isRunning) KeepScreenOn()
 
-    Scaffold(bottomBar = { RoutineBar(viewModel) }) { innerPadding ->
+    Scaffold(
+        bottomBar = {
+            Column {
+                RoutineBar(viewModel)
+                below?.invoke()
+            }
+        }
+    ) { innerPadding ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            item { ScreenHeader(WARM_UP_DESTINATION, onBack) }
-            item { ChoiceRow(RoutinePhase.entries.map { it to it.label }, viewModel.phase, viewModel::selectPhase) }
+            above.forEach { part -> item { part() } }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(

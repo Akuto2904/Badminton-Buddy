@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.ViewModel
@@ -98,8 +99,10 @@ private fun TabbedApp(navigation: NavigationState, youtubeApiKey: String) {
     ) { footwork.preloadCues() }
     // A drill has the whole screen from its start until its summary is closed. Derived, because the
     // session changes several times a second while a drill runs.
+    // So has a training plan session, from its warm-up on.
+    val planSession = TrainingPlanSession.runner
     val drillOnScreen by remember(footwork) {
-        derivedStateOf { footwork.uiState.session.let { it.isDrillActive || it.finished != null } }
+        derivedStateOf { planSession.run != null || footwork.uiState.session.let { it.isDrillActive || it.finished != null } }
     }
     LaunchedEffect(navigation) {
         // The drill outlives the activity: reopening the app goes straight to it, or to its summary.
@@ -109,6 +112,16 @@ private fun TabbedApp(navigation: NavigationState, youtubeApiKey: String) {
                 navigation.openedFor(requested, drillOnScreen)
                 TabRequests.done()
             }
+        }
+    }
+
+    // A plan session starts from Today and ends there, with the next one on it.
+    val planSessionOpen by remember { derivedStateOf { planSession.run != null } }
+    LaunchedEffect(navigation) {
+        var wasOpen = false
+        snapshotFlow { planSession.run != null }.collect { open ->
+            if (wasOpen && !open) navigation.goTo(AppTab.TODAY)
+            wasOpen = open
         }
     }
 
@@ -122,7 +135,13 @@ private fun TabbedApp(navigation: NavigationState, youtubeApiKey: String) {
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
         isBackEnabled = navigator.canGoBack,
-        onBackCompleted = { if (drillFullScreen) footwork.onBack() else navigation.back() }
+        onBackCompleted = {
+            when {
+                !drillFullScreen -> navigation.back()
+                planSessionOpen -> planSession.onBack()
+                else -> footwork.onBack()
+            }
+        }
     )
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

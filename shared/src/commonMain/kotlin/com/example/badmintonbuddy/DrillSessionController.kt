@@ -161,6 +161,7 @@ class DrillSessionController internal constructor(
     ) {
         val finished = mutableListOf<FinishedDrill>()
         val next: DrillConfig? get() = drills.getOrNull(finished.size)
+        val position: BlockPosition get() = BlockPosition((finished.size + 1).coerceAtMost(drills.size), drills.size)
     }
 
     /**
@@ -185,12 +186,12 @@ class DrillSessionController internal constructor(
     }
 
     /** Rests before the next drill of the session. The sensor and the background service stay on. */
-    private fun restBeforeBlock(next: DrillConfig, restSeconds: Int, finished: FinishedDrill) {
+    private fun restBeforeBlock(run: BlockRun, next: DrillConfig, finished: FinishedDrill) {
         speedTracker.reset()
         reactionTracker.reset()
         smartHistory = null
         activeMillis = 0L
-        uiState = FootworkUiState(next, DrillRules.beginBlockRest(uiState.session, restSeconds).copy(finished = finished))
+        uiState = FootworkUiState(next, DrillRules.beginBlockRest(uiState.session, run.restSeconds).copy(finished = finished, block = run.position))
         scope.launch {
             try {
                 saveDrill(finished)
@@ -200,7 +201,7 @@ class DrillSessionController internal constructor(
                 logWarning("DrillSession", "Unable to save completed drill history: ${error.message}")
             }
         }
-        cues.announce(CuePhrases.rest(restSeconds), beep = true)
+        cues.announce(CuePhrases.rest(run.restSeconds), beep = true)
         launchRestLoop()
     }
 
@@ -259,6 +260,7 @@ class DrillSessionController internal constructor(
                 currentSet = 1,
                 currentSetReps = 0,
                 totalCompletedReps = 0,
+                block = blocks?.position,
                 timeRemainingSeconds = config.targetDurationSeconds,
                 currentDirection = null,
                 currentShot = null,
@@ -690,7 +692,7 @@ class DrillSessionController internal constructor(
         run?.finished?.add(drill)
         val next = run?.next
         if (next != null && !early) {
-            restBeforeBlock(next, run.restSeconds, drill)
+            restBeforeBlock(run, next, drill)
             return
         }
         stopMovementSensor()

@@ -60,7 +60,7 @@ class TrainingPlansTest {
                 val step = plan.stepFor(session, state.steps[state.session], state.paceTenths)
                 if (state.session == 0) weeks += 0
                 weeks[weeks.lastIndex] += calls(plan, session, step)
-                val change = PlanProgress.change(KeepUp(100, 1.5), null, completed = true)
+                val change = PlanProgress.change(KeepUp(100, 1.5), SessionFeel.TOO_EASY, completed = true)
                 state = PlanProgress.advance(PlanProgress.adapt(plan, state, state.session, step, change), days)
                 assertTrue(state.paceTenths >= plan.fastestPaceTenths)
             }
@@ -126,16 +126,24 @@ class TrainingPlansTest {
 
     @Test
     fun theNextSessionFollowsHowThisOneWent() {
-        fun of(ratio: Double, completed: Boolean = true) = PlanProgress.change(KeepUp(100, ratio), null, completed)
-        assertEquals(PlanChange(-2, 1), of(1.10))
-        assertEquals(PlanChange(-1, 1), of(1.09))
-        assertEquals(PlanChange(-1, 1), of(0.95))
-        assertEquals(PlanChange(0, 1), of(0.94))
-        assertEquals(PlanChange(0, 1), of(0.85))
-        assertEquals(PlanChange(1, 0), of(0.84))
-        assertEquals(PlanChange(1, 0), of(0.70))
-        assertEquals(PlanChange(2, -1), of(0.69))
-        assertEquals(PlanChange(-1, -1), of(1.0, completed = false), "ended early")
+        fun of(ratio: Double, feel: SessionFeel?, completed: Boolean = true) = PlanProgress.change(KeepUp(100, ratio), feel, completed)
+        // Too easy, and the speed held up: the only way to a faster pace.
+        assertEquals(PlanChange(-2, 1), of(1.10, SessionFeel.TOO_EASY))
+        assertEquals(PlanChange(-1, 1), of(1.09, SessionFeel.TOO_EASY))
+        assertEquals(PlanChange(-1, 1), of(0.95, SessionFeel.TOO_EASY))
+        assertEquals(PlanChange(0, 1), of(0.94, SessionFeel.TOO_EASY))
+        assertEquals(PlanChange(1, 0), of(0.84, SessionFeel.TOO_EASY), "the speed says otherwise")
+        for (feel in listOf(SessionFeel.ABOUT_RIGHT, null)) {
+            assertEquals(PlanChange(0, 1), of(1.5, feel), "never faster on speed alone")
+            assertEquals(PlanChange(0, 1), of(0.85, feel))
+            assertEquals(PlanChange(1, 0), of(0.84, feel))
+            assertEquals(PlanChange(1, 0), of(0.70, feel))
+            assertEquals(PlanChange(2, -1), of(0.69, feel))
+        }
+        assertEquals(PlanChange(1, 0), of(1.2, SessionFeel.TOO_HARD))
+        assertEquals(PlanChange(1, 0), of(0.8, SessionFeel.TOO_HARD))
+        assertEquals(PlanChange(2, -1), of(0.6, SessionFeel.TOO_HARD))
+        assertEquals(PlanChange(0, -1), of(1.0, null, completed = false), "ended early")
         fun felt(feel: SessionFeel?) = PlanProgress.change(null, feel, completed = true)
         assertEquals(PlanChange(-1, 1), felt(SessionFeel.TOO_EASY))
         assertEquals(PlanChange(0, 1), felt(SessionFeel.ABOUT_RIGHT))
@@ -182,11 +190,31 @@ class TrainingPlansTest {
     }
 
     @Test
+    fun aPlayerWhoStaysTheSameKeepsTheirPace() {
+        val plan = TrainingPlans.INTERMEDIATE
+        var state = PlanState.start(plan)
+        // Usual speed, give or take 10%, and it feels about right or isn't answered.
+        val ratios = listOf(1.0, 1.1, 0.9, 1.05, 0.95)
+        var session = 0
+        while (!state.isFinished(plan)) {
+            val change = PlanProgress.change(KeepUp(100, ratios[session % 5]), SessionFeel.ABOUT_RIGHT.takeIf { session % 2 == 0 }, true)
+            state = PlanProgress.advance(PlanProgress.adapt(plan, state, state.session, state.steps[state.session], change), 4)
+            assertEquals(plan.startPaceTenths, state.paceTenths)
+            session++
+        }
+        assertEquals(16, session)
+    }
+
+    @Test
     fun repeatingAWeekKeepsPaceAndSteps() {
         val plan = TrainingPlans.BEGINNER
         val state = PlanState(2, 2, 27, listOf(1, 2, 0, 0))
-        assertEquals(state.copy(session = 0), PlanProgress.repeatWeek(plan, state))
-        assertEquals(3, PlanProgress.repeatWeek(plan, state.copy(week = 4, session = 0)).week, "a finished plan repeats its last week")
+        assertEquals(state.copy(session = 0), PlanProgress.repeatWeek(state))
+        assertEquals(3, PlanProgress.repeatWeek(state.copy(week = 4, session = 0)).week, "a finished plan repeats its last week")
+        assertEquals(1 to 0, PlanProgress.repeatWeek(state.copy(week = 2, session = 0)).let { it.week to it.session }, "a week just begun repeats the one before")
+        val fresh = PlanState.start(plan)
+        assertNull(PlanProgress.weekToRepeat(fresh))
+        assertEquals(fresh, PlanProgress.repeatWeek(fresh))
     }
 
     @Test

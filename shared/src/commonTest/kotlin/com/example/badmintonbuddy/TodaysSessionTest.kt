@@ -58,4 +58,23 @@ class TodaysSessionTest {
         assertEquals(kinds[0], !kinds[1])
         assertEquals(listOf(kinds[0], kinds[1]), kinds.drop(2))
     }
+
+    @Test
+    fun anActivePlanComesFirstAndWaitsForItsNextDay() {
+        // Mondays and Thursdays; today is a Tuesday.
+        val plan = PlanEnrollment(
+            "p", TrainingPlans.BEGINNER, 0, PlanStatus.ACTIVE, setOf(0, 3), null, PlanState.start(TrainingPlans.BEGINNER)
+        )
+        fun session(day: Long, vararg done: Long) = TodaysSession.of(
+            drills, emptyList(), day, uk,
+            ActivePlan(plan, done.map { PlanSessionLog(it, it, 0, 0, true, 0, 30, emptyList(), null, null) })
+        ) as TodaysSession.Plan
+        assertEquals("Front and back", session(today).session.title)
+        assertEquals(today + 2, session(today).day, "Monday was missed, so the session waits for Thursday")
+        assertEquals(today + 2, session(today + 2).day)
+        assertEquals(today + 6, session(today + 2, at(2026, 12, 17)).day, "done for today")
+        assertEquals("tomorrow" to "on Monday", sessionDayText(today + 1, today) to sessionDayText(today + 6, today))
+        val over = plan.copy(state = plan.state.copy(week = 4), status = PlanStatus.FINISHED)
+        assertEquals(TodaysSession.of(drills, emptyList(), today, uk), TodaysSession.of(drills, emptyList(), today, uk, ActivePlan(over, emptyList())))
+    }
 }

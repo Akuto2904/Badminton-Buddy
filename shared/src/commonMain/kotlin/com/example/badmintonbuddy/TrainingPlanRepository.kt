@@ -69,6 +69,8 @@ class TrainingPlanRepository internal constructor(private val database: Badminto
 
     fun observeActive(): Flow<PlanEnrollment?> = observeAll().map { all -> all.firstOrNull { it.status == PlanStatus.ACTIVE } }
 
+    fun observe(id: String): Flow<PlanEnrollment?> = observeAll().map { all -> all.firstOrNull { it.id == id } }
+
     /** Oldest first. */
     fun observeLogs(enrollmentId: String): Flow<List<PlanSessionLog>> =
         queries.selectLogs(enrollmentId).asFlow().mapToList(Dispatchers.Default).map { it.map(::fromRow) }
@@ -97,11 +99,11 @@ class TrainingPlanRepository internal constructor(private val database: Badminto
         return start(old.plan, old.weekdays, old.reminderMinute, nowMillis)
     }
 
-    /** Back to this week's first session, at the pace and steps the player has now. */
+    /** Back to the first session of the week, see [PlanProgress.weekToRepeat], at the pace and steps the player has now. */
     suspend fun repeatWeek(id: String) = change(id) {
         // A finished plan becomes the active one again.
         if (it.status != PlanStatus.ACTIVE) queries.stopActiveEnrollments()
-        it.copy(state = PlanProgress.repeatWeek(it.plan, it.state), status = PlanStatus.ACTIVE)
+        it.copy(state = PlanProgress.repeatWeek(it.state), status = PlanStatus.ACTIVE)
     }
 
     /** The player's own choice of pace for the next session, kept within the plan's limits. */
@@ -120,8 +122,7 @@ class TrainingPlanRepository internal constructor(private val database: Badminto
 
     /**
      * Records the session [played] (as it was when the session started) and sets up the next one. A session
-     * that was ended early comes up again. Returns the record, so [setFeel] can add the player's answer when
-     * nothing was measured.
+     * that was ended early comes up again. Returns the record, so [setFeel] can add the player's answer.
      */
     suspend fun finishSession(
         played: PlanEnrollment, completed: Boolean, drillTimes: List<Long>, keepUp: KeepUp?, finishedAtMillis: Long = currentTimeMillis()
@@ -144,14 +145,23 @@ class TrainingPlanRepository internal constructor(private val database: Badminto
         }
     }
 
-    /** The answer to "How did it feel?" after a session that couldn't be measured. Only the first one counts. */
+    /**
+     * The answer to "How did it feel?". Only the first one counts. [finishSession] has already done what the
+     * speed says, so this adds only the difference the answer makes to the pace.
+     */
     suspend fun setFeel(enrollmentId: String, logId: Long, feel: SessionFeel) = withContext(Dispatchers.Default) {
         database.transaction {
             val log = fromRow(queries.selectLogById(logId).executeAsOne())
-            if (log.keepUp != null || log.feel != null) return@transaction
+            if (log.feel != null) return@transaction
             queries.updateLogFeel(feel.name, logId)
             changeNow(enrollmentId) {
-                it.copy(state = PlanProgress.adapt(it.plan, it.state, log.session, log.step, PlanProgress.change(null, feel, log.completed)))
+                val done = PlanProgress.change(log.keepUp, null, log.completed)
+                val change = PlanProgress.change(log.keepUp, feel, log.completed)
+                it.copy(
+                    state = PlanProgress.adapt(
+                        it.plan, it.state, log.session, log.step, change.copy(paceTenths = change.paceTenths - done.paceTenths)
+                    )
+                )
             }
         }
     }
