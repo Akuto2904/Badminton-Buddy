@@ -85,6 +85,20 @@ class PracticeClipsViewModel : ViewModel() {
         refresh()
     }
 
+    /** Why the last drawing or note wasn't saved; shown on the clip itself. */
+    var reviewMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** Saves drawings and notes as they change. The store writes them in the order they were made. */
+    fun saveReview(id: String, review: ClipReview) {
+        // Kept up to date here, so reopening the clip (or coming back from a comparison) shows them.
+        clips = PracticeClipRules.applyReview(clips, id, review)
+        viewModelScope.launch {
+            reviewMessage = runCatching { PracticeClipStore.saveReview(id, review) }
+                .fold(onSuccess = { null }, onFailure = { "Couldn't save your drawings and notes. ${it.message.orEmpty()}".trim() })
+        }
+    }
+
     fun delete(id: String, onDeleted: () -> Unit) = viewModelScope.launch {
         runCatching { PracticeClipStore.delete(id) }
             .onSuccess {

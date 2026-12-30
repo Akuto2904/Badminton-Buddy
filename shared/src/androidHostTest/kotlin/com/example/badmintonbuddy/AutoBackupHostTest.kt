@@ -146,6 +146,68 @@ class AutoBackupHostTest {
     }
 
     @Test
+    fun aNewUserIsNeverToldTheirDataWasRestored() = runBlocking {
+        val store = tempStore()
+        val repo = repository()
+        val prefs = settings()
+        assertEquals(AutoRestoreResult.NothingToRestore, engine(repo, store, prefs).restoreIfNeeded(firstLaunch = true))
+        prefs.setPlayerName("Dana")
+        prefs.setOnboardingComplete(true)
+        engine(repo, store, prefs).writeSnapshot()
+
+        // Still nothing saved, so the database stays empty while the snapshot holds the profile.
+        prefs.setPlayerName("Dana B")
+        repeat(3) {
+            assertEquals(AutoRestoreResult.NothingToRestore, engine(repo, store, prefs).restoreIfNeeded(firstLaunch = false))
+            assertEquals("Dana B", prefs.playerName.value, "a newer change isn't undone by the snapshot")
+        }
+    }
+
+    @Test
+    fun aRestoreIsReportedOncePerInstall() = runBlocking {
+        // With drills and matches, and with only a profile (which leaves the database empty).
+        for (source in listOf(seeded(), repository())) {
+            val store = tempStore()
+            engine(source, store, settings().apply { setPlayerName("Dana"); setOnboardingComplete(true) }).writeSnapshot()
+
+            repeat(2) { install ->
+                val repo = repository()
+                val prefs = settings()
+                assertIs<AutoRestoreResult.Restored>(engine(repo, store, prefs).restoreIfNeeded(firstLaunch = true), "install $install")
+                assertEquals("Dana", prefs.playerName.value)
+                engine(repo, store, prefs).writeSnapshot()
+                repeat(2) {
+                    val later = engine(repo, store, prefs).restoreIfNeeded(firstLaunch = false)
+                    assertFalse(later is AutoRestoreResult.Restored, "launch after install $install: $later")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aBackupThatCouldNotBeReadIsStillRestoredAfterAnUpdate() = runBlocking {
+        val store = tempStore()
+        engine(seeded(), store).writeSnapshot()
+        val json = store.readSnapshot()!!
+        val newer = json.replace("\"schemaVersion\":${BadmintonDatabase.Schema.version}", "\"schemaVersion\":999")
+        store.write(newer, store.readSettings()!!)
+
+        val repo = repository()
+        val prefs = settings()
+        assertIs<AutoRestoreResult.Skipped>(engine(repo, store, prefs).restoreIfNeeded(firstLaunch = true))
+        prefs.setOnboardingComplete(true)
+        engine(repo, store, prefs).writeSnapshot()
+        assertEquals(AutoRestoreResult.NothingToRestore, engine(repo, store, prefs).restoreIfNeeded(firstLaunch = false))
+        assertEquals(newer, store.readUnrestored().first, "the unread backup is still kept")
+
+        // The updated app understands the newer schema.
+        val updated = AutoBackupEngine(repo, prefs, store, schemaVersion = 999)
+        assertIs<AutoRestoreResult.Restored>(updated.restoreIfNeeded(firstLaunch = false))
+        assertEquals(2, repo.backupSnapshot().drills.size)
+        assertEquals(AutoRestoreResult.LiveDataKept, updated.restoreIfNeeded(firstLaunch = false))
+    }
+
+    @Test
     fun corruptPartialOrNewerSnapshotsAreSkippedAndKept() = runBlocking {
         val good = tempStore()
         engine(seeded(), good).writeSnapshot()

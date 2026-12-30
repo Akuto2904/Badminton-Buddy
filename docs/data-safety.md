@@ -92,7 +92,8 @@ tick shared too. Diagnostics is marked collected only, because Google says it do
 third parties.
 
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
-the device), location, contacts, financial info, health/fitness (movement figures stay on the device, and
+the device; a "Share still" picture leaves only when the user picks an app to send it to, after a warning, which
+is Play's exemption for user-initiated sharing), location, contacts, financial info, health/fitness (movement figures stay on the device, and
 workouts are only written to Health Connect on the same phone; see decision 6).
 
 ### Decisions

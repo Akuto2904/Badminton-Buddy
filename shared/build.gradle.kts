@@ -47,6 +47,7 @@ kotlin {
             implementation(libs.androidx.work.runtime)
             implementation(libs.play.services.code.scanner)
             implementation(libs.androidx.health.connect.client)
+            implementation(libs.androidx.media3.exoplayer)
             implementation(libs.ktor.client.android)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)

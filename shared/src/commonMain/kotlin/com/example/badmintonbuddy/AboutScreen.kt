@@ -87,7 +87,7 @@ val openSourceLicences = listOf(
     OpenSourceLicence("Compose Multiplatform", "JetBrains / Google", APACHE_2, "https://github.com/JetBrains/compose-multiplatform"),
     OpenSourceLicence("Material Icons", "Google", APACHE_2, "https://github.com/google/material-design-icons"),
     OpenSourceLicence(
-        "AndroidX (Activity, Core, Fragment, Health Connect, Lifecycle, Navigation Event, Room, SQLite, Window, WorkManager)",
+        "AndroidX (Activity, Core, ExifInterface, Fragment, Health Connect, Lifecycle, Media3, Navigation Event, Room, SQLite, Window, WorkManager)",
         "The Android Open Source Project", APACHE_2, "https://source.android.com"
     ),
     OpenSourceLicence("Ktor", "JetBrains", APACHE_2, "https://github.com/ktorio/ktor"),

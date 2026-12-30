@@ -1,11 +1,11 @@
 package com.example.badmintonbuddy
 
 import android.content.ContentResolver
-import android.media.MediaDataSource
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -61,6 +61,15 @@ actual object PracticeClipStore {
         }
     }
 
+    actual suspend fun saveReview(id: String, review: ClipReview) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val index = readIndex()
+            // An index that can't be read decodes as empty; never write that back over the real one.
+            if (index.none { it.id == id }) throw IOException("This clip is no longer available.")
+            writeIndex(PracticeClipRules.applyReview(index, id, review))
+        }
+    }
+
     actual suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         if (!isValidId(id)) return@withContext
         mutex.withLock {
@@ -75,6 +84,8 @@ actual object PracticeClipStore {
         mutex.withLock {
             // Every file in the private clip folder: encrypted clips, partial imports and the index.
             dir().listFiles()?.forEach { it.delete() }
+            // And any still shared from them, which is a plain image in the cache.
+            AndroidAppContext.applicationContext?.let(::clearSharedStills)
             Unit
         }
     }
@@ -348,6 +359,9 @@ internal object ClipCrypto {
     /** Key and header size needed to read one clip. */
     class ClipKey(val key: SecretKey, val headerSize: Int)
 
+    /** Wraps each clip's key and the index. Host tests, which have no Keystore, swap in a software key. */
+    internal var masterKey: () -> SecretKey = ::keystoreKey
+
     private fun keystoreKey(): SecretKey {
         val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
         (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
@@ -442,7 +456,7 @@ internal object ClipCrypto {
                 ClipKey(key, ClipChunkLayout.V2_HEADER_SIZE)
             }
             // Clips saved before envelope encryption: still readable, just slower.
-            magic.contentEquals(MAGIC_V1) -> ClipKey(keystoreKey(), ClipChunkLayout.MAGIC_SIZE)
+            magic.contentEquals(MAGIC_V1) -> ClipKey(masterKey(), ClipChunkLayout.MAGIC_SIZE)
             else -> throw IOException("Unrecognised clip format.")
         }
     }
@@ -457,24 +471,24 @@ internal object ClipCrypto {
 
     fun encryptBlob(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, keystoreKey())
+        cipher.init(Cipher.ENCRYPT_MODE, masterKey())
         return cipher.iv + cipher.doFinal(plain)
     }
 
     fun decryptBlob(packed: ByteArray): ByteArray {
         require(packed.size > ClipChunkLayout.OVERHEAD)
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(TAG_BITS, packed, 0, ClipChunkLayout.IV_SIZE))
+        cipher.init(Cipher.DECRYPT_MODE, masterKey(), GCMParameterSpec(TAG_BITS, packed, 0, ClipChunkLayout.IV_SIZE))
         return cipher.doFinal(packed, ClipChunkLayout.IV_SIZE, packed.size - ClipChunkLayout.IV_SIZE)
     }
 }
 
 /**
- * Random-access, in-memory decrypting source so MediaPlayer never sees plaintext on disk.
+ * Random-access reader that decrypts a clip in memory, so the player never sees plaintext on disk.
  * Keeps a small LRU of decrypted chunks because the extractor jumps between the index (often at the end
  * of an MP4) and the interleaved audio/video data.
  */
-internal class EncryptedClipDataSource(file: File) : MediaDataSource() {
+internal class EncryptedClipReader(file: File) : Closeable {
     private companion object {
         const val CACHE_CHUNKS = 12 // ~3 MB of decrypted video held in memory
     }
@@ -502,10 +516,12 @@ internal class EncryptedClipDataSource(file: File) : MediaDataSource() {
         }
     }
 
-    override fun getSize(): Long = plainLength
+    /** Length of the decrypted video in bytes. */
+    val size: Long get() = plainLength
 
+    /** Fills [buffer] with decrypted bytes from [position]; returns the count, or -1 at the end. */
     @Synchronized
-    override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+    fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
         if (position >= plainLength) return -1
         var pos = position
         var written = 0

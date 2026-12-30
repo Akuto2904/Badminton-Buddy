@@ -1,10 +1,10 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 
 const val PRACTICE_CLIPS_DESTINATION = "My Form Videos"
 const val PRACTICE_CLIP_DESTINATION_PREFIX = "practice-clip:"
@@ -39,7 +39,9 @@ data class PracticeClip(
     val tag: String = "",
     val sizeBytes: Long = 0,
     /** Entries written before uploads existed have no source and were all recorded in-app. */
-    val source: ClipSource = ClipSource.RECORDED
+    val source: ClipSource = ClipSource.RECORDED,
+    /** Drawings and notes, read and written by [ClipReviewCodec]; null when there are none. */
+    val review: JsonElement? = null
 )
 
 /** How a clip got into the app; shown in the clip list subtitle. */
@@ -60,6 +62,8 @@ expect object PracticeClipStore {
     val isSupported: Boolean
     suspend fun list(): List<PracticeClip>
     suspend fun update(clip: PracticeClip)
+    /** Replaces the clip's drawings and notes in the encrypted index. Throws if they couldn't be saved. */
+    suspend fun saveReview(id: String, review: ClipReview)
     /** Removes both the encrypted video file and its metadata entry. */
     suspend fun delete(id: String)
     /** Removes every clip and the index; used by "Reset all app data". */
@@ -92,10 +96,6 @@ expect fun rememberClipRecorder(onResult: (ClipCaptureResult) -> Unit): ClipReco
  */
 @Composable
 expect fun rememberClipUploader(onPicked: (suspend () -> PracticeClip) -> Unit): ClipRecorder
-
-/** Plays an encrypted clip, decrypting on the fly in memory. */
-@Composable
-expect fun EncryptedClipPlayer(clipId: String, modifier: Modifier = Modifier)
 
 /** Platform-agnostic clip rules (naming, ordering, encrypted chunk layout). */
 object PracticeClipRules {
@@ -151,6 +151,10 @@ object PracticeClipRules {
      */
     fun applyEdit(clips: List<PracticeClip>, edit: PracticeClip): List<PracticeClip> =
         clips.map { if (it.id == edit.id) it.copy(title = edit.title, tag = edit.tag) else it }
+
+    /** Replaces one clip's drawings and notes; nothing else about it changes. */
+    fun applyReview(clips: List<PracticeClip>, id: String, review: ClipReview): List<PracticeClip> =
+        clips.map { if (it.id == id) it.copy(review = ClipReviewCodec.encode(review)) else it }
 
     /** Decodes the clip index JSON, including entries from older builds that recorded an owner. */
     fun decodeIndex(text: String): List<PracticeClip> =
