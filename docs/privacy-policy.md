@@ -1,16 +1,12 @@
 # Badminton Buddy: Privacy Policy
 
-_Last updated: [DATE]_
+_Last updated: 30 December 2026_
 
-> **Draft.** Fill in the bracketed placeholders, publish this page at a public URL (for example GitHub
-> Pages), then put that URL in `PRIVACY_POLICY_URL` in `AboutScreen.kt` and in Play Console › App content ›
-> Privacy policy. Re-check it whenever the app starts using a new permission, service or library.
-
-Badminton Buddy ("the app") is a badminton training app made by [DEVELOPER NAME] ("we"). This policy
+Badminton Buddy ("the app") is a badminton training app made by Dillon Blyth ("we", "us"), an independent developer. This policy
 explains what the app does with your information. In short: **there is no account and we add no
 advertising or analytics of our own, and your training data stays on your phone, in your own Google backup and, if you turn it on, in
 Health Connect.** We don't run any
-servers, and we never receive your data.
+servers, and we never receive your data unless you email us.
 
 ## No accounts
 
@@ -36,8 +32,9 @@ Everything you create is kept in the app's private storage, which other apps can
 - Your settings (name, skill level, theme, text size, drill call options and similar).
 - Form videos you record or import (see below), stored **encrypted** with a key held in your phone's
   secure hardware (Android Keystore).
-- A cache of YouTube search results (video titles, descriptions and thumbnail links) for 24 hours, so
-  the Technique screen loads quickly and works offline.
+- A cache of YouTube search results (video titles, descriptions and thumbnail links), so the technique pages load
+  quickly and can be listed offline. It is refreshed after 24 hours when you're online, and deleted after 30 days.
+- The title and description of any video you save as a favourite, until you remove it.
 - Cookies and site data saved by YouTube's player when you play a video in the app.
 
 **Movement sensing:** during a footwork drill the app can read the phone's motion sensors (accelerometer)
@@ -97,7 +94,8 @@ minutes, or the next time it opens.
 
 ## YouTube videos
 
-The Technique screen shows tutorial videos from YouTube. When you open a technique category while online:
+The app uses **YouTube API Services** to list tutorial videos in its technique topics, and YouTube's own player to
+show them. By using these videos you agree to the [YouTube Terms of Service](https://www.youtube.com/t/terms). When you open a technique category while online:
 
 1. **Search (YouTube Data API):** the app asks Google's YouTube Data API for videos matching a fixed search
    phrase for that category (for example "badminton footwork drills court movement"). The request contains that
@@ -110,8 +108,9 @@ The Technique screen shows tutorial videos from YouTube. When you open a techniq
    into YouTube.
 
 YouTube's use of this information is covered by the
-[YouTube Terms of Service](https://www.youtube.com/t/terms) and the
-[Google Privacy Policy](https://policies.google.com/privacy). The written technique guides work without
+[Google Privacy Policy](https://policies.google.com/privacy). The app never asks for access to your Google or YouTube
+account, so it has no access to take away. You can review what you have allowed other apps to do in your
+[Google security settings](https://myaccount.google.com/connections). The written technique guides work without
 an internet connection and send nothing.
 
 ## Microphone (voice scoring)
@@ -214,7 +213,32 @@ anyone, and it has no accounts, chat or social features. Drills and results can 
 - **Exported files** (backup or CSV files you saved) aren't touched by the app; delete them where you
   saved them.
 
-Because we never receive your data, there's nothing for us to delete on our side.
+Information that YouTube, Google's scanner library or your phone's speech service received is held by them. You can
+manage it in your [Google Account](https://myaccount.google.com/data-and-privacy).
+
+Your data stays on your phone until you delete it. Because we never receive it, there's nothing for us to delete on
+our side, apart from any emails you sent us (see below).
+
+## If you email us
+
+If you contact us, we receive your email address and whatever you write. We use it only to answer you and fix
+problems, because we have a legitimate interest in supporting the app. Our mailbox is provided by Google (Gmail).
+We delete these emails when they are no longer needed, at most two years after our last reply, or sooner if you ask.
+
+## Your rights
+
+Depending on where you live (for example in the UK or the EU), you can ask for a copy of the personal information we
+hold about you, ask us to correct or delete it, or object to how we use it. In practice that is only the emails
+you sent us. Email us at the address below and we'll reply within one month.
+
+If you're unhappy with how we handle your information, please tell us: we'll confirm we received your complaint within
+30 days and look into it. You can also complain to your data protection authority. In the UK that is the
+[Information Commissioner's Office](https://ico.org.uk/make-a-complaint/).
+
+## How information is protected
+
+The app's storage is private to the app, form videos are also encrypted, and the app uses encrypted (HTTPS)
+connections to Google and YouTube.
 
 ## Changes
 
@@ -223,4 +247,5 @@ changes in the app's release notes.
 
 ## Contact
 
-Questions about this policy: [CONTACT EMAIL]
+Badminton Buddy is made by Dillon Blyth. For questions about this policy or your information, email
+[dillonrblyth29@gmail.com](mailto:dillonrblyth29@gmail.com).

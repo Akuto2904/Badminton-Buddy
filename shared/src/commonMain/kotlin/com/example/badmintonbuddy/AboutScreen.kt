@@ -23,10 +23,13 @@ import androidx.compose.ui.unit.dp
 const val SETTINGS_DESTINATION = "Settings"
 const val ABOUT_DESTINATION = "About"
 
-// TODO before release: replace both placeholders with the real privacy policy URL (e.g. the published
-// docs/privacy-policy.md) and a support address. The same URL goes in Play Console › App content.
-const val PRIVACY_POLICY_URL = "https://example.com/badminton-buddy/privacy"
-const val CONTACT_EMAIL = "support@example.com"
+/** Where docs/privacy-policy.html is published. The same address goes in Play Console › App content. */
+const val PRIVACY_POLICY_URL = "https://akuto2904.github.io/Portfolio-Website/badminton-buddy-privacy.html"
+const val CONTACT_EMAIL = "dillonrblyth29@gmail.com"
+
+// YouTube's API rules ask apps that show its videos to link to both.
+internal const val YOUTUBE_TERMS_URL = "https://www.youtube.com/t/terms"
+internal const val GOOGLE_PRIVACY_URL = "https://policies.google.com/privacy"
 
 /** Shown before a training plan starts, and in About. */
 internal const val SAFETY_NOTE =
@@ -160,6 +163,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 OutlinedButton(onClick = { open(PRIVACY_POLICY_URL) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Privacy policy")
                 }
+                LinkedText("Videos come from YouTube, under the " to null, "YouTube Terms of Service" to YOUTUBE_TERMS_URL, " and the " to null, "Google Privacy Policy" to GOOGLE_PRIVACY_URL, "." to null)
             }
         }
         item {

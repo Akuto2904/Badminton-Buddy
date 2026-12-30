@@ -97,6 +97,7 @@ private fun TabbedApp(navigation: NavigationState, youtubeApiKey: String) {
     LaunchedEffect(
         drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled, drillCues.callShots, drillCues.cornerLabels
     ) { footwork.preloadCues() }
+    LaunchedEffect(Unit) { runCatching { DatabaseProvider.repository?.deleteOldTutorials() } }
     // A drill has the whole screen from its start until its summary is closed. Derived, because the
     // session changes several times a second while a drill runs.
     // So has a training plan session, from its warm-up on.

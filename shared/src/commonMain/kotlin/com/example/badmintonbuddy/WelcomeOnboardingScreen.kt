@@ -78,6 +78,11 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
                             onClick = { step = 1 },
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Continue") }
+                        // YouTube's API rules ask for this before the app is used.
+                        LinkedText(
+                            "By continuing, you agree to the " to null, "privacy policy" to PRIVACY_POLICY_URL,
+                            " and, for the videos, the " to null, "YouTube Terms of Service" to YOUTUBE_TERMS_URL, "." to null
+                        )
                     } else {
                         Text("Select your skill level", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         ChoiceChips(SettingsRepository.SKILL_LEVELS.map { it to it }, skillLevel) { skillLevel = it }

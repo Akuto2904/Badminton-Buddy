@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -64,9 +65,15 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -454,6 +461,24 @@ internal fun MutedText(
     style: TextStyle = MaterialTheme.typography.bodyMedium
 ) {
     Text(text, modifier, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Small text with links: each part is its words and the web address it opens, or null for plain words. */
+@Composable
+internal fun LinkedText(vararg parts: Pair<String, String?>) {
+    val uriHandler = LocalUriHandler.current
+    val look = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline))
+    Text(
+        buildAnnotatedString {
+            parts.forEach { (words, url) ->
+                if (url == null) append(words)
+                // A phone without a browser must not crash the app.
+                else withLink(LinkAnnotation.Url(url, look) { runCatching { uriHandler.openUri(url) } }) { append(words) }
+            }
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /** One line of a bulleted list. A second line of text lines up under the first. */

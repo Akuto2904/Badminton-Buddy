@@ -214,6 +214,9 @@ fun TechniqueVideoScreen(
                         }
                     }
                 }
+                item(key = "youtube-terms") {
+                    LinkedText("Videos from YouTube. " to null, "YouTube Terms of Service" to YOUTUBE_TERMS_URL, " and " to null, "Google Privacy Policy" to GOOGLE_PRIVACY_URL, "." to null)
+                }
             }
         }
     }
