@@ -85,7 +85,7 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
                 item {
                     SessionSection("Reactions (est.)", reactionRows(detail))
                 }
-                if (detail.perDirection.isNotEmpty() || detail.reactions?.perCorner?.isNotEmpty() == true) {
+                if (detail.directionFigures.isNotEmpty() || detail.reactions?.perCorner?.isNotEmpty() == true) {
                     item { DirectionTable(detail) }
                 }
                 if (!detail.hasDetails) {
@@ -233,7 +233,7 @@ private fun DirectionTable(detail: TrainingSessionDetail) {
     SessionSection(
         "By direction (est.)",
         CourtDirection.entries.mapNotNull { direction ->
-            val speed = detail.perDirection.firstOrNull { it.direction == direction }
+            val speed = detail.directionFigures.firstOrNull { it.direction == direction }
                 ?.let { "${it.moves} moves • avg ${formatSpeed(it.averageMs)} • top ${formatSpeed(it.topMs)}" }
             val reaction = detail.reactions?.medianFor(direction)?.let { "reaction ${formatReaction(it)}" }
             listOfNotNull(speed, reaction).takeIf { it.isNotEmpty() }?.let { naming.name(direction) to it.joinToString(" • ") }

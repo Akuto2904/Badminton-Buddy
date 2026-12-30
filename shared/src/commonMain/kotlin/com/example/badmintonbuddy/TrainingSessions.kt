@@ -56,6 +56,13 @@ object SessionMetrics {
             DirectionSpeed(direction, moves, avg / 10f, top / 10f)
         }.filter { it.moves > 0 && it.averageMs > 0f }
 
+    /** A row for each of the drill's [directions], in court order; those without a measured move show zeros. */
+    fun directionFigures(directions: Collection<CourtDirection>, measured: List<DirectionSpeed>): List<DirectionSpeed> =
+        CourtDirection.entries.mapNotNull { direction ->
+            measured.firstOrNull { it.direction == direction }
+                ?: DirectionSpeed(direction, 0, 0f, 0f).takeIf { direction in directions }
+        }
+
     /**
      * A stored speed only counts as a measurement when it is at least a real move's peak; null, NaN, 0
      * or below-threshold values (sensor off / nothing measured) become null so they show as no average.
@@ -105,6 +112,10 @@ data class TrainingSessionDetail(
     /** Null when reactions weren't measured. */
     val reactions: ReactionSummary? = null
 ) {
+    /** What session details show per direction: every direction drilled if the sensor was on. */
+    val directionFigures: List<DirectionSpeed>
+        get() = SessionMetrics.directionFigures(if (sensorActive == true) directions else emptyList(), perDirection)
+
     companion object {
         fun from(row: DrillHistory): TrainingSessionDetail {
             val detailed = row.detailVersion >= 1

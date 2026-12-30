@@ -447,7 +447,7 @@ fun FootworkScreen(
                         Text("Movement pulses detected: ${session.movementPulses}")
                         Text("Movement rate: ${SessionMetrics.formatRate(session.movesPerMinute)}")
                         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        SpeedSummarySection(session.speedSummary, session.reactionSummary)
+                        SpeedSummarySection(session.speedSummary, session.reactionSummary, config.activeDirections)
                     }
                     ReactionSummarySection(session.reactionSummary, session.reactionExclusion)
                     Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
@@ -633,7 +633,7 @@ internal fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpee
 
 /** Completion-dialog section: overall average/top speed with an expandable per-direction table. */
 @Composable
-private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: ReactionSummary?) {
+private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: ReactionSummary?, directions: Set<CourtDirection>) {
     var showDirections by rememberSaveable { mutableStateOf(false) }
     if (summary == null || !summary.hasData) {
         Text(
@@ -641,17 +641,18 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: React
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        return
+        if (summary == null) return
+    } else {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            SpeedStat(formatSpeed(summary.averageMs), "Average speed")
+            SpeedStat(formatSpeed(summary.topMs), "Top speed")
+        }
+        Text(
+            "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        SpeedStat(formatSpeed(summary.averageMs), "Average speed")
-        SpeedStat(formatSpeed(summary.topMs), "Top speed")
-    }
-    Text(
-        "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
     TextButton(onClick = { showDirections = !showDirections }) {
         Text(if (showDirections) "Hide figures by direction" else "View figures by direction")
     }
@@ -666,7 +667,7 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: React
                 Text("React", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
             }
         }
-        summary.perDirection.forEach { row ->
+        SessionMetrics.directionFigures(directions, summary.perDirection).forEach { row ->
             val reaction = reactions?.medianFor(row.direction)?.let(::formatReaction)
             Row(
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
@@ -682,7 +683,7 @@ private fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: React
                     formatSpeed(row.topMs),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (row.topMs == summary.topMs) FontWeight.Bold else FontWeight.Normal
+                    fontWeight = if (row.moves > 0 && row.topMs == summary.topMs) FontWeight.Bold else FontWeight.Normal
                 )
                 if (reactions != null) {
                     Text(reaction ?: "–", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)

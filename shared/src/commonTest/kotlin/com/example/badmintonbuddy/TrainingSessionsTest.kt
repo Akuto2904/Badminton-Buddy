@@ -143,4 +143,18 @@ class TrainingSessionsTest {
         assertEquals(TRAINING_HISTORY_DESTINATION, backDestinationFor(trainingSessionDestination(42)))
         assertNull(backDestinationFor(TRAINING_HISTORY_DESTINATION))
     }
+
+    @Test
+    fun everyDrilledDirectionHasFiguresEvenWithoutMovement() {
+        val moved = DirectionSpeed(CourtDirection.MIDDLE_LEFT, 5, 2.4f, 3.1f)
+        fun none(direction: CourtDirection) = DirectionSpeed(direction, 0, 0f, 0f)
+        val drilled = setOf(CourtDirection.MIDDLE_RIGHT, CourtDirection.MIDDLE_LEFT)
+        assertEquals(listOf(moved, none(CourtDirection.MIDDLE_RIGHT)), SessionMetrics.directionFigures(drilled, listOf(moved)))
+        assertEquals(drilled.map(::none).sortedBy { it.direction }, SessionMetrics.directionFigures(drilled, emptyList()))
+
+        val session = ProgressFixtures.session(0, perDirection = listOf(moved))
+        val directions = drilled.toList()
+        assertEquals(2, session.copy(directions = directions, sensorActive = true).directionFigures.size)
+        assertEquals(listOf(moved), session.copy(directions = directions, sensorActive = false).directionFigures, "nothing was measured")
+    }
 }
