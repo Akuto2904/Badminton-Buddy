@@ -8,31 +8,34 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/** The Profile tab: who is playing, all-time figures, and the way to history, saved items and Settings. */
+private const val RECENT_ROWS = 3
+
+/** The You tab: who is playing, all-time figures, history, saved items, Settings and About. [onOpen] takes a destination. */
 @Composable
-fun ProfileScreen(onSectionSelected: (String) -> Unit) {
+fun YouScreen(onOpen: (String) -> Unit) {
     val playerName by SettingsRepository.playerName.collectAsState()
     val skillLevel by SettingsRepository.skillLevel.collectAsState()
     val drills by rememberStored(emptyList()) { observeAllDrills() }
@@ -41,8 +44,12 @@ fun ProfileScreen(onSectionSelected: (String) -> Unit) {
     val matches by rememberStored(emptyList()) { this.matches.observeAll() }
     val setups by rememberStored(emptyList()) { observeDrillPresets() }
     val favourites by rememberStored(emptyList()) { observeSavedTrainingSections() }
+    val recent = remember(drills, matches) { RecentActivity.merge(drills, matches, RECENT_ROWS) }
+    val list = rememberLazyListState()
+    ScrollToTopOnReselect(list)
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -53,18 +60,13 @@ fun ProfileScreen(onSectionSelected: (String) -> Unit) {
                     Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.padding(12.dp).size(32.dp))
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        playerName.ifBlank { "Player" },
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    TabTitle(playerName.ifBlank { "Player" })
                     MutedText("$skillLevel player")
                 }
             }
         }
         item {
-            FiguresCard("YOUR PROGRESS", onOpen = { onSectionSelected(PROGRESS_DESTINATION) }) {
+            FiguresCard("YOUR PROGRESS", onOpen = { onOpen(PROGRESS_DESTINATION) }) {
                 StatRow(
                     listOf(
                         "$sessions" to if (sessions == 1L) "Drill" else "Drills",
@@ -77,17 +79,49 @@ fun ProfileScreen(onSectionSelected: (String) -> Unit) {
         }
         item {
             val links = listOf(
-                ProfileLink("Training history", Icons.AutoMirrored.Filled.DirectionsRun, lastDrill(drills.firstOrNull()?.completedAtMillis), TRAINING_HISTORY_DESTINATION),
-                ProfileLink("Match history", Icons.Default.Scoreboard, "Scores and head-to-head records", MATCH_HISTORY_DESTINATION),
-                ProfileLink("Saved items", Icons.Default.Bookmark, savedItemsSummary(setups.size, favourites.size), SAVED_ITEMS_DESTINATION),
-                ProfileLink("Settings", Icons.Default.Settings, "Name, calls, display, reminders and backup", SETTINGS_DESTINATION)
+                YouLink("Training history", Icons.AutoMirrored.Filled.DirectionsRun, lastDrill(drills.firstOrNull()?.completedAtMillis), TRAINING_HISTORY_DESTINATION),
+                YouLink("Saved items", Icons.Default.Bookmark, savedItemsSummary(setups.size, favourites.size), SAVED_ITEMS_DESTINATION),
+                YouLink("Settings", Icons.Default.Settings, "Name, calls, display, reminders and backup", SETTINGS_DESTINATION),
+                YouLink("About", Icons.Default.Info, "Version, privacy policy, contact and licences", ABOUT_DESTINATION)
             )
-            RowsCard(links) { LinkRow(it.title, it.icon, detail = it.detail) { onSectionSelected(it.destination) } }
+            RowsCard(links) { LinkRow(it.title, it.icon, detail = it.detail) { onOpen(it.destination) } }
+        }
+        item { RecentActivitySection(recent, onOpen) }
+    }
+}
+
+private class YouLink(val title: String, val icon: ImageVector, val detail: String, val destination: String)
+
+/** The latest drills and matches in one card. Each row opens its breakdown. */
+@Composable
+private fun RecentActivitySection(entries: List<RecentActivity>, onOpen: (String) -> Unit) {
+    val today = LocalDays.epochDay(currentTimeMillis(), UtcOffsetAt.device)
+    fun day(entry: RecentActivity) = LocalDays.friendlyDay(LocalDays.epochDay(entry.timestampMillis, UtcOffsetAt.device), today)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel("RECENT ACTIVITY", Modifier.semantics { heading() })
+        if (entries.isEmpty()) {
+            MutedText("Finish a drill or score a match and it will appear here.")
+        } else {
+            RowsCard(entries) { entry ->
+                when (entry) {
+                    is RecentActivity.Drill -> LinkRow(
+                        title = RecentActivity.drillTitle(entry.session),
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        detail = "${day(entry)} • ${RecentActivity.drillDetail(entry.session)}",
+                        onClick = { onOpen(trainingSessionDestination(entry.session.id)) }
+                    )
+                    is RecentActivity.Match -> LinkRow(
+                        title = RecentActivity.matchTitle(entry.match),
+                        icon = Icons.Default.Scoreboard,
+                        detail = "${day(entry)} • ${RecentActivity.matchDetail(entry.match)}",
+                        onClick = { onOpen(matchDestination(entry.match.id)) }
+                    )
+                }
+            }
         }
     }
 }
 
-private class ProfileLink(val title: String, val icon: ImageVector, val detail: String, val destination: String)
 
 private fun lastDrill(completedAtMillis: Long?): String {
     if (completedAtMillis == null) return "No drills yet"

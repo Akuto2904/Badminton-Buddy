@@ -83,6 +83,5 @@ class DrillPatternsTest {
             .forEach { assertEquals(it, PatternBuilderTarget.from(it.destination)) }
         val code = shareDestination(BuiltInPatterns.ALL.first().toShared()).removePrefix(SHARE_DRILL_PREFIX)
         assertTrue(DrillShareCode.decode(code) is ShareCodeResult.Valid)
-        assertNull(backDestinationFor(IMPORT_DRILL_DESTINATION), "back to Footwork")
     }
 }

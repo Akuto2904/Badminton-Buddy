@@ -45,7 +45,8 @@ fun WarmUpScreen(
     onBack: () -> Unit,
     viewModel: WarmUpViewModel = viewModel(key = "warm-up") { WarmUpViewModel() }
 ) {
-    DisposableEffect(Unit) { onDispose { viewModel.stopTimer() } }
+    // Paused rather than stopped, so looking at another tab doesn't lose the place in the routine.
+    DisposableEffect(Unit) { onDispose { viewModel.pause() } }
     val routine = viewModel.routine
     val listState = rememberLazyListState()
     LaunchedEffect(viewModel.timer.exerciseId) {

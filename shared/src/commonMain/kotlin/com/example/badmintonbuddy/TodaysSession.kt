@@ -1,6 +1,6 @@
 package com.example.badmintonbuddy
 
-/** What Home's main button suggests today. */
+/** What Today's main button suggests. */
 sealed interface TodaysSession {
     /** The usual drill, while the history says nothing more useful. */
     data object QuickStart : TodaysSession
@@ -12,7 +12,7 @@ sealed interface TodaysSession {
     data class Match(val everPlayed: Boolean) : TodaysSession
 
     companion object {
-        /** Until this many drills, Home just offers Quick start. */
+        /** Until this many drills, Today just offers Quick start. */
         const val MIN_DRILLS = 3
         /** A match is suggested after this many days without one. */
         const val MATCH_DUE_DAYS = 14

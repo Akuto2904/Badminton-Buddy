@@ -228,16 +228,7 @@ class DrillService : Service() {
                 setShortCriticalText(progress.chip)
                 setRequestPromotedOngoing(true)
             }
-            .apply {
-                packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
-                    setContentIntent(
-                        PendingIntent.getActivity(
-                            this@DrillService, REQUEST_CODE, launch,
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                        )
-                    )
-                }
-            }
+            .setContentIntent(TabIntents.opening(this, AppTab.TRAIN, REQUEST_CODE))
             .build()
     }
 

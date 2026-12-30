@@ -84,6 +84,15 @@ internal fun AppBackButton(onClick: () -> Unit) {
     }
 }
 
+/** The name of a tab, on its first screen. Sub-screens use [ScreenHeader]. */
+@Composable
+internal fun TabTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    modifier.semantics { heading() },
+    style = MaterialTheme.typography.headlineSmall,
+    fontWeight = FontWeight.Bold
+)
+
 /** Top row of a sub-screen: Back and the screen's title, which TalkBack can jump to as a heading. */
 @Composable
 internal fun ScreenHeader(
@@ -251,7 +260,7 @@ internal fun TileGrid(tiles: List<TileItem>, modifier: Modifier = Modifier) {
             roomForText < 220.dp -> 1
             roomForText < 560.dp -> 2
             else -> 3
-        }
+        }.coerceAtMost(tiles.size)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             tiles.chunked(columns).forEach { row ->
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -267,7 +276,7 @@ internal fun TileGrid(tiles: List<TileItem>, modifier: Modifier = Modifier) {
 private fun Tile(item: TileItem, modifier: Modifier) {
     Card(onClick = item.onClick, modifier = modifier) {
         Row(
-            Modifier.fillMaxWidth().weight(1f).heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().weight(1f).heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

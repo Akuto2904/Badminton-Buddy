@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SelfImprovement
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -33,8 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -44,8 +45,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 private enum class SetupSheet { SAVED, PATTERNS, CALLS }
 
 /**
- * The Footwork tab: set up a drill, follow the one that is running, or read how the last one went. Backed by [FootworkViewModel], a
- * thin adapter over the app-wide [DrillSessionController].
+ * The Train tab: set up a footwork drill, follow the one that is running, or read how the last one went. Warm-up and
+ * form videos open from the top. Backed by [FootworkViewModel], a thin adapter over the app-wide [DrillSessionController].
  *
  * Setup reads top to bottom as the drill does: where to go ([CornerPickerCard] or [PatternCard]), how
  * fast and how much ([DrillPlanCard]), then the extras ([DrillExtrasCard]). Saved setups, the list of
@@ -54,7 +55,7 @@ private enum class SetupSheet { SAVED, PATTERNS, CALLS }
 @Composable
 fun FootworkScreen(
     viewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() },
-    /** Opens the pattern builder, share or import screen by destination name. */
+    /** Opens a sub-screen by destination name. */
     onOpen: (destination: String) -> Unit = {}
 ) {
     val uiState = viewModel.uiState
@@ -108,8 +109,12 @@ private fun FootworkSetup(
         onOpen(destination)
     }
 
+    val list = rememberLazyListState()
+    ScrollToTopOnReselect(list)
+
     Scaffold(bottomBar = { StartDrillBar(config, viewModel::toggleDrill) }) { innerPadding ->
         LazyColumn(
+            state = list,
             modifier = Modifier.fillMaxSize().padding(innerPadding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -121,17 +126,20 @@ private fun FootworkSetup(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Footwork",
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                    TabTitle("Train")
                     FilledTonalButton(onClick = { sheet = SetupSheet.SAVED }) {
                         Icon(Icons.Default.Bookmarks, contentDescription = null)
                         Text("Saved setups", Modifier.padding(start = 8.dp))
                     }
                 }
+            }
+            item {
+                TileGrid(
+                    listOf(
+                        TileItem("Warm-up", Icons.Default.SelfImprovement) { onOpen(WARM_UP_DESTINATION) },
+                        TileItem("Form videos", Icons.Default.Videocam) { onOpen(PRACTICE_CLIPS_DESTINATION) }
+                    )
+                )
             }
             cueNotice?.let { notice ->
                 item {

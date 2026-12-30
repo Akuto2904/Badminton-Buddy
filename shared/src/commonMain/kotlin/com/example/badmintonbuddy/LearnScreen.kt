@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.SportsTennis
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -25,6 +28,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -39,30 +44,37 @@ private val categories = listOf(
     TechniqueCategory("Shot Selection", "Choose clears, drops, smashes, and net shots.")
 )
 
-/** The Technique tab: the video categories. */
+/** The Learn tab: equipment and rules, then the technique topics with their videos. [onOpen] takes a destination. */
 @Composable
-fun TechniqueScreen(onCategorySelected: (String) -> Unit) {
+fun LearnScreen(onOpen: (String) -> Unit) {
     val repository = DatabaseProvider.repository
     val savedSections by rememberStored(emptyList()) { observeSavedTrainingSections() }
     val savedIds = remember(savedSections) { savedSections.mapTo(HashSet()) { it.sectionId } }
     val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
+    ScrollToTopOnReselect(list)
 
     LazyColumn(
+        state = list,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "Technique & training",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
+            TabTitle("Learn")
+        }
+        item {
+            TileGrid(
+                listOf(
+                    TileItem("Equipment", Icons.Default.SportsTennis) { onOpen(EQUIPMENT_DESTINATION) },
+                    TileItem("Rules", Icons.AutoMirrored.Filled.MenuBook) { onOpen(RULES_DESTINATION) }
                 )
-                Text(
-                    "Choose a topic to browse videos and save useful sections.",
-                    style = MaterialTheme.typography.bodyLarge
-                )
+            )
+        }
+        item {
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel("TECHNIQUE", Modifier.semantics { heading() })
+                MutedText("Choose a topic to browse videos and save useful sections.")
             }
         }
         items(categories, key = { it.title }) { category ->
@@ -77,7 +89,7 @@ fun TechniqueScreen(onCategorySelected: (String) -> Unit) {
                         modifier = Modifier.weight(1f).clickable(
                             onClickLabel = "Browse ${category.title} tutorials",
                             role = Role.Button
-                        ) { onCategorySelected(category.title) },
+                        ) { onOpen(TechniqueDestination(category.title).destination) },
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(category.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)

@@ -2,7 +2,7 @@ package com.example.badmintonbuddy
 
 import com.example.badmintonbuddy.db.DrillHistory
 
-/** One entry in Home's Recent Activity: a logged footwork drill or a scored match. */
+/** One entry in the You tab's Recent activity: a logged footwork drill or a scored match. */
 sealed interface RecentActivity {
     val timestampMillis: Long
 

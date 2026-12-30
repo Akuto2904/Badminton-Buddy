@@ -45,7 +45,7 @@ fun TechniqueVideoScreen(
     onBack: () -> Unit,
     initialVideoId: String? = null
 ) {
-    val viewModel: TechniqueViewModel = viewModel(key = "technique-video") {
+    val viewModel: TechniqueViewModel = viewModel(key = "technique-video:$category") {
         TechniqueViewModel(apiKey)
     }
     val query = queryForCategory(category)
@@ -215,6 +215,22 @@ fun TechniqueVideoScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Opens a topic's videos, straight on one of them if [videoId] is given. */
+internal data class TechniqueDestination(val category: String, val videoId: String? = null) {
+    val destination: String get() = PREFIX + category + videoId?.let { "$VIDEO$it" }.orEmpty()
+
+    companion object {
+        private const val PREFIX = "technique:"
+        private const val VIDEO = "|"
+
+        fun from(destination: String): TechniqueDestination? {
+            if (!destination.startsWith(PREFIX)) return null
+            val (category, video) = destination.removePrefix(PREFIX).let { it.substringBefore(VIDEO) to it.substringAfter(VIDEO, "") }
+            return TechniqueDestination(category, video.ifEmpty { null })
         }
     }
 }

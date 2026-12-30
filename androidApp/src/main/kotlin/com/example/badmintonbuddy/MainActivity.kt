@@ -1,5 +1,6 @@
 package com.example.badmintonbuddy
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -15,7 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
  * Single-activity entry point for the Android target.
  *
  * Enables edge-to-edge rendering and hosts the shared [App] composable
- * which provides the bottom-navigation shell and all tab screens.
+ * which provides the tabs and all screens.
  */
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
@@ -34,11 +35,18 @@ class MainActivity : ComponentActivity() {
         HealthConnect.start(applicationContext)
         SharedCardFiles.clearAtStart(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
+        if (savedInstanceState == null) TabIntents.receive(intent)
         setContent {
             val dark = appIsDark()
             LaunchedEffect(dark) { matchSystemBarsTo(dark) }
             App(youtubeApiKey = BuildConfig.YOUTUBE_API_KEY)
         }
+    }
+
+    /** A notification was tapped while the app was open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        TabIntents.receive(intent)
     }
 
     /**

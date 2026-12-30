@@ -118,7 +118,7 @@ object DrillShareCode {
     fun shareText(drill: SharedDrill): String {
         val kind = if (drill is SharedDrill.Pattern) "footwork pattern" else "footwork drill"
         return "“${shareName(drill.name)}”, a Badminton Buddy $kind. To add it, copy this message, then in the app open " +
-            "Footwork › Import drill:\n${encode(drill)}"
+            "Train › Saved setups › Import a shared drill:\n${encode(drill)}"
     }
 
     // --- Decoding ---
