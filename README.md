@@ -207,8 +207,8 @@ All the maths is in `ProgressStats.kt` (pure common Kotlin, unit-tested). The sc
 - **Reaction time.** For each week, the mean of the session medians. Lower is quicker.
 - **Moves per minute.** For each week, the mean over drills that recorded it (sensor on, at least 10 s active, above zero).
 - **Corners.** Per-direction speeds are averaged per corner over the range, weighted by moves.
-  - Once every corner you train has at least **5 valid reactions over 3 drills**, the weakest corner is the one with the slowest median reaction, and the bars show reaction times. Until then it goes by speed, as below.
-  - By speed, a weakest corner is named only when at least two corners have measurements and each of them has at least **5 moves over 3 drills**.
+  - Only speed is compared. Reaction times are shown in the table and the trend, and decide nothing.
+  - A weakest corner is named only when at least two corners have measurements and each of them has at least **5 moves over 3 drills**.
   - If two or more corners tie for slowest, or all corners are equal, none is named.
   - **Train this corner** starts the Quick Start drill on all six corners, at the pace of your last drill, with that corner favoured.
 - **Focus drill.** `DrillConfig.focusDirection` defaults to null, so presets and existing drills are unchanged.

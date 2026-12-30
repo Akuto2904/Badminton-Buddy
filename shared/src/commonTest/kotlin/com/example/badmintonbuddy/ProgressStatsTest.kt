@@ -424,29 +424,19 @@ class ProgressStatsTest {
         )
 
     @Test
-    fun weakestCornerSwitchesToReactionTimeOnceEveryCornerHasEnough() {
+    fun weakestCornerGoesBySpeedWhateverTheReactionTimes() {
         val quickFeet = CourtDirection.FRONT_LEFT
         val slowFeet = CourtDirection.BACK_RIGHT
         val speeds = mapOf(quickFeet to 3f, slowFeet to 1.5f)
         // The corner with the quicker feet has the slower reaction, so the two measures disagree.
-        val enough = List(3) { reactionSession(quickFeet to (2 to 700), slowFeet to (2 to 400), speeds = speeds) }
-        val byReaction = ProgressStats.cornerComparison(enough)
-        assertEquals(CornerBasis.REACTION, byReaction.basis)
-        assertEquals(quickFeet, byReaction.weakest)
-        assertEquals("Your slowest corner is Front-Left, going by reaction time.", ProgressText.cornerHint(byReaction))
-        assertTrue("Front-Left 700 ms" in ProgressText.cornerSummary(ProgressRange.DEFAULT, byReaction))
+        val comparison = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400), speeds = speeds) })
+        assertEquals(slowFeet, comparison.weakest)
+        assertEquals("Your slowest corner is Back-Right.", ProgressText.cornerHint(comparison))
+        assertTrue("Front-Left 3.0 m/s" in ProgressText.cornerSummary(ProgressRange.DEFAULT, comparison))
+        assertEquals(CornerReactionTotal(700, 20), comparison.corners.first { it.direction == quickFeet }.reaction, "still shown")
 
-        val notYet = listOf(
-            enough.take(2) + reactionSession(speeds = speeds), // 2 sessions with reactions
-            List(3) { reactionSession(quickFeet to (1 to 700), slowFeet to (2 to 400), speeds = speeds) }, // 3 reactions
-            enough + reactionSession(speeds = mapOf(CourtDirection.MIDDLE_LEFT to 2f)), // trained, but no reactions there
-            List(3) { reactionSession(speeds = speeds) }
-        )
-        assertEquals(listOf(slowFeet, slowFeet, null, slowFeet), notYet.map { ProgressStats.cornerComparison(it).weakest })
-        assertTrue(notYet.all { ProgressStats.cornerComparison(it).basis == CornerBasis.SPEED })
-
-        val equal = ProgressStats.cornerComparison(List(3) { reactionSession(quickFeet to (2 to 400), slowFeet to (2 to 400)) })
-        assertEquals(CornerVerdict.ALL_EQUAL to CornerBasis.REACTION, equal.verdict to equal.basis)
+        val reactionsOnly = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400)) })
+        assertEquals(CornerVerdict.NOT_ENOUGH_DATA, reactionsOnly.verdict)
     }
 
     @Test

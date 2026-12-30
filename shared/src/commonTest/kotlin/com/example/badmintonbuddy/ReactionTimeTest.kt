@@ -157,10 +157,7 @@ class ReactionTimeTest {
         val total = ReactionStats.byCorner(
             listOf(listOf(CornerReaction(corner, 5, 400)), listOf(CornerReaction(corner, 1, 900)), listOf(CornerReaction(corner, 1, 950)))
         ).getValue(corner)
-        assertEquals(CornerReactionTotal(400, 7, 3), total)
-        assertEquals(true, total.enough)
-        assertEquals(false, total.copy(reactions = 4).enough)
-        assertEquals(false, total.copy(sessions = 2).enough)
+        assertEquals(CornerReactionTotal(400, 7), total)
     }
 
     @Test

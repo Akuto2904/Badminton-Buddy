@@ -22,11 +22,6 @@ object ReactionRules {
     /** How much earlier than its window a cue may be closed and still count as complete. */
     const val CLOSE_TOLERANCE_MILLIS = 50L
 
-    /** Corners are compared from this many valid reactions per corner… */
-    const val MIN_CORNER_REACTIONS = 5
-    /** …over at least this many sessions. */
-    const val MIN_CORNER_SESSIONS = 3
-
     /** How long after a cue a reaction counts, given the time until the next cue. */
     fun windowMillis(intervalMillis: Long): Long = minOf(intervalMillis, MAX_REACTION_MILLIS)
 }
@@ -258,10 +253,7 @@ class ReactionTracker {
 }
 
 /** A corner's reactions over several sessions. */
-data class CornerReactionTotal(val medianMs: Int, val reactions: Int, val sessions: Int) {
-    val enough: Boolean
-        get() = reactions >= ReactionRules.MIN_CORNER_REACTIONS && sessions >= ReactionRules.MIN_CORNER_SESSIONS
-}
+data class CornerReactionTotal(val medianMs: Int, val reactions: Int)
 
 object ReactionStats {
     fun median(values: List<Int>): Int? = weightedMedian(values.map { it to 1 })
@@ -286,8 +278,7 @@ object ReactionStats {
         sessions.flatten().filter { it.reactions > 0 }.groupBy { it.direction }.mapValues { (_, rows) ->
             CornerReactionTotal(
                 medianMs = weightedMedian(rows.map { it.medianMs to it.reactions })!!,
-                reactions = rows.sumOf { it.reactions },
-                sessions = rows.size
+                reactions = rows.sumOf { it.reactions }
             )
         }
 

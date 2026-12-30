@@ -282,15 +282,14 @@ private fun ReactionSection(report: ProgressReport) {
 @Composable
 private fun CornerSection(report: ProgressReport, onTrain: (CourtDirection) -> Unit) {
     val comparison = report.corners
-    val byReaction = comparison.basis == CornerBasis.REACTION
-    SectionCard(if (byReaction) "Corner reactions" else "Corner speeds") {
-        if (!byReaction && comparison.corners.all { it.averageMs == null }) {
+    SectionCard("Corner speeds") {
+        if (comparison.corners.all { it.averageMs == null }) {
             EmptyState("Do drills with the motion sensor on to compare your speed to each corner.")
             return@SectionCard
         }
         val weakest = comparison.weakest
         val naming = cornerNaming()
-        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison, naming), basis = comparison.basis)
+        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison, naming))
         ChartTable(
             header = listOf("Corner", "Speed", "Moves", "Reaction", "Reactions"),
             rows = comparison.corners.map {

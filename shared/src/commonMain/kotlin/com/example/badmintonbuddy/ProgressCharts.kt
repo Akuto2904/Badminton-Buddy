@@ -189,14 +189,11 @@ fun CornerBarChart(
     corners: List<CornerStat>,
     weakest: CourtDirection?,
     summary: String,
-    modifier: Modifier = Modifier,
-    basis: CornerBasis = CornerBasis.SPEED
+    modifier: Modifier = Modifier
 ) {
-    val byReaction = basis == CornerBasis.REACTION
-    fun valueOf(corner: CornerStat) = if (byReaction) corner.reaction?.medianMs?.toFloat() else corner.averageMs
     val colors = MaterialTheme.colorScheme
     val naming = cornerNaming()
-    val maxValue = corners.mapNotNull(::valueOf).maxOrNull() ?: 1f
+    val maxValue = corners.mapNotNull { it.averageMs }.maxOrNull() ?: 1f
     Column(
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -211,7 +208,7 @@ fun CornerBarChart(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
                 )
-                val value = valueOf(corner)
+                val value = corner.averageMs
                 if (value == null) {
                     Text("No data", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 } else {
@@ -238,7 +235,7 @@ fun CornerBarChart(
                         }
                     }
                     Text(
-                        if (byReaction) formatReaction(value.toInt()) else "${ProgressStats.oneDecimal(value)} m/s",
+                        "${ProgressStats.oneDecimal(value)} m/s",
                         Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
@@ -246,11 +243,7 @@ fun CornerBarChart(
                 }
             }
         }
-        Text(
-            if (byReaction) "Reaction time (ms, est.) per corner. Shorter is quicker." else "Average speed (m/s) per corner",
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.onSurfaceVariant
-        )
+        Text("Average speed (m/s) per corner", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
     }
 }
 
