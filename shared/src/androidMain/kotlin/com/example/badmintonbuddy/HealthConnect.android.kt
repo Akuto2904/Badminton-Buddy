@@ -129,7 +129,8 @@ object HealthConnect {
             .map { it.session.isDrillActive to it.session.finished }
             .distinctUntilChanged()
             .collect { (active, finished) ->
-                if (active) {
+                // A training plan stays active between its drills, with the result of the last one.
+                if (active && finished == null) {
                     startedAt = startedAt ?: currentTimeMillis()
                 } else {
                     val start = startedAt

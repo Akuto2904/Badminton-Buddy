@@ -1,0 +1,101 @@
+-- Training plans the player has started, added in migration 12.sqm. The plans themselves are in the app.
+CREATE TABLE PlanEnrollment (
+    id TEXT NOT NULL PRIMARY KEY,
+    planId TEXT NOT NULL,
+    planVersion INTEGER NOT NULL,
+    startedAtMillis INTEGER NOT NULL,
+    -- ACTIVE (at most one), FINISHED or STOPPED.
+    status TEXT NOT NULL,
+    -- "0,2,4": the chosen days, 0 = Monday.
+    weekdays TEXT NOT NULL,
+    -- Minutes after midnight; NULL = no reminder.
+    reminderMinute INTEGER,
+    -- Where the player is and how hard the plan is for them now (see PlanState).
+    week INTEGER NOT NULL,
+    session INTEGER NOT NULL,
+    paceTenths INTEGER NOT NULL,
+    steps TEXT NOT NULL
+);
+
+CREATE TABLE PlanSessionLog (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    enrollmentId TEXT NOT NULL,
+    finishedAtMillis INTEGER NOT NULL,
+    week INTEGER NOT NULL,
+    session INTEGER NOT NULL,
+    completed INTEGER NOT NULL,
+    -- As it was played.
+    step INTEGER NOT NULL,
+    paceTenths INTEGER NOT NULL,
+    -- "1767124800000,…": when each of its drills finished. Row ids of DrillHistory change in a restore.
+    drillTimes TEXT NOT NULL,
+    -- Speed against the player's usual speed; NULL = not measured.
+    keepUp REAL,
+    judgedCalls INTEGER NOT NULL,
+    feel TEXT
+);
+
+CREATE INDEX PlanSessionLog_enrollment ON PlanSessionLog(enrollmentId, finishedAtMillis);
+
+insertEnrollment:
+INSERT INTO PlanEnrollment (id, planId, planVersion, startedAtMillis, status, weekdays, reminderMinute, week, session, paceTenths, steps)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateEnrollmentState:
+UPDATE PlanEnrollment
+SET status = :status, week = :week, session = :session, paceTenths = :paceTenths, steps = :steps
+WHERE id = :id;
+
+updateEnrollmentSchedule:
+UPDATE PlanEnrollment
+SET weekdays = :weekdays, reminderMinute = :reminderMinute
+WHERE id = :id;
+
+stopActiveEnrollments:
+UPDATE PlanEnrollment
+SET status = 'STOPPED'
+WHERE status = 'ACTIVE';
+
+selectAllEnrollments:
+SELECT *
+FROM PlanEnrollment
+ORDER BY startedAtMillis DESC, rowid DESC;
+
+selectEnrollmentById:
+SELECT *
+FROM PlanEnrollment
+WHERE id = ?;
+
+insertSessionLog:
+INSERT INTO PlanSessionLog (enrollmentId, finishedAtMillis, week, session, completed, step, paceTenths, drillTimes, keepUp, judgedCalls, feel)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+lastInsertedLog:
+SELECT last_insert_rowid();
+
+updateLogFeel:
+UPDATE PlanSessionLog
+SET feel = :feel
+WHERE id = :id;
+
+selectLogById:
+SELECT *
+FROM PlanSessionLog
+WHERE id = ?;
+
+selectAllLogs:
+SELECT *
+FROM PlanSessionLog
+ORDER BY finishedAtMillis, id;
+
+selectLogs:
+SELECT *
+FROM PlanSessionLog
+WHERE enrollmentId = ?
+ORDER BY finishedAtMillis, id;
+
+deleteAllEnrollments:
+DELETE FROM PlanEnrollment;
+
+deleteAllLogs:
+DELETE FROM PlanSessionLog;

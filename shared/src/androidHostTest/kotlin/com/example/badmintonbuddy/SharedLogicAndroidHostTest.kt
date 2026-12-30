@@ -347,7 +347,7 @@ class SharedLogicAndroidHostTest {
                     "VALUES (1000, 'Rep Limit', 1, 12, 2.0, 4)",
                 0
             )
-            assertEquals(12L, BadmintonDatabase.Schema.version)
+            assertEquals(13L, BadmintonDatabase.Schema.version)
             // Runs 3.sqm (session details), 4.sqm (match history), 5-7.sqm (old per-account columns),
             // 8.sqm (everything to the local profile), 9.sqm (match edits), 10.sqm (drill patterns) and
             // 11.sqm (reaction times) in order; the old session stays visible.

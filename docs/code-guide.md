@@ -81,7 +81,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 **Add a setting.** Add the key, flow and setter in `SettingsRepository.kt`. If it should survive a new phone, add it to `BackupSettings` too, with a default so older backups still load.
 
 **Add a database column.**
-1. Change the table in the `.sq` file and add the next numbered `.sqm` migration (the last is `11.sqm`), with a default for existing rows.
+1. Change the table in the `.sq` file and add the next numbered `.sqm` migration (the last is `12.sqm`), with a default for existing rows.
 2. Add the field, with a default, to the `Backup…` class in `BackupModels.kt`, and to both functions for that table in `BackupRows.kt`. A field missed there is silently lost when a player changes phone.
 3. Raise the backup format version, as the last few migrations did.
 4. Add a host test that migrates the old schema (see `ReactionTimeHostTest`).

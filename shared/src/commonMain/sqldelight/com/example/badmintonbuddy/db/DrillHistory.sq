@@ -109,6 +109,14 @@ WHERE measuredMoves > 0
 ORDER BY completedAtMillis DESC
 LIMIT :count;
 
+-- Training plans: the same, before a session started.
+selectSpeedDrillsBefore:
+SELECT *
+FROM DrillHistory
+WHERE measuredMoves > 0 AND completedAtMillis < :beforeMillis
+ORDER BY completedAtMillis DESC
+LIMIT :count;
+
 selectDrillById:
 SELECT *
 FROM DrillHistory
@@ -256,4 +264,5 @@ SELECT (SELECT COUNT(*) FROM DrillHistory)
      + (SELECT COUNT(*) FROM SavedDrillPreset)
      + (SELECT COUNT(*) FROM SavedTrainingSection)
      + (SELECT COUNT(*) FROM MatchRecord)
-     + (SELECT COUNT(*) FROM SavedDrillPattern);
+     + (SELECT COUNT(*) FROM SavedDrillPattern)
+     + (SELECT COUNT(*) FROM PlanEnrollment);

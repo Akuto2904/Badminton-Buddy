@@ -92,6 +92,7 @@ object CuePhrases {
 
     val GET_READY = CuePhrase("get_ready", "Get ready")
     val REST = CuePhrase("rest", "Rest. ${DrillRules.REST_SECONDS} seconds")
+    private val REST_ONLY = CuePhrase("rest_only", "Rest")
     val PAUSED = CuePhrase("paused", "Paused")
     val RESUMING = CuePhrase("resuming", "Resuming")
     val COMPLETE = CuePhrase("complete", "Drill complete")
@@ -104,6 +105,9 @@ object CuePhrases {
         CueStyle.NUMBERS -> numbers.getValue(direction)
     }
 
+    /** The rests of a training plan have other lengths, which only the screen says. */
+    fun rest(seconds: Int): CuePhrase = if (seconds == DrillRules.REST_SECONDS) REST else REST_ONLY
+
     fun set(number: Int): CuePhrase = sets[number] ?: nextSet
 
     /** "Five" … "One" before the first call. Shares its clips with the corner numbers. */
@@ -111,7 +115,7 @@ object CuePhrases {
 
     /** Every phrase of [CuePack.CORE]. */
     val ALL: List<CuePhrase> = names.values + numbers.values + sets.values +
-        listOf(nextSet, GET_READY, REST, PAUSED, RESUMING, COMPLETE, ENDED)
+        listOf(nextSet, GET_READY, REST, REST_ONLY, PAUSED, RESUMING, COMPLETE, ENDED)
 
     // --- Forehand/backhand names and shots ---
 

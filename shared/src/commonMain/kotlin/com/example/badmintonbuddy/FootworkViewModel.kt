@@ -46,7 +46,10 @@ data class DrillConfig(
      * Sequence to play instead of random corners. While set, [selectedDirections], [focusDirection] and
      * the fake cue settings are ignored (but kept, for when the pattern is cleared). Not stored in presets.
      */
-    val pattern: DrillPattern? = null
+    val pattern: DrillPattern? = null,
+
+    /** Rest between sets. Only training plans change it. Not stored in presets. */
+    val restSeconds: Int = DrillRules.REST_SECONDS
 ) {
     /** The corners this drill really uses. */
     val activeDirections: Set<CourtDirection> get() = pattern?.corners ?: selectedDirections

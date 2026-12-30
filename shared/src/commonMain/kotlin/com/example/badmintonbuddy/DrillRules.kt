@@ -11,7 +11,7 @@ internal object DrillRules {
     /** Target share of true cues sent to a focus corner. */
     const val FOCUS_SHARE = 0.4f
 
-    /** Rest between sets. */
+    /** Rest between sets, unless a training plan sets its own ([DrillConfig.restSeconds]). */
     const val REST_SECONDS = 15
 
     /**
@@ -66,6 +66,18 @@ internal object DrillRules {
             currentDirection = null,
             currentShot = null,
             isFakeActive = false,
+        )
+
+    /** Rest before the next drill of a training plan: like the rest before a set, with no set played yet. */
+    fun beginBlockRest(session: DrillSessionState, restSeconds: Int): DrillSessionState =
+        beginRest(session, restSeconds).copy(
+            isPaused = false,
+            countdownSeconds = null,
+            currentSet = 0,
+            currentSetReps = 0,
+            totalCompletedReps = 0,
+            movementPulses = 0,
+            currentSpeedMs = 0f
         )
 
     fun beginNextSet(session: DrillSessionState, config: DrillConfig): DrillSessionState =
@@ -176,7 +188,7 @@ internal object DrillTiming {
             DrillGoalMode.CONTINUOUS -> return null
         }
         val sets = config.totalSets.coerceAtLeast(1)
-        return (set * sets).roundToLong() + DrillRules.REST_SECONDS * (sets - 1L)
+        return (set * sets).roundToLong() + config.restSeconds * (sets - 1L)
     }
 
     fun movementIntervalMillis(

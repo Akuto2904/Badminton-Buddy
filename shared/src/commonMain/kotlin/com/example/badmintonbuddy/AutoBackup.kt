@@ -27,8 +27,9 @@ object AutoBackupFormat {
      * 1: first version. 2: matches carry `editedAtMillis`. 3: settings carry the drill call settings.
      * 4: drill patterns, and settings carry shot calls, handedness and corner labels.
      * 5: drills carry reaction times. 6: settings carry the theme, marked fakes, the countdown and the weekly goal.
+     * 7: training plans the player has started.
      */
-    const val FORMAT_VERSION = 6
+    const val FORMAT_VERSION = 7
 
     const val DIR = "auto_backup"
     const val SNAPSHOT = "snapshot.json"
@@ -84,7 +85,7 @@ object AutoBackupFormat {
 
     /**
      * "Welcome back: restored 42 drills and 7 matches from your Google backup. …". Zero counts are
-     * left out; with no drills or matches it names presets/patterns/bookmarks, and with nothing at all
+     * left out; with no drills or matches it names presets/patterns/plans/bookmarks, and with nothing at all
      * (only the profile came back) it says "your profile and settings".
      */
     fun welcomeBackMessage(counts: BackupCounts): String {
@@ -96,6 +97,7 @@ object AutoBackupFormat {
         val saved = listOfNotNull(
             counts.presets.takeIf { it > 0 }?.let { count(it, "preset", "presets") },
             counts.patterns.takeIf { it > 0 }?.let { count(it, "pattern", "patterns") },
+            counts.plans.takeIf { it > 0 }?.let { count(it, "training plan", "training plans") },
             counts.bookmarks.takeIf { it > 0 }?.let { count(it, "bookmark", "bookmarks") }
         )
         val parts = history.ifEmpty { saved }.ifEmpty { listOf("your profile and settings") }
@@ -120,7 +122,7 @@ data class AutoBackupSnapshot(
     /** Nothing worth restoring: no rows and onboarding never finished (e.g. right after a reset). */
     val isEmpty: Boolean
         get() = !onboarded && data.drills.isEmpty() && data.matches.isEmpty() &&
-            data.presets.isEmpty() && data.bookmarks.isEmpty() && data.patterns.isEmpty()
+            data.presets.isEmpty() && data.bookmarks.isEmpty() && data.patterns.isEmpty() && data.plans.isEmpty()
 }
 
 sealed interface SnapshotCheck {

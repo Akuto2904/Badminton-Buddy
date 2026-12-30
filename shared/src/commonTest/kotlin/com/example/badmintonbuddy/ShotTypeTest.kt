@@ -68,7 +68,7 @@ class ShotTypeTest {
     fun onlyTheClipsInUseAreRendered() {
         assertEquals(setOf(CuePack.CORE), CuePhrases.packsFor(DrillCueSettings()))
         assertEquals(setOf(CuePack.CORE), CuePhrases.packsFor(DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)))
-        assertEquals(28, CuePack.CORE.phrases.size, "every new voice renders these before its first drill, so keep them few")
+        assertEquals(29, CuePack.CORE.phrases.size, "every new voice renders these before its first drill, so keep them few")
         val all = CuePack.entries.flatMap { it.phrases }
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertTrue(all.all { Regex("[a-z0-9_]+").matches(it.id) })
