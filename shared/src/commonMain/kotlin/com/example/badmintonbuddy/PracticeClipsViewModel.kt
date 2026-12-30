@@ -5,8 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+/** The clip list, and the recording, upload and edits in progress. */
 class PracticeClipsViewModel : ViewModel() {
     var clips by mutableStateOf<List<PracticeClip>>(emptyList())
         private set
@@ -46,6 +48,33 @@ class PracticeClipsViewModel : ViewModel() {
         refresh()
     }
 
+    /** True while a picked video is being encrypted into the app; drives the "Saving…" state. */
+    var uploading by mutableStateOf(false)
+        private set
+
+    /** Runs a picked-video import. In viewModelScope so leaving the screen doesn't abandon it half-way. */
+    fun importUpload(import: suspend () -> PracticeClip) {
+        if (busy) return
+        busy = true
+        uploading = true
+        message = null
+        viewModelScope.launch {
+            try {
+                message = "Imported “${import().title}” securely."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ClipImportException) {
+                message = e.message
+            } catch (e: Exception) {
+                message = "Couldn't import the video securely: ${e.message ?: "unknown error"}"
+            } finally {
+                busy = false
+                uploading = false
+            }
+            refresh()
+        }
+    }
+
     fun save(id: String, title: String, tag: String) = viewModelScope.launch {
         val existing = clip(id) ?: return@launch
         val updated = existing.copy(
@@ -55,6 +84,20 @@ class PracticeClipsViewModel : ViewModel() {
         runCatching { PracticeClipStore.update(updated) }
             .onFailure { message = "Couldn't save changes." }
         refresh()
+    }
+
+    /** Why the last drawing or note wasn't saved; shown on the clip itself. */
+    var reviewMessage by mutableStateOf<String?>(null)
+        private set
+
+    /** Saves drawings and notes as they change. The store writes them in the order they were made. */
+    fun saveReview(id: String, review: ClipReview) {
+        // Kept up to date here, so reopening the clip (or coming back from a comparison) shows them.
+        clips = PracticeClipRules.applyReview(clips, id, review)
+        viewModelScope.launch {
+            reviewMessage = runCatching { PracticeClipStore.saveReview(id, review) }
+                .fold(onSuccess = { null }, onFailure = { "Couldn't save your drawings and notes. ${it.message.orEmpty()}".trim() })
+        }
     }
 
     fun delete(id: String, onDeleted: () -> Unit) = viewModelScope.launch {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** The chosen routine and its exercise timer. */
 class WarmUpViewModel : ViewModel() {
     var phase by mutableStateOf(RoutinePhase.WARM_UP)
         private set
@@ -31,6 +32,10 @@ class WarmUpViewModel : ViewModel() {
     fun toggleAutoAdvance() {
         autoAdvance = !autoAdvance
     }
+
+    /** The exercise the timer is on, or null when nothing has been started. */
+    val current: WarmUpExercise? get() = routine.exercises.firstOrNull { it.id == timer.exerciseId }
+    val next: WarmUpExercise? get() = ExerciseTimerRules.next(routine, timer.exerciseId)
 
     fun start(exercise: WarmUpExercise) {
         timer = ExerciseTimerRules.start(exercise)
@@ -61,7 +66,7 @@ class WarmUpViewModel : ViewModel() {
                 timer = ExerciseTimerRules.tick(timer)
             }
             if (autoAdvance) {
-                ExerciseTimerRules.next(routine, timer.exerciseId)?.let { start(it) }
+                next?.let { start(it) }
             }
         }
     }

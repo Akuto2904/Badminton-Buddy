@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      # AGP 9.x and Gradle 9.x need JDK 17 or newer.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Short commit SHA
+        run: |
+          sha="${{ github.event.pull_request.head.sha || github.sha }}"
+          echo "SHORT_SHA=${sha::7}" >> "$GITHUB_ENV"
+
+      # :shared:testAndroidHostTest runs commonTest and androidHostTest (the SQLite/JDBC
+      # database tests) on the JVM. It is used instead of :shared:allTests so the iOS test
+      # tasks are never requested; Kotlin/Native iOS targets can't build on Linux, and
+      # ignoreDisabledTargets keeps those disabled targets from logging warnings.
+      - name: Shared common + Android host tests
+        run: ./gradlew :shared:testAndroidHostTest -Pkotlin.native.ignoreDisabledTargets=true
+
+      # No YOUTUBE_API_KEY is provided: the build falls back to an empty key and the app
+      # shows its "API key not configured" state for video search.
+      - name: Assemble debug APK
+        run: ./gradlew :androidApp:assembleDebug -Pkotlin.native.ignoreDisabledTargets=true
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: badminton-buddy-debug-${{ env.SHORT_SHA }}
+          path: androidApp/build/outputs/apk/debug/*.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports-${{ env.SHORT_SHA }}
+          path: |
+            shared/build/reports/tests/
+            shared/build/test-results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Optional and non-blocking: lint findings never fail the run.
+      - name: Android lint (non-blocking)
+        id: lint
+        continue-on-error: true
+        run: ./gradlew :androidApp:lintDebug -Pkotlin.native.ignoreDisabledTargets=true
+
+      - name: Upload lint report
+        if: ${{ !cancelled() && steps.lint.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report-${{ env.SHORT_SHA }}
+          path: androidApp/build/reports/lint-results-debug.*
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # iOS/macOS is deliberately not built here: this repo is private, and macOS runner
+  # minutes count 10x against the free allowance. To add one later, make it manual-only,
+  # e.g. a separate workflow with just `on: workflow_dispatch` and a job like:
+  #
+  #   ios-tests:
+  #     runs-on: macos-latest
+  #     timeout-minutes: 30
+  #     steps:
+  #       - uses: actions/checkout@v4
+  #       - uses: actions/setup-java@v4
+  #         with: { distribution: temurin, java-version: '17' }
+  #       - uses: gradle/actions/setup-gradle@v4
+  #       - run: ./gradlew :shared:iosSimulatorArm64Test

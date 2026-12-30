@@ -3,7 +3,6 @@ package com.example.badmintonbuddy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,11 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 /**
- * Equipment guide: pick a skill level, budget tier and category, and only the single matching
+ * Equipment guide: pick a category, budget tier and skill level, and only the single matching
  * recommendation is shown. Other tiers, categories and long-form notes stay hidden until changed.
  */
 @Composable
@@ -59,28 +56,17 @@ fun EquipmentScreen(onBack: () -> Unit, initialSection: String = equipmentSectio
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppBackButton(onClick = onBack)
-                    Eyebrow("EQUIPMENT GUIDE", MaterialTheme.colorScheme.primary)
-                }
-                Text("Find your right fit.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            }
+            ScreenHeader("Equipment guide", onBack)
         }
         item {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SelectorRow("Skill level", SettingsRepository.SKILL_LEVELS, skillLevel, { it }) {
-                        SettingsRepository.setSkillLevel(it)
-                    }
-                    HorizontalDivider()
-                    SelectorRow("Budget", BudgetTier.entries, budget, { it.label }) {
-                        SettingsRepository.setEquipmentBudget(it.label)
-                    }
-                    HorizontalDivider()
-                    SelectorRow("Category", equipmentSections, selectedSection, ::sectionLabel) {
-                        selectedSection = it
-                    }
+                    SelectorTitle("Looking for")
+                    ChoiceChips(equipmentSections.map { it to sectionLabel(it) }, selectedSection) { selectedSection = it }
+                    SelectorTitle("Budget")
+                    ChoiceChips(BudgetTier.entries.map { it to it.label }, budget) { SettingsRepository.setEquipmentBudget(it.label) }
+                    SelectorTitle("Your level")
+                    ChoiceChips(SettingsRepository.SKILL_LEVELS.map { it to it }, skillLevel, SettingsRepository::setSkillLevel)
                 }
             }
         }
@@ -105,24 +91,7 @@ fun EquipmentGuideScreen(
 }
 
 @Composable
-private fun <T> SelectorRow(
-    title: String,
-    options: List<T>,
-    selected: T,
-    label: (T) -> String,
-    onSelect: (T) -> Unit
-) {
-    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option)) }
-            )
-        }
-    }
-}
+private fun SelectorTitle(text: String) = Text(text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
 
 /** The one matching recommendation for the current selection. */
 @Composable
@@ -169,7 +138,7 @@ private fun FocusedRecommendationCard(
             }
             recommendation.keyPoint?.let { keyPoint ->
                 HorizontalDivider()
-                Text(keyPoint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MutedText(keyPoint)
             }
             ReadAloudButton(
                 controller = readAloud,
@@ -185,9 +154,7 @@ private class EquipmentBookmark(val saved: Boolean, val toggle: () -> Unit)
 @Composable
 private fun rememberEquipmentBookmark(section: String, skillLevel: String, advice: TailoredAdvice): EquipmentBookmark {
     val repository = DatabaseProvider.repository
-    val savedSections by remember(repository) {
-        repository?.observeSavedTrainingSections() ?: flowOf(emptyList())
-    }.collectAsState(initial = emptyList())
+    val savedSections by rememberStored(emptyList()) { observeSavedTrainingSections() }
     val scope = rememberCoroutineScope()
     val sectionId = equipmentBookmarkId(section, skillLevel)
     val isSaved = savedSections.any { it.sectionId == sectionId }
@@ -195,7 +162,7 @@ private fun rememberEquipmentBookmark(section: String, skillLevel: String, advic
         scope.launch {
             repository?.toggleSavedTrainingSection(
                 sectionId = sectionId,
-                category = "Equipment • $section",
+                category = EQUIPMENT_CATEGORY_PREFIX + section,
                 title = "$section • $skillLevel",
                 subtitle = advice.playstyle,
                 currentlySaved = isSaved
@@ -225,11 +192,6 @@ private fun Pill(text: String, container: Color, content: Color) {
             fontWeight = FontWeight.Bold
         )
     }
-}
-
-@Composable
-private fun Eyebrow(text: String, color: Color) {
-    Text(text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = color)
 }
 
 private fun sectionLabel(section: String): String = when (section) {

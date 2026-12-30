@@ -41,10 +41,13 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity)
-            implementation(libs.androidx.biometric)
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.core.ktx)
             implementation(libs.sqldelight.android.driver)
+            implementation(libs.androidx.work.runtime)
+            implementation(libs.play.services.code.scanner)
+            implementation(libs.androidx.health.connect.client)
+            implementation(libs.androidx.media3.exoplayer)
             implementation(libs.ktor.client.android)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
@@ -57,6 +60,7 @@ kotlin {
             implementation(libs.ktor.serialization.json)
             implementation(libs.cryptography.core)
             implementation(libs.cryptography.provider.optimal)
+            implementation(libs.qrose)
             implementation("com.russhwolf:multiplatform-settings:1.1.1")
             implementation("com.russhwolf:multiplatform-settings-no-arg:1.1.1")
             implementation(libs.compose.runtime)
@@ -76,6 +80,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutines.test)
         }
         getByName("androidHostTest").dependencies {
             implementation(libs.kotlin.testJunit)

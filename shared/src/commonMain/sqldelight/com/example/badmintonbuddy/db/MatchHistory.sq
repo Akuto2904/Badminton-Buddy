@@ -1,4 +1,4 @@
--- One row per match/series. Continuing a match appends sets to the same row, so head-to-head
+-- One row per match/series. Continuing a match appends games to the same row, so head-to-head
 -- progress builds up over time instead of scattering into separate records.
 CREATE TABLE MatchRecord (
     id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
@@ -15,13 +15,14 @@ CREATE TABLE MatchRecord (
     winByTwo INTEGER NOT NULL,
     setsA INTEGER NOT NULL,
     setsB INTEGER NOT NULL,
-    -- Set-by-set scores, e.g. "21-17;19-21;21-15".
+    -- Scores game by game, e.g. "21-17;19-21;21-15".
     setScores TEXT NOT NULL,
     -- IN_PROGRESS or COMPLETED.
     status TEXT NOT NULL,
-    -- Added in migration 5.sqm: normalized email of the account that scored the match.
-    -- '' = saved before per-account history; claimed by the device's original account.
-    ownerEmail TEXT NOT NULL DEFAULT ''
+    -- Added in migration 5.sqm. Accounts are gone: always 'local' (see 8.sqm), kept for upgrades.
+    ownerEmail TEXT NOT NULL DEFAULT '',
+    -- Added in migration 9.sqm: when the scores or names were corrected in Match history; NULL = never.
+    editedAtMillis INTEGER
 );
 
 CREATE INDEX MatchRecord_owner ON MatchRecord(ownerEmail, updatedAtMillis);
@@ -29,8 +30,8 @@ CREATE INDEX MatchRecord_owner ON MatchRecord(ownerEmail, updatedAtMillis);
 insertMatch:
 INSERT INTO MatchRecord (
     createdAtMillis, updatedAtMillis, matchType, nameA1, nameA2, nameB1, nameB2,
-    targetPoints, bestOf, winByTwo, setsA, setsB, setScores, status, ownerEmail
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    targetPoints, bestOf, winByTwo, setsA, setsB, setScores, status, ownerEmail, editedAtMillis
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local', ?);
 
 lastInsertedMatchId:
 SELECT last_insert_rowid();
@@ -39,28 +40,39 @@ updateMatch:
 UPDATE MatchRecord
 SET updatedAtMillis = ?, matchType = ?, nameA1 = ?, nameA2 = ?, nameB1 = ?, nameB2 = ?,
     targetPoints = ?, bestOf = ?, winByTwo = ?, setsA = ?, setsB = ?, setScores = ?, status = ?
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
+
+-- Correcting a finished match keeps its play times (head-to-head "last played" is unchanged).
+editMatch:
+UPDATE MatchRecord
+SET nameA1 = ?, nameA2 = ?, nameB1 = ?, nameB2 = ?, setsA = ?, setsB = ?, setScores = ?, editedAtMillis = ?
+WHERE id = ?;
 
 selectAllMatches:
 SELECT *
 FROM MatchRecord
-WHERE ownerEmail = ?
 ORDER BY updatedAtMillis DESC;
+
+-- Progress: matches last played at or after a time (uses MatchRecord_owner; every row is 'local', see 8.sqm).
+selectMatchesUpdatedSince:
+SELECT *
+FROM MatchRecord
+WHERE ownerEmail = 'local' AND updatedAtMillis >= :fromMillis
+ORDER BY updatedAtMillis DESC;
+
+-- Progress streaks: when each match was started and last played.
+selectMatchTimes:
+SELECT createdAtMillis, updatedAtMillis
+FROM MatchRecord;
 
 selectMatchById:
 SELECT *
 FROM MatchRecord
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
 deleteMatchById:
 DELETE FROM MatchRecord
-WHERE id = ? AND ownerEmail = ?;
+WHERE id = ?;
 
-deleteMatchesForOwner:
-DELETE FROM MatchRecord
-WHERE ownerEmail = ?;
-
-claimUnownedMatches:
-UPDATE MatchRecord
-SET ownerEmail = ?
-WHERE ownerEmail = '';
+deleteAllMatches:
+DELETE FROM MatchRecord;

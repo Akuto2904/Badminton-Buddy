@@ -26,12 +26,25 @@ object SessionMetrics {
         return if (s >= 3600) "${s / 3600}h ${(s % 3600) / 60}m" else "${s / 60}m ${(s % 60).toString().padStart(2, '0')}s"
     }
 
-    /** "FRONT_LEFT:3:24:31;…" (moves, then average and top speed in tenths of m/s). Locale-proof, compact. */
-    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>): String = rows.joinToString(";") {
-        "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}"
-    }
+    /**
+     * "FRONT_LEFT:3:24:31;FRONT_LEFT:still:2;…" (moves, then average and top speed in tenths of m/s; and
+     * cues the player didn't move for). Locale-proof, compact.
+     */
+    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>, still: Map<CourtDirection, Int> = emptyMap()): String =
+        (rows.map { "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}" } +
+            still.map { (corner, count) -> "${corner.name}:$STILL:$count" }).joinToString(";")
 
-    /** Tolerant decode: malformed or unknown entries are skipped rather than failing the screen. */
+    /** The cues without a move in [encoded]. Empty for drills saved without them. */
+    fun decodeStill(encoded: String): Map<CourtDirection, Int> = encoded.split(';').mapNotNull { entry ->
+        val parts = entry.split(':')
+        if (parts.size != 3 || parts[1] != STILL) return@mapNotNull null
+        val corner = CourtDirection.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+        parts[2].toIntOrNull()?.takeIf { it > 0 }?.let { corner to it }
+    }.toMap()
+
+    private const val STILL = "still"
+
+    /** Tolerant decode of the measured moves: malformed or unknown entries are skipped rather than failing the screen. */
     fun decodeDirectionSpeeds(encoded: String): List<DirectionSpeed> =
         encoded.split(';').mapNotNull { entry ->
             val parts = entry.split(':')
@@ -41,7 +54,21 @@ object SessionMetrics {
             val avg = parts[2].toIntOrNull() ?: return@mapNotNull null
             val top = parts[3].toIntOrNull() ?: return@mapNotNull null
             DirectionSpeed(direction, moves, avg / 10f, top / 10f)
+        }.filter { it.moves > 0 && it.averageMs > 0f }
+
+    /** A row for each of the drill's [directions], in court order; those without a measured move show zeros. */
+    fun directionFigures(directions: Collection<CourtDirection>, measured: List<DirectionSpeed>): List<DirectionSpeed> =
+        CourtDirection.entries.mapNotNull { direction ->
+            measured.firstOrNull { it.direction == direction }
+                ?: DirectionSpeed(direction, 0, 0f, 0f).takeIf { direction in directions }
         }
+
+    /**
+     * A stored speed only counts as a measurement when it is at least a real move's peak; null, NaN, 0
+     * or below-threshold values (sensor off / nothing measured) become null so they show as no average.
+     */
+    fun measuredSpeed(value: Double?): Float? =
+        value?.toFloat()?.takeIf { !it.isNaN() && it >= MovementSpeedTracker.MIN_MOVE_SPEED_MS }
 
     private fun toTenths(value: Float): Int = (value * 10f + 0.5f).toInt().coerceAtLeast(0)
 }
@@ -55,8 +82,29 @@ data class SessionExtras(
     val fakeCuesEnabled: Boolean,
     val sensorActive: Boolean,
     val movementPulses: Int,
-    val speed: MovementSpeedSummary?
+    val speed: MovementSpeedSummary?,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null
 )
+
+/** A drill that is over: what its summary shows and what goes into the history. */
+data class FinishedDrill(
+    val config: DrillConfig,
+    /** Sets that had at least one call; fewer than planned when the drill was ended early. */
+    val setsPlayed: Int,
+    val totalReps: Int,
+    /** When it finished, or when it was paused if it was ended from a pause. Also the time of its history row. */
+    val finishedAtMillis: Long,
+    /** Ended by hand before its goal. An Endless drill has no goal to miss. */
+    val endedEarly: Boolean,
+    val extras: SessionExtras,
+    /** Why there are no reaction times, when there is a reason to tell. */
+    val reactionExclusion: ReactionExclusion? = null
+) {
+    /** Null without a sensor or for very short drills. */
+    val movesPerMinute: Float?
+        get() = SessionMetrics.movesPerMinute(extras.movementPulses, extras.activeSeconds, extras.sensorActive)
+}
 
 /** A Training History row mapped for display. Fields that weren't recorded are null. */
 data class TrainingSessionDetail(
@@ -79,8 +127,16 @@ data class TrainingSessionDetail(
     val measuredMoves: Int,
     val averageSpeedMs: Float?,
     val topSpeedMs: Float?,
-    val perDirection: List<DirectionSpeed>
+    val perDirection: List<DirectionSpeed>,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null,
+    /** Fewer reps or less time than the goal of the sets it played. */
+    val endedEarly: Boolean = false
 ) {
+    /** What session details show per direction: every direction drilled if the sensor was on. */
+    val directionFigures: List<DirectionSpeed>
+        get() = SessionMetrics.directionFigures(if (sensorActive == true) directions else emptyList(), perDirection)
+
     companion object {
         fun from(row: DrillHistory): TrainingSessionDetail {
             val detailed = row.detailVersion >= 1
@@ -95,9 +151,10 @@ data class TrainingSessionDetail(
                 zonesCount = row.zonesCount.toInt(),
                 hasDetails = detailed,
                 activeSeconds = row.activeSeconds.takeIf { detailed },
-                goalDescription = if (detailed) goalDescription(row) else null,
-                directions = row.directionsCsv.split(',')
-                    .mapNotNull { name -> CourtDirection.entries.firstOrNull { it.name == name } },
+                goalDescription = if (detailed) {
+                    goalText(row.goalMode, row.targetReps.toInt(), row.targetDurationSeconds.toInt())
+                } else null,
+                directions = CourtDirection.decode(row.directionsCsv),
                 fakeCuesEnabled = (row.fakeCuesEnabled != 0L).takeIf { detailed },
                 sensorActive = sensor.takeIf { detailed },
                 movementPulses = row.movementPulses.toInt().takeIf { detailed && sensor },
@@ -105,16 +162,40 @@ data class TrainingSessionDetail(
                     SessionMetrics.movesPerMinute(row.movementPulses.toInt(), row.activeSeconds, sensor)
                 } else null,
                 measuredMoves = row.measuredMoves.toInt(),
-                averageSpeedMs = row.averageSpeedMs?.toFloat(),
-                topSpeedMs = row.topSpeedMs?.toFloat(),
-                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds)
+                averageSpeedMs = SessionMetrics.measuredSpeed(row.averageSpeedMs),
+                topSpeedMs = SessionMetrics.measuredSpeed(row.topSpeedMs),
+                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds),
+                reactions = reactions(row),
+                endedEarly = detailed && endedEarly(row)
             )
         }
 
-        private fun goalDescription(row: DrillHistory): String = when (row.goalMode) {
-            DrillGoalMode.REPS.displayName -> "${row.targetReps} reps per set"
-            DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(row.targetDurationSeconds)} per set"
-            else -> "Endless (no limit)"
+        private fun endedEarly(row: DrillHistory): Boolean = when (row.goalMode) {
+            DrillGoalMode.REPS.displayName -> row.totalReps < row.targetReps * row.totalSets
+            DrillGoalMode.TIME.displayName -> row.activeSeconds < row.targetDurationSeconds * row.totalSets
+            else -> false
+        }
+
+        private fun reactions(row: DrillHistory): ReactionSummary? {
+            fun count(value: Long?) = (value ?: 0L).toInt().coerceAtLeast(0)
+            if (row.reactionValid == null) return null
+            return ReactionSummary(
+                medianMs = row.reactionMedianMs?.toInt()?.takeIf { it > 0 },
+                bestMs = row.reactionBestMs?.toInt()?.takeIf { it > 0 },
+                valid = count(row.reactionValid),
+                anticipated = count(row.reactionAnticipated),
+                missed = count(row.reactionMissed),
+                perCorner = ReactionStats.decode(row.directionReactions),
+                fakesShown = count(row.fakesShown),
+                fakesFooled = count(row.fakesFooled)
+            )
         }
     }
+}
+
+/** What a drill was aiming for, such as "20 reps per set". [goalMode] is a [DrillGoalMode.displayName], as stored. */
+internal fun goalText(goalMode: String, targetReps: Int, targetSeconds: Int): String = when (goalMode) {
+    DrillGoalMode.REPS.displayName -> "$targetReps reps per set"
+    DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(targetSeconds.toLong())} per set"
+    else -> "Endless (no limit)"
 }

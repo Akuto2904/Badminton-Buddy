@@ -16,13 +16,14 @@ class TrainingSessionsTest {
         averageSpeedMs: Double? = 2.4,
         topSpeedMs: Double? = 3.1,
         directionSpeeds: String = "FRONT_LEFT:3:24:31;BACK_RIGHT:2:18:20",
-        goalMode: String = DrillGoalMode.REPS.displayName
+        goalMode: String = DrillGoalMode.REPS.displayName,
+        totalReps: Long = 40
     ) = DrillHistory(
         id = 7,
         completedAtMillis = 1_700_000_000_000,
         goalMode = goalMode,
         totalSets = 2,
-        totalReps = 40,
+        totalReps = totalReps,
         paceSeconds = 1.5,
         zonesCount = 2,
         detailVersion = detailVersion,
@@ -37,7 +38,9 @@ class TrainingSessionsTest {
         averageSpeedMs = averageSpeedMs,
         topSpeedMs = topSpeedMs,
         directionSpeeds = directionSpeeds,
-        ownerEmail = "ana@club.com"
+        ownerEmail = "local",
+        reactionMedianMs = null, reactionBestMs = null, reactionValid = null, reactionAnticipated = null,
+        reactionMissed = null, directionReactions = null, fakesShown = null, fakesFooled = null
     )
 
     @Test
@@ -68,6 +71,11 @@ class TrainingSessionsTest {
         )
         assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(SessionMetrics.encodeDirectionSpeeds(rows)))
         assertEquals(emptyList(), SessionMetrics.decodeDirectionSpeeds(""))
+        val still = mapOf(CourtDirection.FRONT_LEFT to 2, CourtDirection.BACK_RIGHT to 5)
+        val stored = SessionMetrics.encodeDirectionSpeeds(rows, still)
+        assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(stored))
+        assertEquals(still, SessionMetrics.decodeStill(stored))
+        assertEquals(emptyMap(), SessionMetrics.decodeStill("FRONT_LEFT:3:24:31;NOWHERE:still:2;BACK_LEFT:still:x;BACK_LEFT:still:0"))
         val partial = SessionMetrics.decodeDirectionSpeeds("NOWHERE:1:2:3;FRONT_LEFT:x:2:3;BACK_LEFT:2:15:20;junk")
         assertEquals(listOf(DirectionSpeed(CourtDirection.BACK_LEFT, 2, 1.5f, 2.0f)), partial)
     }
@@ -86,6 +94,18 @@ class TrainingSessionsTest {
         assertEquals(2.4f, detail.averageSpeedMs)
         assertEquals(2, detail.perDirection.size)
         assertEquals("1m 30s per set", TrainingSessionDetail.from(row(goalMode = DrillGoalMode.TIME.displayName)).goalDescription)
+    }
+
+    @Test
+    fun aRowSaysWhetherTheDrillWasEndedEarly() {
+        fun early(row: DrillHistory) = TrainingSessionDetail.from(row).endedEarly
+        // Two sets of 20 reps, or of 90 seconds.
+        assertFalse(early(row()))
+        assertTrue(early(row(totalReps = 39)))
+        assertFalse(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 180, totalReps = 3)))
+        assertTrue(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 179)))
+        assertFalse(early(row(goalMode = DrillGoalMode.CONTINUOUS.displayName, totalReps = 1, activeSeconds = 2)))
+        assertFalse(early(row(detailVersion = 0, totalReps = 1)), "older rows don't know their goal")
     }
 
     @Test
@@ -112,8 +132,36 @@ class TrainingSessionsTest {
     }
 
     @Test
-    fun backFromSessionDetailReturnsToTrainingHistory() {
-        assertEquals(TRAINING_HISTORY_DESTINATION, backDestinationFor(trainingSessionDestination(42)))
-        assertNull(backDestinationFor(TRAINING_HISTORY_DESTINATION))
+    fun zeroOrBelowThresholdStoredAverageShowsAsNoAverage() {
+        listOf(0.0, 0.1, Double.NaN).forEach { stored ->
+            val detail = TrainingSessionDetail.from(row(averageSpeedMs = stored, topSpeedMs = stored, directionSpeeds = ""))
+            assertNull(detail.averageSpeedMs, "stored $stored")
+            assertNull(detail.topSpeedMs, "stored $stored")
+            assertFalse(RecentActivity.drillDetail(detail).contains("average"), "stored $stored")
+        }
+        assertEquals(0.3f, SessionMetrics.measuredSpeed(0.3))
+        assertNull(SessionMetrics.measuredSpeed(null))
+    }
+
+    @Test
+    fun zeroDirectionRowsAreDropped() {
+        assertEquals(
+            listOf(DirectionSpeed(CourtDirection.BACK_LEFT, 2, 1.5f, 2.0f)),
+            SessionMetrics.decodeDirectionSpeeds("FRONT_LEFT:0:0:0;MIDDLE_LEFT:3:0:0;BACK_LEFT:2:15:20")
+        )
+    }
+
+    @Test
+    fun everyDrilledDirectionHasFiguresEvenWithoutMovement() {
+        val moved = DirectionSpeed(CourtDirection.MIDDLE_LEFT, 5, 2.4f, 3.1f)
+        fun none(direction: CourtDirection) = DirectionSpeed(direction, 0, 0f, 0f)
+        val drilled = setOf(CourtDirection.MIDDLE_RIGHT, CourtDirection.MIDDLE_LEFT)
+        assertEquals(listOf(moved, none(CourtDirection.MIDDLE_RIGHT)), SessionMetrics.directionFigures(drilled, listOf(moved)))
+        assertEquals(drilled.map(::none).sortedBy { it.direction }, SessionMetrics.directionFigures(drilled, emptyList()))
+
+        val session = ProgressFixtures.session(0, perDirection = listOf(moved))
+        val directions = drilled.toList()
+        assertEquals(2, session.copy(directions = directions, sensorActive = true).directionFigures.size)
+        assertEquals(listOf(moved), session.copy(directions = directions, sensorActive = false).directionFigures, "nothing was measured")
     }
 }

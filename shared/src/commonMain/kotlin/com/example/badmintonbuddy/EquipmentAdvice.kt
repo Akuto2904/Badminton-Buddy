@@ -43,6 +43,10 @@ const val EQUIPMENT_DESTINATION = "Equipment"
 
 val equipmentSections = listOf("Racquets", "Strings & Tension", "Shoes", "Shuttles", "Grip Types")
 
+/** A favourite about equipment has this and its section as its category. */
+internal const val EQUIPMENT_CATEGORY_PREFIX = "Equipment • "
+
+/** The bookmark ID of a section's advice for one skill level. */
 fun equipmentBookmarkId(section: String, skillLevel: String): String = "equipment:$section:$skillLevel"
 
 /** Advice scoped to exactly one skill level, so players never see other tiers' picks mixed in. */
@@ -329,6 +333,7 @@ data class FocusedRecommendation(
     }.joinToString("\n")
 }
 
+/** The single recommendation shown for a section, skill level and budget. */
 fun focusedRecommendation(section: String, skillLevel: String, tier: BudgetTier): FocusedRecommendation {
     val advice = adviceFor(section, skillLevel)
     val general = advice.general

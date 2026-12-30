@@ -15,7 +15,7 @@ actual object PlatformAudioPlayer {
      *                 Not yet implemented on iOS.
      */
     actual fun playSound(fileName: String) {
-        // Per-account footwork audio-cue setting.
+        // Footwork audio-cue setting.
         if (!SettingsRepository.audioEnabled.value) return
         // TODO: Implement using AVFoundation for iOS audio playback.
     }

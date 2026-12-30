@@ -27,3 +27,6 @@ node_modules/
 # Local AI assistant instructions
 CLAUDE.md
 GEMINI.md
+
+# Release signing (see README: "Release builds")
+keystore.properties

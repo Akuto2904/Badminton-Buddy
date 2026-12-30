@@ -17,6 +17,9 @@ actual object NotificationPermissionHelper {
                 completionHandler = { _, _ -> }
             )
     }
+
+    /** iOS has no drill notification, so there is nothing to warn about. */
+    actual fun isAllowed(): Boolean = true
 }
 
 actual object ReminderScheduler {

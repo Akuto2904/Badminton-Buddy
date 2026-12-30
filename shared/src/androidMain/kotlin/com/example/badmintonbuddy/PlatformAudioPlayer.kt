@@ -20,7 +20,7 @@ actual object PlatformAudioPlayer {
      * @param fileName Ignored on Android; a system tone is used instead.
      */
     actual fun playSound(fileName: String) {
-        // Per-account footwork audio-cue setting.
+        // Footwork audio-cue setting.
         if (!SettingsRepository.audioEnabled.value) return
         toneGenerator.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
     }

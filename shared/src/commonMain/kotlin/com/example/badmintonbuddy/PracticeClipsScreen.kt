@@ -10,74 +10,90 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 @Composable
 private fun practiceClipsViewModel(): PracticeClipsViewModel =
     viewModel(key = "practice-clips") { PracticeClipsViewModel() }
 
+/** My Form Videos: record or upload a clip, and the list of clips. */
 @Composable
 fun PracticeClipsScreen(
     onBack: () -> Unit,
     onOpenClip: (String) -> Unit,
     viewModel: PracticeClipsViewModel = practiceClipsViewModel()
 ) {
+    // A restore from backup changes the clips behind this (activity-scoped) view model.
+    val restores by AppDataEvents.restores.collectAsState()
+    LaunchedEffect(restores) { if (restores > 0) viewModel.refresh() }
     val recorder = rememberClipRecorder(viewModel::onCaptureResult)
+    val uploader = rememberClipUploader(viewModel::importUpload)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { ClipHeader(PRACTICE_CLIPS_DESTINATION, onBack) }
+        item { ScreenHeader(PRACTICE_CLIPS_DESTINATION, onBack) }
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Record your form", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Record or upload your form", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "Clips stay private on this device, encrypted, and never go to your gallery.",
+                        "Clips stay private on this device, encrypted, and never go to your gallery. " +
+                            "Uploading makes an encrypted copy and leaves the original video untouched.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    val reason = recorder.unavailableReason
-                    if (reason != null) {
+                    listOfNotNull(recorder.unavailableReason, uploader.unavailableReason).distinct().forEach { reason ->
                         Text(reason, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    } else {
-                        Button(
-                            enabled = !viewModel.busy,
-                            onClick = {
-                                viewModel.onRecordingStarted()
-                                recorder.launch()
-                            }
-                        ) { Text(if (viewModel.busy) "Saving…" else "Record a clip") }
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (recorder.unavailableReason == null) {
+                            Button(
+                                enabled = !viewModel.busy,
+                                onClick = {
+                                    viewModel.onRecordingStarted()
+                                    recorder.launch()
+                                }
+                            ) { Text(if (viewModel.busy && !viewModel.uploading) "Saving…" else "Record a clip") }
+                        }
+                        if (uploader.unavailableReason == null) {
+                            OutlinedButton(
+                                enabled = !viewModel.busy,
+                                onClick = uploader.launch
+                            ) { Text(if (viewModel.uploading) "Saving…" else "Upload a video") }
+                        }
                     }
                 }
             }
@@ -92,10 +108,8 @@ fun PracticeClipsScreen(
         }
         if (viewModel.clips.isEmpty()) {
             item {
-                Text(
-                    "No clips yet. Record a smash, serve or footwork pattern to review your technique.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                MutedText(
+                    "No clips yet. Record or upload a smash, serve or footwork pattern to review your technique."
                 )
             }
         }
@@ -112,21 +126,16 @@ fun PracticeClipsScreen(
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(clip.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(clipSubtitle(clip), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        MutedText(clipSubtitle(clip), style = MaterialTheme.typography.bodySmall)
                     }
-                    // Decorative chevron; the card's click label already describes the action.
-                    Text(
-                        "›",
-                        modifier = Modifier.clearAndSetSemantics {},
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Chevron(MaterialTheme.typography.headlineMedium)
                 }
             }
         }
     }
 }
 
+/** One clip with its review tools, and rename, tag and delete. */
 @Composable
 fun PracticeClipDetailScreen(
     clipId: String,
@@ -136,39 +145,72 @@ fun PracticeClipDetailScreen(
     val clip = viewModel.clip(clipId)
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var choosingOther by rememberSaveable { mutableStateOf(false) }
+    var compareWithId by rememberSaveable { mutableStateOf<String?>(null) }
+    val compareWith = compareWithId?.let(viewModel::clip)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    if (clip != null && compareWith != null) {
+        // Back leaves the comparison for this clip, not for the clip list.
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = true,
+            onBackCompleted = { compareWithId = null }
+        )
+        ClipCompareScreen(clip, compareWith, onClose = { compareWithId = null })
+        return
+    }
+
+    if (clip == null) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ScreenHeader("Practice clip", onBack)
+            if (viewModel.loaded) Text("This clip is no longer available.", style = MaterialTheme.typography.bodyLarge)
+        }
+        return
+    }
+
+    val others = viewModel.clips.filter { it.id != clip.id }
+    ClipReviewScreen(
+        clip = clip,
+        onReviewChange = { viewModel.saveReview(clip.id, it) },
+        message = viewModel.reviewMessage,
+        header = { ScreenHeader(clip.title, onBack) }
     ) {
-        item { ClipHeader(clip?.title ?: "Practice clip", onBack) }
-        if (clip == null) {
-            if (viewModel.loaded) {
-                item { Text("This clip is no longer available.", style = MaterialTheme.typography.bodyLarge) }
-            }
-            return@LazyColumn
+        ControlSection("Compare") {
+            Text(
+                if (others.isEmpty()) "Record or upload another clip to compare it with this one."
+                else "Play this clip in step with another one.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            ControlButton("Compare with another clip", { choosingOther = true }, enabled = others.isNotEmpty())
         }
-        item { EncryptedClipPlayer(clipId = clip.id, modifier = Modifier.fillMaxWidth()) }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(clipSubtitle(clip), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (clip.tag.isNotBlank()) {
-                    Text("Tag: ${clip.tag}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            MutedText(clipSubtitle(clip))
+            if (clip.tag.isNotBlank()) {
+                Text("Tag: ${clip.tag}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { editing = true }) { Text("Rename / tag") }
-                OutlinedButton(onClick = { confirmDelete = true }) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
+        ControlRow {
+            OutlinedButton(onClick = { editing = true }) { Text("Rename / tag") }
+            OutlinedButton(onClick = { confirmDelete = true }) {
+                Text("Delete", color = MaterialTheme.colorScheme.error)
             }
         }
     }
 
-    if (clip != null && editing) {
+    if (choosingOther) {
+        ComparePickerDialog(
+            clips = others,
+            onPick = {
+                choosingOther = false
+                compareWithId = it.id
+            },
+            onDismiss = { choosingOther = false }
+        )
+    }
+    if (editing) {
         EditClipDialog(
             clip = clip,
             onDismiss = { editing = false },
@@ -178,7 +220,7 @@ fun PracticeClipDetailScreen(
             }
         )
     }
-    if (clip != null && confirmDelete) {
+    if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete clip?") },
@@ -215,15 +257,7 @@ private fun EditClipDialog(clip: PracticeClip, onDismiss: () -> Unit, onSave: (S
                     label = { Text("Drill / stroke tag (optional)") },
                     singleLine = true
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PracticeClipRules.suggestedTags.forEach { suggestion ->
-                        FilterChip(
-                            selected = tag == suggestion,
-                            onClick = { tag = if (tag == suggestion) "" else suggestion },
-                            label = { Text(suggestion) }
-                        )
-                    }
-                }
+                ChoiceChips(PracticeClipRules.suggestedTags.map { it to it }, tag) { tag = if (tag == it) "" else it }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(title, tag) }) { Text("Save") } },
@@ -231,16 +265,10 @@ private fun EditClipDialog(clip: PracticeClip, onDismiss: () -> Unit, onSave: (S
     )
 }
 
-@Composable
-private fun ClipHeader(title: String, onBack: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        AppBackButton(onClick = onBack)
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    }
-}
-
-private fun clipSubtitle(clip: PracticeClip): String = buildList {
-    add(PracticeClipStore.formatDate(clip.createdAtMillis))
+/** "Recorded • 3 Nov 2026 • Smash • 12.4 MB". */
+internal fun clipSubtitle(clip: PracticeClip): String = buildList {
+    add(clip.source.label)
+    add(formatDateTime(clip.createdAtMillis))
     if (clip.tag.isNotBlank()) add(clip.tag)
     if (clip.sizeBytes > 0) add(PracticeClipRules.formatSize(clip.sizeBytes))
 }.joinToString(" • ")

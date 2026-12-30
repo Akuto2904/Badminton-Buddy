@@ -1,0 +1,24 @@
+-- v8 -> v9: accounts were removed. Everything on the device now belongs to one fixed local owner
+-- ('local'), so every row saved by any former account (or before per-account data, '') is
+-- reassigned to it and stays visible without signing in. The ownerEmail columns are kept so older
+-- databases upgrade in place; queries no longer filter on them.
+UPDATE DrillHistory SET ownerEmail = 'local';
+UPDATE MatchRecord SET ownerEmail = 'local';
+UPDATE SavedDrillPreset SET ownerEmail = 'local';
+
+-- Bookmarks are UNIQUE(ownerEmail, sectionId): if several accounts bookmarked the same section,
+-- keep the newest copy before merging.
+DELETE FROM SavedTrainingSection
+WHERE id NOT IN (SELECT MAX(id) FROM SavedTrainingSection GROUP BY sectionId);
+UPDATE SavedTrainingSection SET ownerEmail = 'local';
+
+-- Tutorial cache is keyed (ownerEmail, category, videoId): per category, keep the most recently
+-- cached account's list so offline playback still works after the upgrade.
+DELETE FROM CachedTutorialVideo
+WHERE ownerEmail <> (
+    SELECT newest.ownerEmail FROM CachedTutorialVideo AS newest
+    WHERE newest.category = CachedTutorialVideo.category
+    ORDER BY newest.cachedAtMillis DESC, newest.ownerEmail
+    LIMIT 1
+);
+UPDATE CachedTutorialVideo SET ownerEmail = 'local';

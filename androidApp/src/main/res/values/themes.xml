@@ -1,0 +1,7 @@
+<resources>
+    <!-- Only seen for the moment before the first screen is drawn; the app's colours are in Theme.kt.
+         The backgrounds here match them, so a phone in dark mode doesn't flash white. -->
+    <style name="Theme.BadmintonBuddy" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

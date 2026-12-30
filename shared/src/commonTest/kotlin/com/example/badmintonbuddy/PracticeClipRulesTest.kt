@@ -3,8 +3,6 @@ package com.example.badmintonbuddy
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 class PracticeClipRulesTest {
     @Test
@@ -19,12 +17,6 @@ class PracticeClipRulesTest {
     fun clipsSortNewestFirst() {
         val clips = listOf(PracticeClip("a", "A", 1), PracticeClip("b", "B", 3), PracticeClip("c", "C", 2))
         assertEquals(listOf("b", "c", "a"), PracticeClipRules.sorted(clips).map { it.id })
-    }
-
-    @Test
-    fun formatsUtcDates() {
-        assertEquals("1 Jan 1970", PracticeClipRules.formatUtcDate(0))
-        assertEquals("29 Feb 2024", PracticeClipRules.formatUtcDate(1_709_164_800_000))
     }
 
     @Test
@@ -56,17 +48,5 @@ class PracticeClipRulesTest {
         assertFalse(ClipChunkLayout.aad(1, false).contentEquals(ClipChunkLayout.aad(1, true)))
         assertEquals(1, ClipChunkLayout.aad(258, true)[8].toInt())
         assertEquals(1, ClipChunkLayout.aad(258, true)[6].toInt())
-    }
-
-    @Test
-    fun backFromClipPlaybackReturnsToClipList() {
-        assertEquals(PRACTICE_CLIPS_DESTINATION, backDestinationFor(practiceClipDestination("abc")))
-        assertNull(backDestinationFor(PRACTICE_CLIPS_DESTINATION))
-        assertNull(backDestinationFor("Settings"))
-        assertNull(backDestinationFor(RULES_DESTINATION))
-        assertNull(backDestinationFor(SCOREKEEPING_DESTINATION))
-        assertEquals(EQUIPMENT_DESTINATION, backDestinationFor("Racquets"))
-        assertNull(backDestinationFor(EQUIPMENT_DESTINATION))
-        assertTrue(practiceClipDestination("abc").startsWith(PRACTICE_CLIP_DESTINATION_PREFIX))
     }
 }

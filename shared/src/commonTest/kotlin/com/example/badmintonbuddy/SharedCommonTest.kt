@@ -107,12 +107,6 @@ class SharedCommonTest {
     }
 
     @Test
-    fun sessionDefaultsToSignedOutOnStartup() {
-        LocalAuthRepository.signOut()
-        assertEquals(null, LocalAuthRepository.currentUser.value)
-    }
-
-    @Test
     fun movementDetectorIgnoresStillPhoneAndDebouncesBursts() {
         val detector = MovementPulseDetector(thresholdMs2 = 2.5f, minIntervalMillis = 300L)
         var pulses = 0

@@ -13,7 +13,9 @@ class RecentActivityTest {
         targetReps = 20, targetDurationSeconds = 0, directionsCsv = "", fakeCuesEnabled = 0,
         sensorActive = if (detailed) 1 else 0, movementPulses = if (detailed) 50 else 0, measuredMoves = 0,
         averageSpeedMs = if (detailed) 2.4 else null, topSpeedMs = null, directionSpeeds = "",
-        ownerEmail = "ana@club.com"
+        ownerEmail = "local",
+        reactionMedianMs = null, reactionBestMs = null, reactionValid = null, reactionAnticipated = null,
+        reactionMissed = null, directionReactions = null, fakesShown = null, fakesFooled = null
     )
 
     private fun match(id: Long, updated: Long, sets: List<FinishedSet> = listOf(FinishedSet(21, 17)), completed: Boolean = true) =
@@ -37,15 +39,21 @@ class RecentActivityTest {
     }
 
     @Test
-    fun summariesAreConciseAndSkipUnrecordedStats() {
+    fun aMatchLeadsWithTheResult() {
         val m = match(1, 1, sets = listOf(FinishedSet(21, 17), FinishedSet(19, 21), FinishedSet(21, 15)))
-        assertEquals("Singles • Lin 2–1 Chen • 21–17 19–21 21–15", RecentActivity.matchSummary(m))
+        assertEquals("Lin 2–1 Chen", RecentActivity.matchTitle(m))
+        assertEquals("Singles • 21–17 19–21 21–15", RecentActivity.matchDetail(m))
+        assertEquals("Lin 1–0 Chen (in progress)", RecentActivity.matchTitle(match(2, 1, completed = false)))
+    }
 
+    @Test
+    fun aDrillShowsOnlyWhatWasRecorded() {
         val detailed = TrainingSessionDetail.from(drill(1, 1))
-        assertEquals("Rep Limit • 2 sets • 40 reps", RecentActivity.drillSummary(detailed))
-        assertEquals("2m 05s • 24.0 moves/min • avg 2.4 m/s", RecentActivity.drillStats(detailed))
+        assertEquals("40 reps in 2 sets", RecentActivity.drillTitle(detailed))
+        assertEquals("2m 05s • 2.4 m/s average", RecentActivity.drillDetail(detailed))
+        assertEquals("1 rep", RecentActivity.drillTitle(detailed.copy(totalReps = 1, totalSets = 1)))
 
         val legacy = TrainingSessionDetail.from(drill(2, 1, detailed = false))
-        assertEquals("Pace 1.5s per move", RecentActivity.drillStats(legacy))
+        assertEquals("1.5 s per move", RecentActivity.drillDetail(legacy))
     }
 }

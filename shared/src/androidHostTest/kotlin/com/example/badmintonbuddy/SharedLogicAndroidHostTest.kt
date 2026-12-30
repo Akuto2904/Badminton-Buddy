@@ -2,273 +2,211 @@ package com.example.badmintonbuddy
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.example.badmintonbuddy.db.BadmintonDatabase
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SharedLogicAndroidHostTest {
-    private companion object {
-        const val ANA = "ana@club.com"
-        const val BEN = "ben@club.com"
-    }
-
-    /** Fixed signed-in account; [ANA] is the device's original account (inherits legacy rows). */
-    private fun signedInAs(email: String?) = HistoryOwnership(MutableStateFlow(email), legacyOwner = { ANA })
-
     private fun win(score: MatchScore, side: Side) = (1..7).fold(score) { acc, _ -> ScoreRules.addPoint(acc, side) }
-
-    @Test
-    fun historyIsLockedToTheAccountThatPerformedIt() = runBlocking {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        try {
-            BadmintonDatabase.Schema.create(driver)
-            val owner = MutableStateFlow<String?>(ANA)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-            val config = ScoreConfig(targetPoints = 7, bestOf = 3)
-            val names = PlayerNames().withName(0, "Ana")
-
-            repository.logCompletedDrill("Rep Limit", totalSets = 2, totalReps = 30, paceSeconds = 1.5f, zonesCount = 4)
-            val anaDrillId = repository.observeAllDrills().first().single().id
-            val anaMatchId = repository.matches.save(null, win(MatchScore(config = config), Side.A), names)!!
-
-            // Ben signs in on the same device: none of Ana's history is visible or reachable by id.
-            owner.value = BEN
-            assertEquals(emptyList(), repository.observeAllDrills().first())
-            assertEquals(0L, repository.observeTotalSessions().first())
-            assertEquals(0L, repository.observeLifetimeReps().first())
-            assertNull(repository.observeSessionDetail(anaDrillId).first())
-            assertEquals(emptyList(), repository.matches.observeAll().first())
-            assertNull(repository.matches.load(anaMatchId))
-            assertNull(repository.matches.observe(anaMatchId).first())
-
-            // Ben can't modify or delete Ana's records, even with her ids.
-            val benMatchId = repository.matches.save(anaMatchId, win(MatchScore(config = config), Side.B), names)!!
-            assertNotEquals(anaMatchId, benMatchId)
-            repository.matches.delete(anaMatchId)
-            repository.logCompletedDrill("Time Limit", totalSets = 1, totalReps = 10, paceSeconds = 2f, zonesCount = 2)
-            repository.clearHistory()
-            assertEquals(emptyList(), repository.observeAllDrills().first())
-            assertEquals(listOf(benMatchId), repository.matches.observeAll().first().map { it.id })
-
-            // Ana's history is intact when she signs back in.
-            owner.value = ANA
-            assertEquals(listOf(anaDrillId), repository.observeAllDrills().first().map { it.id })
-            assertEquals(30L, repository.observeLifetimeReps().first())
-            val anaMatch = repository.matches.load(anaMatchId)!!
-            assertEquals(listOf(FinishedSet(7, 0)), anaMatch.sets, "Ben's save did not overwrite it")
-            assertEquals(listOf(anaMatchId), repository.matches.observeAll().first().map { it.id })
-
-            // Signed out: nothing is shown and nothing is saved.
-            owner.value = null
-            assertEquals(emptyList(), repository.observeAllDrills().first())
-            assertEquals(emptyList(), repository.matches.observeAll().first())
-            repository.logCompletedDrill("Rep Limit", totalSets = 1, totalReps = 5, paceSeconds = 1f, zonesCount = 1)
-            assertNull(repository.matches.save(null, win(MatchScore(config = config), Side.A), names))
-            owner.value = ANA
-            assertEquals(1, repository.observeAllDrills().first().size)
-            assertEquals(1, repository.matches.observeAll().first().size)
-        } finally {
-            driver.close()
-        }
-    }
-
-    @Test
-    fun deletingAnAccountsHistoryLeavesOtherAccountsUntouched() = runBlocking {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        try {
-            BadmintonDatabase.Schema.create(driver)
-            val owner = MutableStateFlow<String?>(ANA)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-            val config = ScoreConfig(targetPoints = 7, bestOf = 3)
-            repository.logCompletedDrill("Rep Limit", totalSets = 1, totalReps = 12, paceSeconds = 1f, zonesCount = 2)
-            repository.matches.save(null, win(MatchScore(config = config), Side.A), PlayerNames())
-            owner.value = BEN
-            repository.logCompletedDrill("Rep Limit", totalSets = 1, totalReps = 8, paceSeconds = 1f, zonesCount = 2)
-            repository.matches.save(null, win(MatchScore(config = config), Side.B), PlayerNames())
-
-            repository.deleteAccountData(ANA)
-
-            assertEquals(1, repository.observeAllDrills().first().size)
-            assertEquals(1, repository.matches.observeAll().first().size)
-            owner.value = ANA
-            assertEquals(emptyList(), repository.observeAllDrills().first())
-            assertEquals(emptyList(), repository.matches.observeAll().first())
-        } finally {
-            driver.close()
-        }
-    }
-
-    @Test
-    fun bookmarksAndPresetsArePerAccount() = runBlocking {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        try {
-            BadmintonDatabase.Schema.create(driver)
-            val owner = MutableStateFlow<String?>(ANA)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-
-            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
-            repository.saveDrillPreset("Ana's sprint", DrillConfig(targetReps = 30))
-            val anaPresetId = repository.observeDrillPresets().first().single().id
-
-            owner.value = BEN
-            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
-            assertEquals(emptyList(), repository.observeDrillPresets().first())
-            // Ben can bookmark the same section independently, and can't remove Ana's bookmark or preset.
-            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
-            repository.deleteDrillPreset(anaPresetId)
-            repository.removeSavedTrainingSection("technique:serve")
-            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
-
-            owner.value = ANA
-            assertEquals(listOf("technique:serve"), repository.observeSavedTrainingSections().first().map { it.sectionId })
-            assertEquals(listOf("Ana's sprint"), repository.observeDrillPresets().first().map { it.name })
-
-            owner.value = null
-            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
-            repository.saveDrillPreset("ghost", DrillConfig())
-
-            owner.value = BEN
-            repository.saveDrillPreset("Ben's preset", DrillConfig())
-            repository.deleteAccountData(ANA)
-            assertEquals(listOf("Ben's preset"), repository.observeDrillPresets().first().map { it.name })
-            owner.value = ANA
-            assertEquals(emptyList(), repository.observeDrillPresets().first())
-            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
-        } finally {
-            driver.close()
-        }
-    }
-
-    @Test
-    fun migrationSixRebuildsBookmarksAndHandsThemToTheOriginalAccount() = runBlocking {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        try {
-            BadmintonDatabase.Schema.create(driver)
-            // Recreate the v6 layout: device-wide bookmarks with UNIQUE(sectionId), presets without an owner.
-            driver.execute(null, "DROP TABLE SavedTrainingSection", 0)
-            driver.execute(
-                null,
-                "CREATE TABLE SavedTrainingSection (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
-                    "sectionId TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL)",
-                0
-            )
-            driver.execute(null, "DROP INDEX SavedDrillPreset_owner", 0)
-            driver.execute(null, "DROP TABLE SavedDrillPreset", 0)
-            driver.execute(
-                null,
-                "CREATE TABLE SavedDrillPreset (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
-                    "goalMode TEXT NOT NULL, targetReps INTEGER NOT NULL, targetDurationSeconds INTEGER NOT NULL, " +
-                    "totalSets INTEGER NOT NULL, intervalSeconds REAL NOT NULL, directionsCsv TEXT NOT NULL, " +
-                    "fakeCuesEnabled INTEGER NOT NULL, fakeDurationMs INTEGER NOT NULL, fakeVarianceEnabled INTEGER NOT NULL, " +
-                    "fakeVarianceMs INTEGER NOT NULL, movementVarianceEnabled INTEGER NOT NULL, movementVarianceSeconds REAL NOT NULL)",
-                0
-            )
-            driver.execute(
-                null,
-                "INSERT INTO SavedTrainingSection (sectionId, category, title, subtitle) VALUES ('technique:serve', 'Serving', 'Serve', '')",
-                0
-            )
-            driver.execute(
-                null,
-                "INSERT INTO SavedDrillPreset (name, goalMode, targetReps, targetDurationSeconds, totalSets, intervalSeconds, " +
-                    "directionsCsv, fakeCuesEnabled, fakeDurationMs, fakeVarianceEnabled, fakeVarianceMs, " +
-                    "movementVarianceEnabled, movementVarianceSeconds) VALUES ('Old preset', 'Rep Limit', 20, 120, 1, 2.0, '', 0, 0, 0, 0, 0, 0.0)",
-                0
-            )
-
-            BadmintonDatabase.Schema.migrate(driver, 6, BadmintonDatabase.Schema.version)
-
-            val owner = MutableStateFlow<String?>(BEN)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
-            assertEquals(emptyList(), repository.observeDrillPresets().first())
-            // The rebuilt table allows the same section per account.
-            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
-
-            owner.value = ANA
-            assertEquals(listOf("technique:serve"), repository.observeSavedTrainingSections().first().map { it.sectionId })
-            assertEquals(listOf("Old preset"), repository.observeDrillPresets().first().map { it.name })
-            owner.value = BEN
-            assertEquals(1, repository.observeSavedTrainingSections().first().size)
-        } finally {
-            driver.close()
-        }
-    }
 
     private fun video(id: String) = YouTubeVideoItem(
         id = YouTubeVideoId(videoId = id),
         snippet = YouTubeVideoSnippet(title = "Video $id", description = "", thumbnails = YouTubeThumbnails())
     )
 
-    @Test
-    fun tutorialCacheIsPerAccount() = runBlocking {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
-        try {
-            BadmintonDatabase.Schema.create(driver)
-            val owner = MutableStateFlow<String?>(ANA)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-            repository.cacheTutorialVideos("Serving", listOf(video("a1"), video("a2")))
-
-            owner.value = BEN
-            assertNull(repository.loadCachedTutorialVideos("Serving"), "Ben never sees Ana's cached tutorials")
-            // Ben refreshing the same category doesn't clear Ana's cache.
-            repository.cacheTutorialVideos("Serving", listOf(video("b1")))
-            assertEquals(listOf("b1"), repository.loadCachedTutorialVideos("Serving")!!.videos.map { it.id.videoId })
-
-            owner.value = ANA
-            assertEquals(listOf("a1", "a2"), repository.loadCachedTutorialVideos("Serving")!!.videos.map { it.id.videoId })
-
-            owner.value = null
-            assertNull(repository.loadCachedTutorialVideos("Serving"))
-            repository.cacheTutorialVideos("Positioning", listOf(video("x")))
-
-            owner.value = BEN
-            repository.deleteAccountData(BEN)
-            assertNull(repository.loadCachedTutorialVideos("Serving"))
-            assertNull(repository.loadCachedTutorialVideos("Positioning"), "signed-out refresh wasn't stored")
-            owner.value = ANA
-            assertEquals(2, repository.loadCachedTutorialVideos("Serving")!!.videos.size)
-        } finally {
-            driver.close()
-        }
+    private fun JdbcSqliteDriver.exec(sql: String) {
+        execute(null, sql, 0)
     }
 
+    private fun JdbcSqliteDriver.owners(table: String): Set<String> =
+        executeQuery(null, "SELECT DISTINCT ownerEmail FROM $table", { cursor ->
+            val owners = mutableSetOf<String>()
+            while (cursor.next().value) owners += cursor.getString(0)!!
+            app.cash.sqldelight.db.QueryResult.Value(owners)
+        }, 0).value
+
+    /**
+     * A database from a build with accounts (schema 8): rows owned by two accounts plus rows saved
+     * before data was per-account ('') or by the earlier no-accounts build ('local'). After 8.sqm
+     * every row is visible without signing in, and duplicates are merged rather than lost.
+     */
     @Test
-    fun preAccountHistoryGoesOnlyToTheOriginalAccount() = runBlocking {
+    fun upgradingAnAccountsDatabaseKeepsEveryRowVisible() = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
+            // Schema 8 has the same tables as 9 (8.sqm only moves data), so create builds a v8 layout,
+            // apart from MatchRecord.editedAtMillis (added by 9.sqm), which is already there; so only 8.sqm runs below.
             BadmintonDatabase.Schema.create(driver)
-            // A row saved before history was per-account has ownerEmail = ''.
-            driver.execute(
-                null,
-                "INSERT INTO DrillHistory (completedAtMillis, goalMode, totalSets, totalReps, paceSeconds, zonesCount) " +
-                    "VALUES (1000, 'Rep Limit', 1, 12, 2.0, 4)",
-                0
+            driver.exec(
+                "INSERT INTO DrillHistory (completedAtMillis, goalMode, totalSets, totalReps, paceSeconds, zonesCount, ownerEmail) VALUES " +
+                    "(1000, 'Rep Limit', 1, 12, 2.0, 4, 'ana@club.com'), " +
+                    "(2000, 'Rep Limit', 1, 8, 2.0, 4, 'ben@club.com'), " +
+                    "(3000, 'Time Limit', 1, 5, 2.0, 4, ''), " +
+                    "(4000, 'Time Limit', 1, 3, 2.0, 4, 'local')"
             )
-            val owner = MutableStateFlow<String?>(BEN)
-            val repository = DrillHistoryRepository(driver, HistoryOwnership(owner, legacyOwner = { ANA }))
-            assertEquals(emptyList(), repository.observeAllDrills().first(), "a newer account never inherits legacy rows")
+            driver.exec(
+                "INSERT INTO MatchRecord (createdAtMillis, updatedAtMillis, matchType, nameA1, nameA2, nameB1, nameB2, " +
+                    "targetPoints, bestOf, winByTwo, setsA, setsB, setScores, status, ownerEmail) VALUES " +
+                    "(1, 1, 'SINGLES', 'Ana', '', 'Ben', '', 7, 1, 0, 1, 0, '7-0', 'COMPLETED', 'ana@club.com'), " +
+                    "(2, 2, 'SINGLES', 'Ben', '', 'Ana', '', 7, 1, 0, 1, 0, '7-3', 'COMPLETED', 'ben@club.com')"
+            )
+            driver.exec(
+                "INSERT INTO SavedDrillPreset (name, goalMode, targetReps, targetDurationSeconds, totalSets, intervalSeconds, " +
+                    "directionsCsv, fakeCuesEnabled, fakeDurationMs, fakeVarianceEnabled, fakeVarianceMs, " +
+                    "movementVarianceEnabled, movementVarianceSeconds, ownerEmail) VALUES " +
+                    "('Ana sprint', 'Rep Limit', 20, 120, 1, 2.0, '', 0, 0, 0, 0, 0, 0.0, 'ana@club.com'), " +
+                    "('Ben sprint', 'Rep Limit', 20, 120, 1, 2.0, '', 0, 0, 0, 0, 0, 0.0, 'ben@club.com')"
+            )
+            // Both accounts bookmarked the serve guide; Ben also bookmarked net play.
+            driver.exec(
+                "INSERT INTO SavedTrainingSection (sectionId, category, title, subtitle, ownerEmail) VALUES " +
+                    "('technique:serve', 'Serving', 'Serve', '', 'ana@club.com'), " +
+                    "('technique:serve', 'Serving', 'Serve', '', 'ben@club.com'), " +
+                    "('technique:net', 'Shot Selection', 'Net play', '', 'ben@club.com')"
+            )
+            // Both cached Serving; Ben's list is newer, so it is the one kept.
+            driver.exec(
+                "INSERT INTO CachedTutorialVideo (category, videoId, title, description, thumbnailUrl, cachedAtMillis, position, ownerEmail) VALUES " +
+                    "('Serving', 'a1', 'A1', '', '', 100, 0, 'ana@club.com'), " +
+                    "('Serving', 'a2', 'A2', '', '', 100, 1, 'ana@club.com'), " +
+                    "('Serving', 'b1', 'B1', '', '', 200, 0, 'ben@club.com'), " +
+                    "('Positioning', 'p1', 'P1', '', '', 50, 0, 'ana@club.com')"
+            )
 
-            owner.value = ANA
-            assertEquals(12L, repository.observeLifetimeReps().first())
-            owner.value = BEN
-            assertEquals(0L, repository.observeLifetimeReps().first())
+            BadmintonDatabase.Schema.migrate(driver, 8, 9)
+
+            val repository = DrillHistoryRepository(driver)
+            assertEquals(listOf(4000L, 3000L, 2000L, 1000L), repository.observeAllDrills().first().map { it.completedAtMillis })
+            assertEquals(4L, repository.observeTotalSessions().first())
+            assertEquals(28L, repository.observeLifetimeReps().first())
+            assertEquals(2, repository.matches.observeAll().first().size)
+            assertEquals(setOf("Ana sprint", "Ben sprint"), repository.observeDrillPresets().first().map { it.name }.toSet())
+            assertEquals(
+                setOf("technique:serve", "technique:net"),
+                repository.observeSavedTrainingSections().first().map { it.sectionId }.toSet(),
+                "duplicate bookmark merged into one"
+            )
+            assertEquals(listOf("b1"), repository.loadCachedTutorialVideos("Serving")!!.videos.map { it.id.videoId })
+            assertEquals(listOf("p1"), repository.loadCachedTutorialVideos("Positioning")!!.videos.map { it.id.videoId })
+            listOf("DrillHistory", "MatchRecord", "SavedDrillPreset", "SavedTrainingSection", "CachedTutorialVideo").forEach {
+                assertEquals(setOf("local"), driver.owners(it), "$it rows all belong to the local profile")
+            }
+
+            // Upgraded rows stay editable: a bookmark and a match can be removed.
+            repository.removeSavedTrainingSection("technique:serve")
+            assertEquals(listOf("technique:net"), repository.observeSavedTrainingSections().first().map { it.sectionId })
+            val anaMatch = repository.matches.observeAll().first().last()
+            assertEquals(listOf(FinishedSet(7, 0)), anaMatch.sets)
+            repository.matches.delete(anaMatch.id)
+            assertEquals(1, repository.matches.observeAll().first().size)
         } finally {
             driver.close()
         }
     }
+
+    @Test
+    fun bookmarksPresetsAndTutorialCacheRoundTrip() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            BadmintonDatabase.Schema.create(driver)
+            val repository = DrillHistoryRepository(driver)
+
+            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
+            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
+            assertEquals(1, repository.observeSavedTrainingSections().first().size, "saving twice keeps one bookmark")
+            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = true)
+            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
+
+            repository.saveDrillPreset("Sprint", DrillConfig(targetReps = 30))
+            val preset = repository.observeDrillPresets().first().single()
+            assertEquals(30L, preset.targetReps)
+            repository.deleteDrillPreset(preset.id)
+            assertEquals(emptyList(), repository.observeDrillPresets().first())
+
+            assertNull(repository.loadCachedTutorialVideos("Serving"))
+            repository.cacheTutorialVideos("Serving", listOf(video("a1"), video("a2")))
+            repository.cacheTutorialVideos("Serving", listOf(video("b1")))
+            assertEquals(listOf("b1"), repository.loadCachedTutorialVideos("Serving")!!.videos.map { it.id.videoId }, "refresh replaces the category")
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun deleteAllDataErasesEveryTable() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            BadmintonDatabase.Schema.create(driver)
+            val repository = DrillHistoryRepository(driver)
+            repository.logCompletedDrill("Rep Limit", totalSets = 1, totalReps = 12, paceSeconds = 1f, zonesCount = 2)
+            repository.matches.save(null, win(MatchScore(config = ScoreConfig(targetPoints = 7, bestOf = 3)), Side.A), PlayerNames())
+            repository.saveDrillPreset("Sprint", DrillConfig())
+            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
+            repository.cacheTutorialVideos("Serving", listOf(video("a1")))
+
+            repository.deleteAllData()
+
+            assertEquals(emptyList(), repository.observeAllDrills().first())
+            assertEquals(emptyList(), repository.matches.observeAll().first())
+            assertEquals(emptyList(), repository.observeDrillPresets().first())
+            assertEquals(emptyList(), repository.observeSavedTrainingSections().first())
+            assertNull(repository.loadCachedTutorialVideos("Serving"))
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun migrationSixRebuildsBookmarksAndKeepsThemVisible() = runBlocking {
+        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+        try {
+            BadmintonDatabase.Schema.create(driver)
+            // Recreate the v6 layout: device-wide bookmarks with UNIQUE(sectionId), presets without an owner.
+            driver.exec("DROP TABLE SavedTrainingSection")
+            driver.exec(
+                "CREATE TABLE SavedTrainingSection (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, " +
+                    "sectionId TEXT NOT NULL UNIQUE, category TEXT NOT NULL, title TEXT NOT NULL, subtitle TEXT NOT NULL)"
+            )
+            driver.exec("DROP INDEX SavedDrillPreset_owner")
+            driver.exec("DROP TABLE SavedDrillPreset")
+            driver.exec(
+                "CREATE TABLE SavedDrillPreset (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, " +
+                    "goalMode TEXT NOT NULL, targetReps INTEGER NOT NULL, targetDurationSeconds INTEGER NOT NULL, " +
+                    "totalSets INTEGER NOT NULL, intervalSeconds REAL NOT NULL, directionsCsv TEXT NOT NULL, " +
+                    "fakeCuesEnabled INTEGER NOT NULL, fakeDurationMs INTEGER NOT NULL, fakeVarianceEnabled INTEGER NOT NULL, " +
+                    "fakeVarianceMs INTEGER NOT NULL, movementVarianceEnabled INTEGER NOT NULL, movementVarianceSeconds REAL NOT NULL)"
+            )
+            driver.exec("INSERT INTO SavedTrainingSection (sectionId, category, title, subtitle) VALUES ('technique:serve', 'Serving', 'Serve', '')")
+            driver.exec(
+                "INSERT INTO SavedDrillPreset (name, goalMode, targetReps, targetDurationSeconds, totalSets, intervalSeconds, " +
+                    "directionsCsv, fakeCuesEnabled, fakeDurationMs, fakeVarianceEnabled, fakeVarianceMs, " +
+                    "movementVarianceEnabled, movementVarianceSeconds) VALUES ('Old preset', 'Rep Limit', 20, 120, 1, 2.0, '', 0, 0, 0, 0, 0, 0.0)"
+            )
+
+            // Up to 9 only: MatchRecord from create() already has 9.sqm's editedAtMillis.
+            BadmintonDatabase.Schema.migrate(driver, 6, 9)
+
+            val repository = DrillHistoryRepository(driver)
+            assertEquals(listOf("technique:serve"), repository.observeSavedTrainingSections().first().map { it.sectionId })
+            assertEquals(listOf("Old preset"), repository.observeDrillPresets().first().map { it.name })
+            // Re-saving the same section after the rebuild doesn't duplicate it.
+            repository.toggleSavedTrainingSection("technique:serve", "Serving", "Serve", "", currentlySaved = false)
+            assertEquals(1, repository.observeSavedTrainingSections().first().size)
+        } finally {
+            driver.close()
+        }
+    }
+
     @Test
     fun inMemoryDatabaseStoresAndReturnsCompletedDrills() = runBlocking {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             BadmintonDatabase.Schema.create(driver)
-            val repository = DrillHistoryRepository(driver, signedInAs(ANA))
+            val repository = DrillHistoryRepository(driver)
 
             repository.logCompletedDrill(
                 goalMode = "Rep Limit",
@@ -295,7 +233,7 @@ class SharedLogicAndroidHostTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             BadmintonDatabase.Schema.create(driver)
-            val repository = DrillHistoryRepository(driver, signedInAs(ANA))
+            val repository = DrillHistoryRepository(driver)
             repository.logCompletedDrill(
                 goalMode = DrillGoalMode.REPS.displayName,
                 totalSets = 2,
@@ -340,7 +278,7 @@ class SharedLogicAndroidHostTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             BadmintonDatabase.Schema.create(driver)
-            val repository = DrillHistoryRepository(driver, signedInAs(ANA))
+            val repository = DrillHistoryRepository(driver)
             repository.logCompletedDrill(
                 goalMode = DrillGoalMode.CONTINUOUS.displayName, totalSets = 1, totalReps = 3,
                 paceSeconds = 2f, zonesCount = 6,
@@ -409,13 +347,14 @@ class SharedLogicAndroidHostTest {
                     "VALUES (1000, 'Rep Limit', 1, 12, 2.0, 4)",
                 0
             )
-            assertEquals(8L, BadmintonDatabase.Schema.version)
-            // Runs 3.sqm (session details), 4.sqm (match history) 5.sqm (per-account history), 6.sqm (presets/bookmarks) and 7.sqm (tutorial cache) in order.
-            // ANA is the device's original account, so the pre-existing session is claimed by her.
+            assertEquals(12L, BadmintonDatabase.Schema.version)
+            // Runs 3.sqm (session details), 4.sqm (match history), 5-7.sqm (old per-account columns),
+            // 8.sqm (everything to the local profile), 9.sqm (match edits), 10.sqm (drill patterns) and
+            // 11.sqm (reaction times) in order; the old session stays visible.
             BadmintonDatabase.Schema.migrate(driver, 3, BadmintonDatabase.Schema.version)
-            assertEquals(emptyList(), DrillHistoryRepository(driver, signedInAs(ANA)).matches.observeAll().first(), "MatchRecord table created")
+            assertEquals(emptyList(), DrillHistoryRepository(driver).matches.observeAll().first(), "MatchRecord table created")
 
-            val repository = DrillHistoryRepository(driver, signedInAs(ANA))
+            val repository = DrillHistoryRepository(driver)
             val old = repository.observeAllDrills().first().single()
             val detail = repository.observeSessionDetail(old.id).first()!!
             assertFalse(detail.hasDetails)
@@ -431,7 +370,7 @@ class SharedLogicAndroidHostTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             BadmintonDatabase.Schema.create(driver)
-            val matches = DrillHistoryRepository(driver, signedInAs(ANA)).matches
+            val matches = DrillHistoryRepository(driver).matches
             val names = PlayerNames().withName(0, "Lin").withName(2, "Chen")
             val config = ScoreConfig(targetPoints = 7, bestOf = 3)
             fun win(s: MatchScore, side: Side) = (1..7).fold(s) { acc, _ -> ScoreRules.addPoint(acc, side) }
@@ -481,7 +420,7 @@ class SharedLogicAndroidHostTest {
         val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
         try {
             BadmintonDatabase.Schema.create(driver)
-            val repository = DrillHistoryRepository(driver, signedInAs(ANA))
+            val repository = DrillHistoryRepository(driver)
             repository.logCompletedDrill(
                 goalMode = "Time Limit",
                 totalSets = 1,

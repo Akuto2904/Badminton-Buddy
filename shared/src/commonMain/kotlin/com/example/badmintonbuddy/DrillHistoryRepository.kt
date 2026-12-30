@@ -11,30 +11,32 @@ import com.example.badmintonbuddy.db.SavedDrillPreset
 import com.example.badmintonbuddy.db.SavedTrainingSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
 
 /**
- * App-private database access. Everything is per account (training and match history, drill
- * presets, bookmarks, the offline tutorial cache): each row records its account, and every
- * read/write is scoped to [HistoryOwnership.currentOwner].
+ * App-private database access: training and match history, drill presets, bookmarks and the
+ * offline tutorial cache. There are no accounts; everything on the device belongs to one local
+ * profile (rows are stored with ownerEmail = 'local', see migration 8.sqm).
  */
 class DrillHistoryRepository private constructor(
-    private val database: BadmintonDatabase,
-    ownership: HistoryOwnership
+    private val database: BadmintonDatabase
 ) {
-    constructor(driverFactory: DatabaseDriverFactory, ownership: HistoryOwnership) : this(
-        BadmintonDatabase(driverFactory.createDriver()),
-        ownership
-    )
+    constructor(driverFactory: DatabaseDriverFactory) : this(BadmintonDatabase(driverFactory.createDriver()))
 
-    constructor(driver: SqlDriver, ownership: HistoryOwnership) : this(BadmintonDatabase(driver), ownership)
+    constructor(driver: SqlDriver) : this(BadmintonDatabase(driver))
 
     private val queries = database.drillHistoryQueries
-    private val owners = HistoryOwnerScope(database, ownership)
 
-    /** Start Match history, stored in the same app-private database and scoped the same way. */
-    val matches = MatchHistoryRepository(database, owners)
+    /** Match history, stored in the same app-private database. */
+    val matches = MatchHistoryRepository(database)
+
+    /** The player's own footwork patterns. */
+    val patterns = DrillPatternRepository(database)
 
     /** Saves a finished drill. Without [extras] it is stored as a summary-only (legacy-style) row. */
     suspend fun logCompletedDrill(
@@ -46,8 +48,6 @@ class DrillHistoryRepository private constructor(
         extras: SessionExtras? = null,
         completedAtMillis: Long = currentTimeMillis()
     ) {
-        // Nobody signed in: there is no account to attribute the session to, so nothing is saved.
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
             if (extras == null) {
                 queries.insertDrill(
@@ -56,12 +56,12 @@ class DrillHistoryRepository private constructor(
                     totalSets.toLong(),
                     totalReps.toLong(),
                     paceSeconds.toDouble(),
-                    zonesCount.toLong(),
-                    owner
+                    zonesCount.toLong()
                 )
                 return@withContext
             }
             val speed = extras.speed?.takeIf { it.hasData }
+            val reactions = extras.reactions
             queries.insertDrillWithDetails(
                 completedAtMillis = completedAtMillis,
                 goalMode = goalMode,
@@ -73,47 +73,80 @@ class DrillHistoryRepository private constructor(
                 activeSeconds = extras.activeSeconds.coerceAtLeast(0),
                 targetReps = extras.targetReps.toLong(),
                 targetDurationSeconds = extras.targetDurationSeconds.toLong(),
-                directionsCsv = CourtDirection.entries.filter { it in extras.directions }.joinToString(",") { it.name },
-                fakeCuesEnabled = if (extras.fakeCuesEnabled) 1L else 0L,
-                sensorActive = if (extras.sensorActive) 1L else 0L,
+                directionsCsv = CourtDirection.encode(CourtDirection.entries.filter { it in extras.directions }),
+                fakeCuesEnabled = extras.fakeCuesEnabled.toDbLong(),
+                sensorActive = extras.sensorActive.toDbLong(),
                 movementPulses = extras.movementPulses.coerceAtLeast(0).toLong(),
                 measuredMoves = (speed?.moves ?: 0).toLong(),
                 averageSpeedMs = speed?.averageMs?.toDouble(),
                 topSpeedMs = speed?.topMs?.toDouble(),
-                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection) } ?: "",
-                ownerEmail = owner
+                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection, it.still) } ?: "",
+                reactionMedianMs = reactions?.medianMs?.toLong(),
+                reactionBestMs = reactions?.bestMs?.toLong(),
+                reactionValid = reactions?.valid?.toLong(),
+                reactionAnticipated = reactions?.anticipated?.toLong(),
+                reactionMissed = reactions?.missed?.toLong(),
+                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner) },
+                fakesShown = reactions?.fakesShown?.toLong(),
+                fakesFooled = reactions?.fakesFooled?.toLong()
             )
         }
     }
 
-    /** The signed-in account's sessions only. */
-    fun observeAllDrills(): Flow<List<DrillHistory>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllDrills(owner).asFlow().mapToList(Dispatchers.Default)
+    /** What Smart mode learns from: the latest [sessions] drills with measured moves, newest first. */
+    suspend fun recentCornerSpeeds(sessions: Int): List<Map<CourtDirection, CornerSpeed>> = withContext(Dispatchers.Default) {
+        queries.selectRecentSpeedDrills(sessions.toLong()).executeAsList().map {
+            CornerSpeed.of(SessionMetrics.decodeDirectionSpeeds(it.directionSpeeds), SessionMetrics.decodeStill(it.directionSpeeds))
+        }
     }
 
-    /**
-     * Emits the session's mapped details, or null if it no longer exists (e.g. history cleared)
-     * or belongs to another account.
-     */
-    fun observeSessionDetail(id: Long): Flow<TrainingSessionDetail?> = owners.scoped(null) { owner ->
-        queries.selectDrillById(id, owner).asFlow().mapToOneOrNull(Dispatchers.Default)
+    fun observeAllDrills(): Flow<List<DrillHistory>> =
+        queries.selectAllDrills().asFlow().mapToList(Dispatchers.Default)
+
+    /** Emits the session's mapped details, or null if it no longer exists (e.g. history cleared). */
+    fun observeSessionDetail(id: Long): Flow<TrainingSessionDetail?> =
+        queries.selectDrillById(id).asFlow().mapToOneOrNull(Dispatchers.Default)
             .map { row -> row?.let(TrainingSessionDetail::from) }
-    }
 
-    fun observeTotalSessions(): Flow<Long> = owners.scoped(0L) { owner ->
-        queries.selectTotalSessions(owner).asFlow().mapToOne(Dispatchers.Default)
-    }
+    fun observeTotalSessions(): Flow<Long> =
+        queries.selectTotalSessions().asFlow().mapToOne(Dispatchers.Default)
 
-    fun observeLifetimeReps(): Flow<Long> = owners.scoped(0L) { owner ->
-        queries.selectTotalLifetimeReps(owner)
+    fun observeLifetimeReps(): Flow<Long> =
+        queries.selectTotalLifetimeReps()
             .asFlow()
             .mapToOne(Dispatchers.Default)
             .map { it.totalLifetimeReps ?: 0L }
+
+    /**
+     * Everything the Progress screen needs from [fromMillis] on (0 = all time), plus every drill and
+     * match time for streaks. Re-emits whenever a drill or match is saved, so the screen refreshes
+     * after the player returns from one. Rows are read and mapped off the main thread.
+     */
+    fun observeProgressData(fromMillis: Long): Flow<ProgressData> {
+        val matchQueries = database.matchHistoryQueries
+        return combine(
+            queries.selectDrillsSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
+            matchQueries.selectMatchesUpdatedSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
+            queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
+            matchQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default),
+            queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default)
+        ) { drills, matches, drillTimes, matchTimes, latestPace ->
+            ProgressData(
+                sessions = drills.map(TrainingSessionDetail::from),
+                matches = matches.map(SavedMatch::from),
+                activityMillis = drillTimes + matchTimes.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) },
+                latestPaceSeconds = latestPace?.toFloat()
+            )
+        }.flowOn(Dispatchers.Default)
     }
 
+    /** When every drill and match was played, for streaks. */
+    fun observeActivityTimes(): Flow<List<Long>> = combine(
+        queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
+        database.matchHistoryQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default)
+    ) { drills, matches -> drills + matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) } }
+
     suspend fun saveDrillPreset(name: String, config: DrillConfig) {
-        val owner = owners.currentOwner() ?: return
-        val directionsCsv = config.selectedDirections.joinToString(",") { it.name }
         withContext(Dispatchers.Default) {
             queries.insertDrillPreset(
                 name = name,
@@ -122,27 +155,29 @@ class DrillHistoryRepository private constructor(
                 targetDurationSeconds = config.targetDurationSeconds.toLong(),
                 totalSets = config.totalSets.toLong(),
                 intervalSeconds = config.intervalSeconds.toDouble(),
-                directionsCsv = directionsCsv,
-                fakeCuesEnabled = if (config.fakeCuesEnabled) 1L else 0L,
+                directionsCsv = CourtDirection.encode(config.selectedDirections),
+                fakeCuesEnabled = config.fakeCuesEnabled.toDbLong(),
                 fakeDurationMs = config.fakeDurationMs,
-                fakeVarianceEnabled = if (config.fakeVarianceEnabled) 1L else 0L,
+                fakeVarianceEnabled = config.fakeVarianceEnabled.toDbLong(),
                 fakeVarianceMs = config.fakeVarianceMs,
-                movementVarianceEnabled = if (config.movementVarianceEnabled) 1L else 0L,
-                movementVarianceSeconds = config.movementVarianceSeconds.toDouble(),
-                ownerEmail = owner
+                movementVarianceEnabled = config.movementVarianceEnabled.toDbLong(),
+                movementVarianceSeconds = config.movementVarianceSeconds.toDouble()
             )
         }
     }
 
-    /** The signed-in account's saved drill presets only. */
-    fun observeDrillPresets(): Flow<List<SavedDrillPreset>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllDrillPresets(owner).asFlow().mapToList(Dispatchers.Default)
+    /** Saves an imported preset under a name no other preset has, and returns that name. */
+    suspend fun importDrillPreset(name: String, config: DrillConfig): String {
+        val taken = withContext(Dispatchers.Default) { queries.selectAllDrillPresets().executeAsList().map { it.name } }
+        return PatternRules.uniqueName(name, taken).also { saveDrillPreset(it, config) }
     }
 
+    fun observeDrillPresets(): Flow<List<SavedDrillPreset>> =
+        queries.selectAllDrillPresets().asFlow().mapToList(Dispatchers.Default)
+
     suspend fun deleteDrillPreset(id: Long) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.deleteDrillPresetById(id, owner)
+            queries.deleteDrillPresetById(id)
         }
     }
 
@@ -153,37 +188,32 @@ class DrillHistoryRepository private constructor(
         subtitle: String,
         currentlySaved: Boolean
     ) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
             if (currentlySaved) {
-                queries.removeTrainingSectionBySectionId(sectionId, owner)
+                queries.removeTrainingSectionBySectionId(sectionId)
             } else {
-                queries.insertTrainingSection(sectionId, category, title, subtitle, owner)
+                queries.insertTrainingSection(sectionId, category, title, subtitle)
             }
         }
     }
 
     suspend fun removeSavedTrainingSection(sectionId: String) {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.removeTrainingSectionBySectionId(sectionId, owner)
+            queries.removeTrainingSectionBySectionId(sectionId)
         }
     }
 
-    /** The signed-in account's bookmarks only. */
-    fun observeSavedTrainingSections(): Flow<List<SavedTrainingSection>> = owners.scoped(emptyList()) { owner ->
-        queries.selectAllTrainingSections(owner).asFlow().mapToList(Dispatchers.Default)
-    }
+    fun observeSavedTrainingSections(): Flow<List<SavedTrainingSection>> =
+        queries.selectAllTrainingSections().asFlow().mapToList(Dispatchers.Default)
 
     suspend fun cacheTutorialVideos(category: String, videos: List<YouTubeVideoItem>) {
         val validVideos = videos.filter { !it.id.videoId.isNullOrBlank() }
         if (validVideos.isEmpty()) return
 
-        val owner = owners.currentOwner() ?: return
         val cachedAt = currentTimeMillis()
         withContext(Dispatchers.Default) {
             database.transaction {
-                queries.clearTutorialCacheForCategory(owner, category)
+                queries.clearTutorialCacheForCategory(category)
                 validVideos.forEachIndexed { index, video ->
                     val videoId = video.id.videoId ?: return@forEachIndexed
                     val thumbnailUrl = video.snippet.thumbnails.medium?.url
@@ -196,19 +226,17 @@ class DrillHistoryRepository private constructor(
                         description = video.snippet.description,
                         thumbnailUrl = thumbnailUrl,
                         cachedAtMillis = cachedAt,
-                        position = index.toLong(),
-                        ownerEmail = owner
+                        position = index.toLong()
                     )
                 }
             }
         }
     }
 
-    /** The signed-in account's cached tutorials for [category]; null when signed out or not cached. */
+    /** Cached tutorials for [category]; null when nothing is cached. */
     suspend fun loadCachedTutorialVideos(category: String): CachedTutorials? {
-        val owner = owners.currentOwner() ?: return null
         return withContext(Dispatchers.Default) {
-            val rows = queries.selectTutorialCacheByCategory(owner, category).executeAsList()
+            val rows = queries.selectTutorialCacheByCategory(category).executeAsList()
             if (rows.isEmpty()) {
                 null
             } else {
@@ -232,45 +260,148 @@ class DrillHistoryRepository private constructor(
         }
     }
 
-    /** Clears the signed-in account's training history only. */
+    suspend fun deleteDrill(id: Long) {
+        withContext(Dispatchers.Default) { queries.deleteDrillById(id) }
+    }
+
+    /** Clears training history only (presets, bookmarks and matches are kept). */
     suspend fun clearHistory() {
-        val owner = owners.currentOwner() ?: return
         withContext(Dispatchers.Default) {
-            queries.deleteDrillsForOwner(owner)
+            queries.deleteAllDrills()
+        }
+    }
+
+    /** True when there is any history, match, preset, pattern or bookmark (the tutorial cache doesn't count). */
+    suspend fun hasUserData(): Boolean = withContext(Dispatchers.Default) {
+        queries.countBackedUpRows().executeAsOne() > 0L
+    }
+
+    /**
+     * Emits after every change to a backed-up table (drills, matches, presets, patterns, bookmarks), but not
+     * for the current state on collection. Nothing is queried; only table change notifications.
+     */
+    fun observeBackedUpChanges(): Flow<Unit> = merge(
+        queries.selectAllDrills().asFlow().drop(1),
+        queries.selectAllDrillPresets().asFlow().drop(1),
+        queries.selectAllTrainingSections().asFlow().drop(1),
+        database.matchHistoryQueries.selectAllMatches().asFlow().drop(1),
+        database.drillPatternsQueries.selectAllPatterns().asFlow().drop(1)
+    ).map { }
+
+    /** Every row that goes into a backup (not the tutorial cache), read in one consistent transaction. */
+    suspend fun backupSnapshot(): BackupData = withContext(Dispatchers.Default) {
+        database.transactionWithResult {
+            BackupData(
+                drills = queries.selectAllDrills().executeAsList().map { it.toBackup() },
+                matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { it.toBackup() },
+                presets = queries.selectAllDrillPresets().executeAsList().map { it.toBackup() },
+                bookmarks = queries.selectAllTrainingSections().executeAsList().map { b ->
+                    BackupBookmark(b.sectionId, b.category, b.title, b.subtitle)
+                },
+                patterns = database.drillPatternsQueries.selectAllPatterns().executeAsList().map { p ->
+                    BackupPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
+                }
+            )
         }
     }
 
     /**
-     * Erases everything [ownerEmail] stored in the database (training and match history, presets,
-     * bookmarks, tutorial cache); used when that account is deleted.
+     * Writes [plan] in ONE transaction: with [RestorePlan.wipeFirst] the current history, matches,
+     * presets, patterns and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
+     * clip store moves staged videos into place there); if it or any row fails, every change rolls
+     * back and the exception is rethrown. [afterRow] is a test hook called after each inserted row.
+     * With [requireEmpty] the transaction first checks that there is no user data and throws
+     * [IllegalStateException] (changing nothing) if there is, so an automatic restore never lands on
+     * top of data written in the meantime.
      */
-    suspend fun deleteAccountData(ownerEmail: String) {
-        // Claim first so legacy rows belonging to this account are erased rather than orphaned.
-        owners.ensureClaimed(ownerEmail)
+    suspend fun applyRestore(
+        plan: RestorePlan,
+        afterRow: (Int) -> Unit = {},
+        requireEmpty: Boolean = false,
+        beforeCommit: () -> Unit = {}
+    ) = withContext(Dispatchers.Default) {
+        database.transaction {
+            check(!requireEmpty || queries.countBackedUpRows().executeAsOne() == 0L) { "The database already has data" }
+            if (plan.wipeFirst) {
+                queries.deleteAllDrills()
+                queries.deleteAllDrillPresets()
+                queries.deleteAllTrainingSections()
+                database.matchHistoryQueries.deleteAllMatches()
+                database.drillPatternsQueries.deleteAllPatterns()
+            }
+            var rows = 0
+            // Oldest first, so autoincrement ids follow the original order.
+            plan.drills.sortedBy { it.completedAtMillis }.forEach { d ->
+                queries.insertBackup(d)
+                afterRow(++rows)
+            }
+            plan.matches.sortedBy { it.createdAtMillis }.forEach { m ->
+                database.matchHistoryQueries.insertBackup(m)
+                afterRow(++rows)
+            }
+            // Presets list newest first (ORDER BY id DESC), so insert in reverse to keep their order.
+            plan.presets.asReversed().forEach { p ->
+                queries.insertBackup(p)
+                afterRow(++rows)
+            }
+            plan.bookmarks.asReversed().forEach { b ->
+                queries.insertTrainingSection(b.sectionId, b.category, b.title, b.subtitle)
+                afterRow(++rows)
+            }
+            plan.patterns.asReversed().forEach { p ->
+                database.drillPatternsQueries.insertPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
+                afterRow(++rows)
+            }
+            beforeCommit()
+        }
+    }
+
+    /**
+     * Erases everything stored in the database (training and match history, presets, patterns, bookmarks,
+     * tutorial cache); used by "Reset all app data".
+     */
+    suspend fun deleteAllData() {
         withContext(Dispatchers.Default) {
             database.transaction {
-                queries.deleteDrillsForOwner(ownerEmail)
-                queries.deleteDrillPresetsForOwner(ownerEmail)
-                queries.deleteTrainingSectionsForOwner(ownerEmail)
-                queries.deleteTutorialCacheForOwner(ownerEmail)
-                database.matchHistoryQueries.deleteMatchesForOwner(ownerEmail)
+                queries.deleteAllDrills()
+                queries.deleteAllDrillPresets()
+                queries.deleteAllTrainingSections()
+                queries.deleteAllTutorialCache()
+                database.matchHistoryQueries.deleteAllMatches()
+                database.drillPatternsQueries.deleteAllPatterns()
             }
         }
     }
 }
 
+/** Everything the Progress screen reads from the database. */
+data class ProgressData(
+    val sessions: List<TrainingSessionDetail>,
+    val matches: List<SavedMatch>,
+    /** Every drill and match time (all history), for streaks. */
+    val activityMillis: List<Long>,
+    /** Pace of the most recent drill; null with no history. */
+    val latestPaceSeconds: Float?
+)
+
+/** YouTube results saved for one category, and when they were fetched. */
 data class CachedTutorials(
     val videos: List<YouTubeVideoItem>,
     val cachedAtMillis: Long
 )
 
+/**
+ * Holds the one [DrillHistoryRepository] for the app. Screens read it through [rememberStored]. It is null
+ * until [init] has run at startup.
+ */
 object DatabaseProvider {
     var repository: DrillHistoryRepository? = null
         private set
 
     fun init(driverFactory: DatabaseDriverFactory) {
+        removeLegacyAccountRecord()
         if (repository == null) {
-            repository = DrillHistoryRepository(driverFactory, HistoryOwnership.fromLocalAuth())
+            repository = DrillHistoryRepository(driverFactory)
         }
     }
 }
