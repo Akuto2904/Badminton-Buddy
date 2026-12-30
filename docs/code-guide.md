@@ -63,7 +63,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Area | Files |
 |---|---|
 | Start-up, tabs, Back and opening sub-screens | `App.kt`; `backDestinationFor` in `PracticeClips.kt` |
-| Home, Profile, Settings | `HomeDashboardScreen.kt`, `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
+| Home, Profile, Settings | `HomeDashboardScreen.kt` (its main button is chosen by `TodaysSession.kt`), `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
 | Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |
 | Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt`; the summary's one result is chosen by `DrillHeadline.kt` |
 | Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material.icons.filled.SelfImprovement
@@ -37,22 +36,24 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.badmintonbuddy.db.DrillHistory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val RECENT_ROWS = 3
 
-/** The Home tab: start a drill, this week, the rest of the app as tiles, and the latest drills and matches. */
+/** The Home tab: today's session, this week, the rest of the app as tiles, and the latest drills and matches. */
 @Composable
 fun HomeDashboardScreen(
     playerName: String,
-    onOpenFootwork: () -> Unit,
     onQuickStartDrill: () -> Unit,
-    onOpenTechnique: () -> Unit,
+    /** Starts a focus drill on the corner at the given pace (seconds per move). */
+    onTrainCorner: (CourtDirection, Float) -> Unit,
     onOpenScorekeeping: () -> Unit,
     onOpenMatchHistory: () -> Unit,
     onOpenRules: () -> Unit,
@@ -65,17 +66,17 @@ fun HomeDashboardScreen(
     onOpenSession: (Long) -> Unit,
     onOpenMatch: (Long) -> Unit
 ) {
-    val history by rememberStored(emptyList()) { observeAllDrills() }
-    val matches by rememberStored(emptyList()) { this.matches.observeAll() }
-    val recentActivity = remember(history, matches) { RecentActivity.merge(history, matches, RECENT_ROWS) }
+    // Null until loaded, so the main button can't change under the player's finger.
+    val history by rememberStored<List<DrillHistory>?>(null, whenClosed = emptyList()) { observeAllDrills() }
+    val matches by rememberStored<List<SavedMatch>?>(null, whenClosed = emptyList()) { this.matches.observeAll() }
+    val recentActivity = remember(history, matches) { RecentActivity.merge(history.orEmpty(), matches.orEmpty(), RECENT_ROWS) }
     val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     // Worked out when the history changes, not on every redraw. Null until then.
-    val week by produceState<WeekGlance?>(null, history, matches, goalDays) {
-        value = withContext(Dispatchers.Default) {
-            ProgressStats.weekGlance(history.map(TrainingSessionDetail::from), matches, currentTimeMillis(), UtcOffsetAt.device, goalDays)
-        }
+    val figures by produceState<HomeFigures?>(null, history, matches, goalDays) {
+        val drills = history ?: return@produceState
+        val played = matches ?: return@produceState
+        value = withContext(Dispatchers.Default) { HomeFigures.of(drills.map(TrainingSessionDetail::from), played, goalDays) }
     }
-    val idea = remember { DailyTraining.today() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -99,8 +100,8 @@ fun HomeDashboardScreen(
                 }
             }
         }
-        item { QuickStartCard(onQuickStartDrill) }
-        item { WeekCard(week, onOpenProgress) }
+        item { TodayCards(figures?.session, onQuickStartDrill, onTrainCorner, onOpenScorekeeping) }
+        item { WeekCard(figures?.week, onOpenProgress) }
         item {
             TileGrid(
                 listOf(
@@ -114,34 +115,78 @@ fun HomeDashboardScreen(
             )
         }
         item {
-            RowsCard(listOf(idea)) {
-                LinkRow(
-                    title = it.title,
-                    icon = Icons.Default.Lightbulb,
-                    overline = "Today's idea",
-                    onClick = when (it) {
-                        DailyTraining.FOOTWORK -> onOpenFootwork
-                        DailyTraining.MATCH -> onOpenScorekeeping
-                        DailyTraining.TECHNIQUE -> onOpenTechnique
-                    }
-                )
-            }
-        }
-        item {
-            RecentActivitySection(recentActivity, history.size, onOpenTrainingHistory, onOpenSession, onOpenMatch)
+            RecentActivitySection(recentActivity, history.orEmpty().size, onOpenTrainingHistory, onOpenSession, onOpenMatch)
         }
     }
 }
 
-/** One tap straight into [QUICK_START_DRILL]; the second line says what that is. */
+/** What Home works out from the history. */
+private class HomeFigures(val week: WeekGlance, val session: TodaysSession) {
+    companion object {
+        fun of(sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, goalDays: Int): HomeFigures {
+            val now = currentTimeMillis()
+            val tz = UtcOffsetAt.device
+            return HomeFigures(
+                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays),
+                session = TodaysSession.of(sessions, matches, LocalDays.epochDay(now, tz), tz)
+            )
+        }
+    }
+}
+
+/**
+ * [session] as Home's one main button. When it isn't Quick start itself, Quick start follows as a row.
+ * Null, while the history loads, is the empty card.
+ */
 @Composable
-private fun QuickStartCard(onClick: () -> Unit) {
+private fun TodayCards(
+    session: TodaysSession?,
+    onQuickStartDrill: () -> Unit,
+    onTrainCorner: (CourtDirection, Float) -> Unit,
+    onOpenScorekeeping: () -> Unit
+) {
+    val quickStart = "${QUICK_START_DRILL.targetReps} reps • All ${QUICK_START_DRILL.selectedDirections.size} corners • " +
+        "${formatIntervalSeconds(QUICK_START_DRILL.intervalSeconds.toDouble())} s apart"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (session) {
+            null -> MainCard("", "", Icons.Default.PlayArrow, onClick = null)
+            TodaysSession.QuickStart -> MainCard(QUICK_START, quickStart, Icons.Default.PlayArrow, onClick = onQuickStartDrill)
+            is TodaysSession.SlowestCorner -> MainCard(
+                title = "Train ${cornerNaming().name(session.corner)}",
+                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average. ${QUICK_START_DRILL.targetReps} reps, with extra calls there.",
+                icon = Icons.Default.PlayArrow,
+                overline = TODAYS_SESSION
+            ) { onTrainCorner(session.corner, session.paceSeconds) }
+            is TodaysSession.Match -> MainCard(
+                title = "Play a match",
+                detail = if (session.everPlayed) "You haven't scored one for two weeks." else "Score your first one here.",
+                icon = Icons.Default.Scoreboard,
+                overline = TODAYS_SESSION,
+                onClick = onOpenScorekeeping
+            )
+        }
+        if (session != null && session != TodaysSession.QuickStart) {
+            RowsCard(listOf(QUICK_START)) { LinkRow(it, Icons.Default.PlayArrow, detail = quickStart, onClick = onQuickStartDrill) }
+        }
+    }
+}
+
+private const val QUICK_START = "Quick start drill"
+private const val TODAYS_SESSION = "TODAY'S SESSION"
+
+/** The strongest thing on Home: one tap and it starts. */
+@Composable
+private fun MainCard(title: String, detail: String, icon: ImageVector, overline: String? = null, onClick: (() -> Unit)?) {
     val colors = MaterialTheme.colorScheme
     Card(
-        onClick = onClick,
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.primary, contentColor = colors.onPrimary)
+        colors = CardDefaults.cardColors(
+            containerColor = colors.primary, contentColor = colors.onPrimary,
+            disabledContainerColor = colors.primary, disabledContentColor = colors.onPrimary
+        )
     ) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -149,15 +194,12 @@ private fun QuickStartCard(onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Surface(shape = CircleShape, color = colors.onPrimary, contentColor = colors.primary) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.padding(10.dp).size(32.dp))
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(32.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text("Quick start drill", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "${QUICK_START_DRILL.targetReps} reps • All ${QUICK_START_DRILL.selectedDirections.size} corners • " +
-                        "${formatIntervalSeconds(QUICK_START_DRILL.intervalSeconds.toDouble())} s apart",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                overline?.let { SectionLabel(it, color = colors.onPrimary) }
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.bodyMedium)
             }
         }
     }

@@ -157,12 +157,14 @@ fun App(youtubeApiKey: String = "") {
                             currentDestination == null -> when (selectedTabIndex) {
                                 HOME_TAB -> HomeDashboardScreen(
                                     playerName = playerName.ifBlank { "Player" },
-                                    onOpenFootwork = { selectedTabIndex = FOOTWORK_TAB },
                                     onQuickStartDrill = {
                                         footworkViewModel.startQuickDrill()
                                         selectedTabIndex = FOOTWORK_TAB
                                     },
-                                    onOpenTechnique = { selectedTabIndex = TECHNIQUE_TAB },
+                                    onTrainCorner = { corner, pace ->
+                                        footworkViewModel.startFocusDrill(corner, pace)
+                                        selectedTabIndex = FOOTWORK_TAB
+                                    },
                                     onOpenScorekeeping = { destination = SCOREKEEPING_DESTINATION },
                                     onOpenMatchHistory = {
                                         matchHistoryReturn = null

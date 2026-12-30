@@ -1,8 +1,5 @@
 package com.example.badmintonbuddy
 
-/** The device's current UTC offset in milliseconds (includes daylight saving). */
-expect fun localUtcOffsetMillis(): Long
-
 /** The device time zone's UTC offset in force at [utcMillis] (so past dates use their own daylight saving). */
 expect fun localUtcOffsetMillisAt(utcMillis: Long): Long
 
