@@ -125,8 +125,8 @@ fun AboutScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyLarge
                 )
                 Text(
-                    "Footwork drills, scorekeeping, technique guides and form videos. No account, no ads, " +
-                        "no analytics: your training data stays on this device and in your own Google backup.",
+                    "Footwork drills, scorekeeping, technique guides and form videos. No account and no ads: " +
+                        "your training data stays on this device and in your own Google backup.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

@@ -7,8 +7,8 @@ _Last updated: [DATE]_
 > Privacy policy. Re-check it whenever the app starts using a new permission, service or library.
 
 Badminton Buddy ("the app") is a badminton training app made by [DEVELOPER NAME] ("we"). This policy
-explains what the app does with your information. In short: **there is no account, no advertising and no
-analytics, and your training data stays on your phone and in your own Google backup.** We don't run any
+explains what the app does with your information. In short: **there is no account and we add no
+advertising or analytics of our own, and your training data stays on your phone and in your own Google backup.** We don't run any
 servers, and we never receive your data.
 
 ## No accounts
@@ -17,11 +17,11 @@ You don't sign up or sign in. The name you enter during setup (optional) and you
 only on your phone and are only used to personalise the app (for example "Welcome back, Sam" and equipment
 advice for your level).
 
-## No analytics, no ads, no tracking
+## No analytics or ads of our own
 
-We don't put any advertising, analytics or crash-reporting SDKs in the app, and we don't track you or collect
-usage statistics. (Google's QR scanner library may send Google technical information about itself: see "Sharing
-drills" below. YouTube videos play in YouTube's own player, which sets its own cookies and may show
+We don't use any advertising, analytics or crash-reporting services, and we don't track you or receive
+usage statistics. Two parts of the app made by Google do send information to Google. (The QR scanner library sends
+diagnostics and usage analytics: see "Sharing drills" below. YouTube videos play in YouTube's own player, which sets its own cookies and may show
 YouTube's ads: see "YouTube videos" below.) The app doesn't access your contacts, location, photos library (except a video you pick
 yourself, see below), or advertising ID.
 
@@ -130,9 +130,13 @@ your name, history or anything else, and nothing is shared unless you choose to.
   copied. It does this only on that screen, and what it reads stays on your phone.
 - **Scanning a QR code:** "Scan QR code" opens a scanner that belongs to Google Play services, not to this app.
   The app never sees the camera picture, only the text in the code, and doesn't ask for camera permission. Play services
-  may download the scanner the first time, and Google's scanner library, which is part of the app, may send Google technical information such as your device type
-  and how the scanner performed, under the
-  [Google Privacy Policy](https://policies.google.com/privacy).
+  may download the scanner the first time.
+- **What Google's scanner library collects:** the library is part of the app and may send this information even if you
+  don't scan a code. For diagnostics and usage analytics, Google collects device information (such as manufacturer,
+  model and Android version), the app's name and version, a device identifier and an identifier for this installation, and
+  technical details such as speed, settings, events and errors. Google says it encrypts this in transit and doesn't pass
+  it to third parties. We don't receive it. See the [Google Privacy Policy](https://policies.google.com/privacy) and
+  [Google's list](https://developers.google.com/ml-kit/android-data-disclosure).
 
 ## Notifications
 

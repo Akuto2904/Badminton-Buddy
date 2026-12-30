@@ -2,7 +2,7 @@
 
 Proposed answers for Play Console › App content › **Data safety**, based on the code on the
 `no-accounts` branch (app ID `app.badmintonbuddy.android`, version 1.0.0). **Decided on
-2026-12-27: declare both voice audio and the YouTube player.** Re-check this whenever a permission, SDK or network call is added.
+2026-12-27: declare both voice audio and the YouTube player.** Answers for Google's QR scanner library were added on 2026-12-30 (decision 5). Re-check this whenever a permission, SDK or network call is added.
 
 ## 1. Permissions
 
@@ -52,7 +52,7 @@ contacts, activity recognition, Health Connect, advertising ID.
 | Text-to-speech | `TextToSpeechSpeaker.android.kt`, `DrillSounds.android.kt` | Drill calls and rules/guide text; with voice scoring's spoken confirmations on, also the score and the **player names the user typed** (`spokenScore` in `VoiceScoring.kt`) | The phone's TTS engine (may use an online voice, depending on the phone's settings) |
 | Android Auto Backup | `backup_rules.xml`, `data_extraction_rules.xml` | Snapshot of history and settings (incl. player name) to the user's Google account, end-to-end encrypted on Android 9+ | User's Google account (not the developer) |
 | Sharing a drill (share sheet, copied code or QR code) | `DrillSharing.android.kt`, `DrillShareScreens.kt` | Only when the user shares: the drill's name, description and steps or preset settings. No history, no player name. The clipboard is read only while the Import screen is open, and stays on the phone | The app or person the user picks |
-| Scanning a drill QR code (Google code scanner, `play-services-code-scanner`) | `DrillSharing.android.kt` | Google Play services shows the camera and gives the app only the code's text. It downloads the scanner module once. **⚠ The library also adds Google's metrics uploader (`com.google.android.datatransport`) to the app, so Google may receive device information and usage metrics: see decision 5** | Google (Play services) |
+| Scanning a drill QR code (Google code scanner, `play-services-code-scanner`) | `DrillSharing.android.kt` | Google Play services shows the camera and gives the app only the code's text. It downloads the scanner module once. The library also sends Google diagnostics and usage analytics, with device and installation identifiers (decision 5) | Google (Play services) |
 | User-initiated export (`.bbbackup`, CSV) | `BackupSection.android.kt` | Only to a location the user picks via the system file picker | User's choice |
 
 Bundled SDKs with no network or data collection of their own: Compose, AndroidX (Activity, Core,
@@ -66,22 +66,24 @@ QR scanner library does include Google's ML Kit common code and its metrics uplo
 
 | Question | Proposed answer | Reasoning |
 |---|---|---|
-| Does your app collect or share any of the required user data types? | **Yes** | Voice scoring audio and the YouTube player (below). Everything else stays on the device, which Play doesn't count as collection. |
-| Is all of the user data collected by your app encrypted in transit? | **Yes** | The YouTube API and player use HTTPS only. The app never sends audio over the network itself; if the phone's speech service does, that connection is the service's own. |
-| Do you provide a way for users to request that their data is deleted? | **⚠ Check the form's wording** | The app can delete what's on the phone (**Reset all app data**, Clear storage or uninstalling), and we hold nothing on servers. It can't delete what YouTube or the phone's speech service received; users manage that in their Google account. Don't answer "Yes" if the form asks about that data. |
+| Does your app collect or share any of the required user data types? | **Yes** | Voice scoring audio, the YouTube player and Google's QR scanner library (below). Everything else stays on the device, which Play doesn't count as collection. |
+| Is all of the user data collected by your app encrypted in transit? | **Yes** | The YouTube API and player use HTTPS only, and Google says the QR scanner library does too. The app never sends audio over the network itself; if the phone's speech service does, that connection is the service's own. |
+| Do you provide a way for users to request that their data is deleted? | **⚠ Check the form's wording** | The app can delete what's on the phone (**Reset all app data**, Clear storage or uninstalling), and we hold nothing on servers. It can't delete what YouTube, Google's QR scanner library or the phone's speech service received; users manage that in their Google account. Don't answer "Yes" if the form asks about that data. |
 
 ### Data types to declare
 
 | Data type | Collected / shared | Purpose | Optional? | Ephemeral? |
 |---|---|---|---|---|
 | Audio › Voice or sound recordings | Collected | App functionality | Optional: only when the user uses voice scoring | **No**: the app only holds it in memory, but it can't promise what the phone's speech service does |
-| App activity › App interactions (videos watched) | Collected and shared (Google/YouTube) | App functionality | Optional: only when the user plays a technique video | No (YouTube's choice) |
-| Device or other IDs (cookies) | Collected and shared (Google/YouTube) | App functionality | Optional: as above | No |
+| App activity › App interactions (videos watched; QR scanner events) | Collected and shared (Google/YouTube) | App functionality, Analytics | **Required**: videos are optional, but the scanner library may collect without a scan (decision 5) | No |
+| Device or other IDs (YouTube cookies; the scanner's device and installation identifiers) | Collected and shared (Google/YouTube) | App functionality, Analytics | **Required**: as above | No |
+| App info and performance › Diagnostics (QR scanner) | Collected | Analytics | **Required**: as above | No |
 
 Why "collected and shared" for YouTube: Play counts data sent off the device by a web view the app controls as
 collected, and it goes to a third party. Audio is marked collected only, because the user starts it and the
 app shows a notice first (Play's exemption for user-initiated sharing). If the form's wording doesn't fit that,
-tick shared too.
+tick shared too. Diagnostics is marked collected only, because Google says it doesn't transfer the scanner's data to
+third parties.
 
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
 the device), health/fitness (movement figures stay on the device), location, contacts, financial info.
@@ -104,12 +106,18 @@ the device), health/fitness (movement figures stay on the device), location, con
    player names the user typed. The app hands the text to the engine the user chose for their phone and
    doesn't send it anywhere itself. *Recommendation: don't declare it, and keep the privacy policy's
    explanation.* To remove the question entirely, the spoken text could say "Player 1" instead of names.
-5. **Google's code scanner: ⚠ to check before submitting.** Added with drill sharing. The merged manifest contains
-   `MlKitInitProvider` (runs at app start) and `com.google.android.datatransport`, which sends the library's own usage
-   metrics to Google. What is sent, and when, hasn't been checked. Read Google's "ML Kit
-   Android data disclosure" page (developers.google.com/ml-kit/android-data-disclosure) for the code scanner. If it lists
-   data collected by the library, declare it here (likely device or other IDs, and app performance or diagnostics).
-   The camera picture and the code's contents are not sent to us.
+5. **Google's code scanner: declare it (from Google's page, 2026-12-30).** Added with drill sharing. Google's
+   [ML Kit data disclosure](https://developers.google.com/ml-kit/android-data-disclosure) (last updated 2026-07-15) says the
+   library collects, for diagnostics and usage analytics: device information, package name and app version, a device
+   identifier and per-installation identifiers, performance metrics, API configuration, input and output sizes,
+   feature version, event types and error codes. It is a "thin" feature (it runs in Play services), which is why the
+   device identifier applies. Data is encrypted in transit and Google doesn't pass it to third parties. The extra
+   auto-zoom data doesn't apply, because the app doesn't turn auto-zoom on.
+   - Declared as **Diagnostics** and **Device or other IDs**. **App interactions** also gets the Analytics purpose, as a cautious
+     reading: the event types include each detection (a scan).
+   - Not marked optional: the page doesn't say collection waits for a scan, and `MlKitInitProvider` runs when the app starts.
+   - The camera picture and the code's contents aren't on Google's list, and we never receive any of it.
+   - Removing the scanner (`play-services-code-scanner`) would remove all of this; pasting codes and showing QR codes don't need it.
 6. **YouTube's cookies after a reset.** "Reset all app data" doesn't clear cookies saved by YouTube's player
    (the policy says so, and points to Clear storage). *Recommendation: fine as is; clearing them in the reset
    too would be a small code change if you'd like the simpler answer.*

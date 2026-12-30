@@ -44,7 +44,7 @@ in Play Console is done yet.
       keeps the app out of the **Families policy** (and its stricter rules for SDKs and YouTube embeds).
       Answer "No" to "Could your store listing unintentionally appeal to children?" unless you think it
       does.
-- [ ] **Data safety:** from `docs/data-safety.md` (answer "Yes"; three data types to declare).
+- [ ] **Data safety:** from `docs/data-safety.md` (answer "Yes"; four data types to declare).
 - [ ] **Government app:** No. **Financial features:** none. **Health:** see below. **News app:** No.
 - [ ] **Foreground service permissions:** required because pocket mode runs `DrillService` as a
       **`mediaPlayback`** foreground service.
