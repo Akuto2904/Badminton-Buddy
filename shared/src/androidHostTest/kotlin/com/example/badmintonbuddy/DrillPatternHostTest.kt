@@ -37,7 +37,6 @@ class DrillPatternHostTest {
 
         BadmintonDatabase.Schema.migrate(driver, 10, 11)
 
-        assertEquals(11, BadmintonDatabase.Schema.version)
         assertEquals("Speed", repository.observeDrillPresets().first().single().name)
         assertEquals(1, repository.observeAllDrills().first().size)
         assertTrue(repository.patterns.observeAll().first().isEmpty())

@@ -96,7 +96,17 @@ data class BackupDrill(
     @SerialName("averageSpeedMs") val averageSpeedMs: Double? = null,
     @SerialName("topSpeedMs") val topSpeedMs: Double? = null,
     /** Per-direction speeds in the app's stored form (see [SessionMetrics.encodeDirectionSpeeds]). */
-    @SerialName("directionSpeeds") val directionSpeeds: String = ""
+    @SerialName("directionSpeeds") val directionSpeeds: String = "",
+    /** Reaction times, added in auto-backup format 5 / schema 12; null = not measured. */
+    @SerialName("reactionMedianMs") val reactionMedianMs: Long? = null,
+    @SerialName("reactionBestMs") val reactionBestMs: Long? = null,
+    @SerialName("reactionValid") val reactionValid: Long? = null,
+    @SerialName("reactionAnticipated") val reactionAnticipated: Long? = null,
+    @SerialName("reactionMissed") val reactionMissed: Long? = null,
+    /** Per-corner medians in the app's stored form (see [ReactionStats.encode]). */
+    @SerialName("directionReactions") val directionReactions: String? = null,
+    @SerialName("fakesShown") val fakesShown: Long? = null,
+    @SerialName("fakesFooled") val fakesFooled: Long? = null
 )
 
 /** One MatchRecord row (a match/series; head-to-head is computed from these). */

@@ -36,7 +36,9 @@ class HistoryCsvTest {
                     completedAtMillis = 7, goalMode = "Rep Limit", totalSets = 2, totalReps = 24, paceSeconds = 2.25,
                     zonesCount = 6, detailVersion = 1, activeSeconds = 95, targetReps = 12,
                     directionsCsv = "FRONT_LEFT,BACK_RIGHT", sensorActive = true, measuredMoves = 20,
-                    averageSpeedMs = 2.345, topSpeedMs = 3.96, directionSpeeds = "FRONT_LEFT:10:23:39"
+                    averageSpeedMs = 2.345, topSpeedMs = 3.96, directionSpeeds = "FRONT_LEFT:10:23:39",
+                    reactionMedianMs = 412, reactionBestMs = 300, reactionValid = 14, reactionAnticipated = 1,
+                    reactionMissed = 2, directionReactions = "FRONT_LEFT:14:412", fakesShown = 12, fakesFooled = 3
                 )
             ),
             iso
@@ -45,7 +47,7 @@ class HistoryCsvTest {
         assertTrue(csv.startsWith("﻿"), "BOM so spreadsheet apps read UTF-8")
         assertEquals(HistoryCsv.drillHeader.joinToString(","), lines[0])
         assertEquals(
-            "2026-11-30T18:05:07,Rep Limit,2,24,2.3,6,95,12,0,Front-Left; Back-Right,No,Yes,20,2.3,4.0,Front-Left 2.3",
+            "2026-11-30T18:05:07,Rep Limit,2,24,2.3,6,95,12,0,Front-Left; Back-Right,No,Yes,20,2.3,4.0,Front-Left 2.3,412,300,14,1,2,Front-Left 412,12,3",
             lines[1]
         )
         assertEquals("", lines.last(), "every row ends with CRLF")

@@ -18,7 +18,9 @@ object HistoryCsv {
     val drillHeader = listOf(
         "Completed (local time)", "Goal mode", "Sets", "Reps", "Pace (s)", "Zones", "Active time (s)",
         "Target reps", "Target duration (s)", "Directions", "Fake cues", "Movement sensor",
-        "Measured moves", "Average speed (m/s)", "Top speed (m/s)", "Average speed by direction (m/s)"
+        "Measured moves", "Average speed (m/s)", "Top speed (m/s)", "Average speed by direction (m/s)",
+        "Reaction time (ms)", "Best reaction (ms)", "Valid reactions", "Early starts", "Missed reactions",
+        "Reaction time by direction (ms)", "Fake cues shown", "Fake cues fooled"
     )
 
     val matchHeader = listOf(
@@ -66,7 +68,15 @@ object HistoryCsv {
                         if (detailed) d.measuredMoves.toString() else "",
                         d.averageSpeedMs?.let(::oneDecimal).orEmpty(),
                         d.topSpeedMs?.let(::oneDecimal).orEmpty(),
-                        perDirection
+                        perDirection,
+                        d.reactionMedianMs?.toString().orEmpty(),
+                        d.reactionBestMs?.toString().orEmpty(),
+                        d.reactionValid?.toString().orEmpty(),
+                        d.reactionAnticipated?.toString().orEmpty(),
+                        d.reactionMissed?.toString().orEmpty(),
+                        ReactionStats.decode(d.directionReactions).joinToString("; ") { "${it.direction.displayName} ${it.medianMs}" },
+                        d.fakesShown?.toString().orEmpty(),
+                        d.fakesFooled?.toString().orEmpty()
                     )
                 )
             )

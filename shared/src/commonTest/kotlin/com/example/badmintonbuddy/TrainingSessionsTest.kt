@@ -37,7 +37,9 @@ class TrainingSessionsTest {
         averageSpeedMs = averageSpeedMs,
         topSpeedMs = topSpeedMs,
         directionSpeeds = directionSpeeds,
-        ownerEmail = "local"
+        ownerEmail = "local",
+        reactionMedianMs = null, reactionBestMs = null, reactionValid = null, reactionAnticipated = null,
+        reactionMissed = null, directionReactions = null, fakesShown = null, fakesFooled = null
     )
 
     @Test

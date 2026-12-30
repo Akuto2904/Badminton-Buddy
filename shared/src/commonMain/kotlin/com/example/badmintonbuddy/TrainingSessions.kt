@@ -62,7 +62,9 @@ data class SessionExtras(
     val fakeCuesEnabled: Boolean,
     val sensorActive: Boolean,
     val movementPulses: Int,
-    val speed: MovementSpeedSummary?
+    val speed: MovementSpeedSummary?,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null
 )
 
 /** A Training History row mapped for display. Fields that weren't recorded are null. */
@@ -86,7 +88,9 @@ data class TrainingSessionDetail(
     val measuredMoves: Int,
     val averageSpeedMs: Float?,
     val topSpeedMs: Float?,
-    val perDirection: List<DirectionSpeed>
+    val perDirection: List<DirectionSpeed>,
+    /** Null when reactions weren't measured. */
+    val reactions: ReactionSummary? = null
 ) {
     companion object {
         fun from(row: DrillHistory): TrainingSessionDetail {
@@ -114,7 +118,23 @@ data class TrainingSessionDetail(
                 measuredMoves = row.measuredMoves.toInt(),
                 averageSpeedMs = SessionMetrics.measuredSpeed(row.averageSpeedMs),
                 topSpeedMs = SessionMetrics.measuredSpeed(row.topSpeedMs),
-                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds)
+                perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds),
+                reactions = reactions(row)
+            )
+        }
+
+        private fun reactions(row: DrillHistory): ReactionSummary? {
+            fun count(value: Long?) = (value ?: 0L).toInt().coerceAtLeast(0)
+            if (row.reactionValid == null) return null
+            return ReactionSummary(
+                medianMs = row.reactionMedianMs?.toInt()?.takeIf { it > 0 },
+                bestMs = row.reactionBestMs?.toInt()?.takeIf { it > 0 },
+                valid = count(row.reactionValid),
+                anticipated = count(row.reactionAnticipated),
+                missed = count(row.reactionMissed),
+                perCorner = ReactionStats.decode(row.directionReactions),
+                fakesShown = count(row.fakesShown),
+                fakesFooled = count(row.fakesFooled)
             )
         }
 
