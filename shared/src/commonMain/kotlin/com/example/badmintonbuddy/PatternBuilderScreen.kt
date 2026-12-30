@@ -144,6 +144,7 @@ private fun PatternBuilder(
         isBackEnabled = changed,
         onBackCompleted = { confirmDiscard = true }
     )
+    OnTabReselected { leave() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

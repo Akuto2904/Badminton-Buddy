@@ -9,8 +9,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-const val SCOREKEEPING_DESTINATION = "Scorekeeping"
-
 enum class Side(val label: String) {
     A("Player / Team A"), B("Player / Team B");
 

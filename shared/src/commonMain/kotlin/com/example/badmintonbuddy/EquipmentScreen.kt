@@ -162,7 +162,7 @@ private fun rememberEquipmentBookmark(section: String, skillLevel: String, advic
         scope.launch {
             repository?.toggleSavedTrainingSection(
                 sectionId = sectionId,
-                category = "Equipment • $section",
+                category = EQUIPMENT_CATEGORY_PREFIX + section,
                 title = "$section • $skillLevel",
                 subtitle = advice.playstyle,
                 currentlySaved = isSaved

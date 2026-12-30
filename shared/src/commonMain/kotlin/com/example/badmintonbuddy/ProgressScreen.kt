@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +49,7 @@ fun ProgressScreen(
     val tz = UtcOffsetAt.device
     val fromMillis = remember(range) { ProgressStats.loadFromMillis(range, currentTimeMillis(), tz) }
     val data by rememberStored(null, fromMillis, whenClosed = ProgressData(emptyList(), emptyList(), emptyList(), null)) { observeProgressData(fromMillis) }
-    val report by produceState<ProgressReport?>(null, data, range, playerName, goalDays) {
+    val report by produceRetained<ProgressReport?>(null, data, range, playerName, goalDays) {
         val loaded = data
         value = if (loaded == null) null else withContext(Dispatchers.Default) {
             ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis, goalDays)

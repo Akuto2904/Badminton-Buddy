@@ -48,7 +48,7 @@ fun TrainingHistoryScreen(onBack: () -> Unit, onOpenSession: (Long) -> Unit) {
                                 "$lifetimeReps" to if (lifetimeReps == 1L) "Rep" else "Reps"
                             )
                         )
-                        if (drills.isEmpty()) MutedText("Finish a drill on the Footwork tab and it will appear here.")
+                        if (drills.isEmpty()) MutedText("Finish a drill on the Train tab and it will appear here.")
                     }
                 }
             }

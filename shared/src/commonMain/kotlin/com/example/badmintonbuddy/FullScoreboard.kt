@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -49,9 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 
-/** Shorter than this and wider than tall is a phone on its side. */
-private val PHONE_ON_ITS_SIDE = 480.dp
-
 /** Whether the scoreboard fills the screen: when the phone is on its side, or when the player asks. */
 internal class FullScoreboardState(
     val isOpen: Boolean,
@@ -61,13 +56,9 @@ internal class FullScoreboardState(
     val close: () -> Unit
 )
 
-/** [width] and [height] are the room the screen has. */
+/** Opens by itself while the phone is [sideways]. */
 @Composable
-internal fun rememberFullScoreboardState(width: Dp, height: Dp): FullScoreboardState {
-    // Without the keyboard, which makes an upright phone's screen short too.
-    val density = LocalDensity.current
-    val fullHeight = height + with(density) { WindowInsets.ime.getBottom(density).toDp() }
-    val sideways = width > fullHeight && fullHeight < PHONE_ON_ITS_SIDE
+internal fun rememberFullScoreboardState(sideways: Boolean): FullScoreboardState {
     var asked by rememberSaveable { mutableStateOf(false) }
     // Closed while the phone was on its side: it stays closed until the phone has been upright again.
     var closed by rememberSaveable { mutableStateOf(false) }

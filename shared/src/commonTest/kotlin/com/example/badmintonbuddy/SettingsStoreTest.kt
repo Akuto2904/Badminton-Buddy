@@ -170,7 +170,7 @@ class SettingsStoreTest {
         val settings = loaded()
         settings.setPlayerName("   ")
         settings.setOnboardingComplete(true)
-        assertEquals("", settings.playerName.value, "the name is optional; Home shows a default")
+        assertEquals("", settings.playerName.value, "the name is optional; Today shows a default")
     }
 
     @Test

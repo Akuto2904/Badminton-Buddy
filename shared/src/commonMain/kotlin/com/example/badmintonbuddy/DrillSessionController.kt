@@ -165,7 +165,7 @@ class DrillSessionController internal constructor(
         startDrill()
     }
 
-    /** One-tap Home shortcut: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
+    /** One-tap start from Today: loads the beginner-friendly [QUICK_START_DRILL] and starts it immediately. */
     fun startQuickDrill() {
         if (uiState.session.isDrillActive) return
         uiState = uiState.copy(config = QUICK_START_DRILL)

@@ -152,12 +152,6 @@ class TrainingSessionsTest {
     }
 
     @Test
-    fun backFromSessionDetailReturnsToTrainingHistory() {
-        assertEquals(TRAINING_HISTORY_DESTINATION, backDestinationFor(trainingSessionDestination(42)))
-        assertNull(backDestinationFor(TRAINING_HISTORY_DESTINATION))
-    }
-
-    @Test
     fun everyDrilledDirectionHasFiguresEvenWithoutMovement() {
         val moved = DirectionSpeed(CourtDirection.MIDDLE_LEFT, 5, 2.4f, 3.1f)
         fun none(direction: CourtDirection) = DirectionSpeed(direction, 0, 0f, 0f)

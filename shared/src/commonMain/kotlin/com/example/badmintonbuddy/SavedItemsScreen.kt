@@ -54,7 +54,7 @@ fun SavedItemsScreen(
         item { SectionLabel("DRILL SETUPS", Modifier.semantics { heading() }) }
         item {
             if (setups.isEmpty()) {
-                MutedText("No saved setups yet. In Footwork, tap Saved setups to keep the one you're using.")
+                MutedText("No saved setups yet. On the Train tab, tap Saved setups to keep the one you're using.")
             } else {
                 RowsCard(setups) { setup ->
                     SavedSetupRow(

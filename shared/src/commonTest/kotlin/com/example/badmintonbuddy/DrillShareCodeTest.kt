@@ -56,7 +56,7 @@ class DrillShareCodeTest {
     fun aWholePastedMessageWorks() {
         val drill = BuiltInPatterns.ALL[5].toShared()
         val message = DrillShareCode.shareText(drill)
-        assertTrue(message.contains("Import drill") && message.length < 1_000)
+        assertTrue(message.contains("Import a shared drill") && message.length < 1_000)
         assertTrue(DrillShareCode.looksLikeCode(message))
         assertEquals(drill, decoded("Sam: $message\nSee you at the club!"))
         assertTrue(!DrillShareCode.looksLikeCode("see you at 7"))

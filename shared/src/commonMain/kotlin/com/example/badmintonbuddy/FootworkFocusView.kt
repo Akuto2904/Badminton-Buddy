@@ -111,7 +111,7 @@ internal fun ActiveDrillFullScreen(
                 )
             }
 
-            // The drill fell back to beeps; shown here too, since it can start from Home.
+            // The drill fell back to beeps; shown here too, since it can start from Today.
             cueNotice?.let {
                 Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colors.error)
             }

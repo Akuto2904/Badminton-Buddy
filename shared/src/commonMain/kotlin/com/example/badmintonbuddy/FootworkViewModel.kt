@@ -56,7 +56,7 @@ data class DrillConfig(
 }
 
 /**
- * Default drill for the Home "Quick Start Drill" button: one set of 20 reps to all six corners at a
+ * Default drill for the "Quick start drill" button on Today: one set of 20 reps to all six corners at a
  * steady 2-second pace, with no fake cues or timing variance, so it needs no setup.
  */
 val QUICK_START_DRILL = DrillConfig(

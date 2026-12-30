@@ -54,7 +54,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /**
- * One controller per visit to Scorekeeping, tied to the screen's lifetime: the app stopping (Home,
+ * One controller per visit to the scoreboard, tied to the screen's lifetime: the app stopping (Home,
  * background, screen off) stops the microphone and starting again resumes it if the Voice scoring
  * switch is still on; leaving the screen (Back, a tab, another screen) releases the recogniser. The
  * switch itself lives in the view model, so it's still on when the user comes back.
