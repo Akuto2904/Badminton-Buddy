@@ -65,11 +65,13 @@ internal fun ActiveDrillFullScreen(
     // Shown only while a drill is running or paused, so the screen stays awake for exactly that long.
     if (cues.keepScreenOn) KeepScreenOn()
     val group = cues.groupMode
+    // Otherwise a fake has to look exactly like a real call, or players learn to spot it instead of recovering.
+    val markedFake = session.isFakeActive && cues.markFakes
     val colors = MaterialTheme.colorScheme
     val accent = when {
         session.isPaused -> colors.outline
         session.isResting -> colors.tertiary
-        session.isFakeActive -> colors.error
+        markedFake -> colors.error
         else -> colors.primary
     }
     val rotation by animateFloatAsState(
@@ -84,7 +86,7 @@ internal fun ActiveDrillFullScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                statusLabel(session, config),
+                drillStatus(session, config, cues.markFakes),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = accent,
@@ -96,7 +98,7 @@ internal fun ActiveDrillFullScreen(
             if (config.goalMode != DrillGoalMode.CONTINUOUS) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = { drillProgress(session, config) },
+                    progress = { drillProgress(session, config, cues.markFakes) },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                 )
             }
@@ -143,7 +145,7 @@ internal fun ActiveDrillFullScreen(
                     session.isResting -> "Rest • ${session.restTimeRemaining}s"
                     direction != null -> {
                         val number = if (cues.cueStyle == CueStyle.NUMBERS) CuePhrases.number(direction).toString() + (if (group) "\n" else " • ") else ""
-                        number + cues.naming.name(direction) + if (session.isFakeActive) "?" else ""
+                        number + cues.naming.name(direction) + if (markedFake) "?" else ""
                     }
                     else -> "Get ready…"
                 },
@@ -165,10 +167,10 @@ internal fun ActiveDrillFullScreen(
                 color = if (session.isPaused) colors.onBackground else accent
             )
 
-            // Kept as an empty line during fakes and rests, so the arrow doesn't jump.
+            // Kept as an empty line during rests and marked fakes, so the arrow doesn't jump.
             if (cues.callShots) {
                 Text(
-                    text = session.currentShot?.label.orEmpty(),
+                    text = session.currentShot?.label.takeUnless { markedFake }.orEmpty(),
                     modifier = Modifier.fillMaxWidth().then(
                         if (session.spokenCalls) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     ),
@@ -224,20 +226,25 @@ internal fun ActiveDrillFullScreen(
     }
 }
 
-private fun statusLabel(session: DrillSessionState, config: DrillConfig): String = when {
+/** The line above the arrow. An unmarked fake reads like the real call that follows it. */
+internal fun drillStatus(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): String = when {
     session.isPaused -> "PAUSED • SET ${session.currentSet}/${config.totalSets}"
     session.isResting -> "REST • NEXT: SET ${session.currentSet + 1}/${config.totalSets}"
-    session.isFakeActive -> "FEINT / FAKE CUE!"
+    session.isFakeActive && markFakes -> "FAKE CUE"
     else -> when (config.goalMode) {
-        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${session.currentSetReps}/${config.targetReps}"
+        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${shownReps(session, markFakes)}/${config.targetReps}"
         DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
-        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${session.currentSetReps}"
+        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${shownReps(session, markFakes)}"
     }
 }
 
-private fun drillProgress(session: DrillSessionState, config: DrillConfig): Float = when (config.goalMode) {
+/** A real call counts its rep at once, so an unmarked fake has to show that rep as well. */
+private fun shownReps(session: DrillSessionState, markFakes: Boolean): Int =
+    session.currentSetReps + if (session.isFakeActive && !markFakes) 1 else 0
+
+internal fun drillProgress(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): Float = when (config.goalMode) {
     DrillGoalMode.REPS -> if (config.targetReps > 0) {
-        (session.currentSetReps.toFloat() / config.targetReps).coerceIn(0f, 1f)
+        (shownReps(session, markFakes).toFloat() / config.targetReps).coerceIn(0f, 1f)
     } else 0f
     DrillGoalMode.TIME -> if (config.targetDurationSeconds > 0) {
         ((config.targetDurationSeconds - session.timeRemainingSeconds).toFloat() / config.targetDurationSeconds)

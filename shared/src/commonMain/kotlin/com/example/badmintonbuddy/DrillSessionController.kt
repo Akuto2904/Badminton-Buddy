@@ -472,8 +472,11 @@ class DrillSessionController internal constructor(
                     )
                     fakeMillis = duration
 
+                    // With shots on, a fake without one would give itself away on screen. The voice says only
+                    // the corner, because the real call comes before a shot could be heard.
+                    val fakeShot = if (settings().callShots) ShotType.forCorner(fakeTarget).random(random) else null
                     val fakeAt = startCue(fakeTarget, null) {
-                        it.copy(currentDirection = fakeTarget, currentShot = null, isFakeActive = true)
+                        it.copy(currentDirection = fakeTarget, currentShot = fakeShot, isFakeActive = true)
                     }
                     reactionTracker.onFake(fakeAt)
                     speedTracker.onCue(null) // movement toward a fake isn't credited to any direction

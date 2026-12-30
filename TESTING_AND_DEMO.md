@@ -190,6 +190,7 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
 - [ ] Install over the previous build: old drills are still there, and their details say "Not measured" under Reactions.
 - [ ] Phone in a snug pocket, 3 s pace, all 6 corners, standing still before each call. React slowly to one corner on purpose: its reaction time in the summary ("View figures by direction") and in session details is clearly the longest.
 - [ ] Repeat with **Corner names**: times are similar to Beep mode, not much longer.
+- [ ] Turn on fake cues with **Show which are fake** off: you can't tell a fake from the arrow's colour, the corner, the rep count or the progress bar until the real call comes. Turn it on: fakes are red with a question mark.
 - [ ] Turn on fake cues and move on some fakes on purpose: "Fake cues: fooled … of …" counts them. Stand still for a few real calls: they count as missed.
 - [ ] After 3 drills moving slowly to one corner (at least 5 measured moves for every corner), Progress names that corner as the slowest and its bars show speed. Reaction times are in "Show as table" and don't change which corner is named.
 - [ ] Turn on **Smart** with all 6 corners, move clearly slower to one of them and run 60 or more reps: that corner is called clearly more often, and never twice in a row.
@@ -204,7 +205,7 @@ Run on an API 37 emulator (17 December 2026), by system state rather than by ear
       Diagonal X; Smash and rush the net; Clear, drop, net.
 - [ ] With two sets and a rest, the second set starts at step 1. Pause and Resume carries on from the next step.
 - [ ] **Random corners** returns to random drills, with fake cues and corner choices as they were, and **Pattern** brings back the last pattern.
-- [ ] With Call shots on, a random drill with fakes on calls a sensible shot for each real corner and no shot for a fake.
+- [ ] With Call shots on, a random drill with fakes on calls a sensible shot for each real corner. A fake shows a shot on screen too, but the voice says only its corner.
 - [ ] Settings → Drill calls: choose Left-handed and Forehand / Backhand. Screens and spoken calls change to match.
 - [ ] **TalkBack on:** create a pattern using only the step list (Add step, shot, Move up, Move down, Delete), preview it,
       save it, then edit and rename it. Every control is announced with its step.

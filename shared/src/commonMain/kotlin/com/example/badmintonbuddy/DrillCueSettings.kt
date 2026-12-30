@@ -29,7 +29,9 @@ data class DrillCueSettings(
     /** Call a shot with each corner: a sensible one in random drills, the step's own in patterns. */
     val callShots: Boolean = false,
     val handedness: Handedness = Handedness.RIGHT,
-    val cornerLabels: CornerLabels = CornerLabels.LEFT_RIGHT
+    val cornerLabels: CornerLabels = CornerLabels.LEFT_RIGHT,
+    /** Shows fakes in red with a question mark, for learning them. Otherwise a fake looks like any other call. */
+    val markFakes: Boolean = false
 ) {
     val naming: CornerNaming get() = CornerNaming(cornerLabels, handedness)
 

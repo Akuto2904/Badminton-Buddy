@@ -209,8 +209,9 @@ data class BackupSettings(
     @SerialName("drillCallShots") val drillCallShots: Boolean? = null,
     @SerialName("drillHandedness") val drillHandedness: String? = null,
     @SerialName("drillCornerLabels") val drillCornerLabels: String? = null,
-    /** Added in auto-backup format 6. A [ThemeMode] name. */
-    @SerialName("theme") val theme: String? = null
+    /** Added in auto-backup format 6. [theme] is a [ThemeMode] name. */
+    @SerialName("theme") val theme: String? = null,
+    @SerialName("drillMarkFakes") val drillMarkFakes: Boolean? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

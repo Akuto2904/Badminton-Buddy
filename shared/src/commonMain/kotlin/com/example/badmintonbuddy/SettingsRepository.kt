@@ -140,6 +140,7 @@ open class SettingsStore internal constructor(
         store.putBoolean(KEY_CALL_SHOTS, valid.callShots)
         store.putString(KEY_HANDEDNESS, valid.handedness.name)
         store.putString(KEY_CORNER_LABELS, valid.cornerLabels.name)
+        store.putBoolean(KEY_MARK_FAKES, valid.markFakes)
         _drillCues.value = valid
     }
 
@@ -155,7 +156,8 @@ open class SettingsStore internal constructor(
             groupMode = store.getBoolean(KEY_GROUP_MODE) ?: defaults.groupMode,
             callShots = store.getBoolean(KEY_CALL_SHOTS) ?: defaults.callShots,
             handedness = Handedness.fromName(store.getString(KEY_HANDEDNESS)),
-            cornerLabels = CornerLabels.fromName(store.getString(KEY_CORNER_LABELS))
+            cornerLabels = CornerLabels.fromName(store.getString(KEY_CORNER_LABELS)),
+            markFakes = store.getBoolean(KEY_MARK_FAKES) ?: defaults.markFakes
         ).validated()
     }
 
@@ -191,7 +193,8 @@ open class SettingsStore internal constructor(
         drillGroupMode = drillCues.value.groupMode,
         drillCallShots = drillCues.value.callShots,
         drillHandedness = drillCues.value.handedness.name,
-        drillCornerLabels = drillCues.value.cornerLabels.name
+        drillCornerLabels = drillCues.value.cornerLabels.name,
+        drillMarkFakes = drillCues.value.markFakes
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
@@ -228,7 +231,8 @@ open class SettingsStore internal constructor(
             groupMode = settings.drillGroupMode ?: cues.groupMode,
             callShots = settings.drillCallShots ?: cues.callShots,
             handedness = settings.drillHandedness?.let(Handedness::fromName) ?: cues.handedness,
-            cornerLabels = settings.drillCornerLabels?.let(CornerLabels::fromName) ?: cues.cornerLabels
+            cornerLabels = settings.drillCornerLabels?.let(CornerLabels::fromName) ?: cues.cornerLabels,
+            markFakes = settings.drillMarkFakes ?: cues.markFakes
         )
         if (restoredCues != cues) setDrillCues(restoredCues)
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
@@ -443,6 +447,7 @@ open class SettingsStore internal constructor(
         private const val KEY_CALL_SHOTS = "drill_call_shots"
         private const val KEY_HANDEDNESS = "handedness"
         private const val KEY_CORNER_LABELS = "corner_labels"
+        private const val KEY_MARK_FAKES = "drill_mark_fakes"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

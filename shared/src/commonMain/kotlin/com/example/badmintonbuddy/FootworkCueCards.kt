@@ -33,6 +33,7 @@ internal fun DrillExtrasCard(
     onTimingVarianceSeconds: (Float) -> Unit,
     onOpenCalls: () -> Unit
 ) {
+    val cues by SettingsRepository.drillCues.collectAsState()
     Card(Modifier.fillMaxWidth()) {
         CallsRow(onOpenCalls)
         if (config.pattern == null) {
@@ -41,8 +42,11 @@ internal fun DrillExtrasCard(
                 if (config.smart) SmartDetail(config)
             }
             Extra {
-                LabelledSwitch("Fake cues", "A false direction shows first", config.fakeCuesEnabled, onFakeCues)
+                LabelledSwitch("Fake cues", "Some calls show a false direction first", config.fakeCuesEnabled, onFakeCues)
                 if (config.fakeCuesEnabled) {
+                    LabelledSwitch("Show which are fake", "In red with a question mark, while you learn them", cues.markFakes) { on ->
+                        SettingsRepository.setDrillCues(cues.copy(markFakes = on))
+                    }
                     ValueStepper(
                         label = "Fake shows for",
                         value = config.fakeDurationMs.toInt(),

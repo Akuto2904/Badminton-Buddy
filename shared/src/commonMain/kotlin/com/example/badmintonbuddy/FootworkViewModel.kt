@@ -74,7 +74,7 @@ data class DrillSessionState(
     /** Drill (or rest countdown) is frozen; cues, timers and speed tracking resume where they left off. */
     val isPaused: Boolean = false,
     val currentDirection: CourtDirection? = null,
-    /** The shot to play at [currentDirection], when shots are called; null during a fake. */
+    /** The shot to play at [currentDirection], when shots are called. A fake shows one too. */
     val currentShot: ShotType? = null,
     val isFakeActive: Boolean = false,
     /** This drill's calls and announcements are spoken (not beeps or silent). */

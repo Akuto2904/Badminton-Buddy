@@ -187,6 +187,41 @@ class DrillSessionControllerTest {
     }
 
     @Test
+    fun withShotsOnAFakeNamesOneTooOnScreenButNotAloud() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES, callShots = true), seed = 5)
+        h.start(DrillConfig(targetReps = 40, intervalSeconds = 2f, fakeCuesEnabled = true, fakeDurationMs = 300))
+        var fakes = 0
+        repeat(900) {
+            h.advance(100)
+            val session = h.session
+            if (session.isFakeActive) {
+                fakes++
+                assertTrue(session.currentShot in ShotType.forCorner(session.currentDirection!!), "no blank line to give it away")
+                assertEquals(CuePhrases.spokenName(session.currentDirection), h.sounds.last().name, "the voice says the corner only")
+            }
+        }
+        assertTrue(fakes > 0, "this seed includes fakes")
+        assertEquals(listOf(40), h.saved)
+    }
+
+    @Test
+    fun aFakeReadsLikeTheCallThatFollowsUnlessItIsMarked() {
+        val config = DrillConfig(targetReps = 20, totalSets = 3, fakeCuesEnabled = true)
+        val before = DrillSessionState(isDrillActive = true, currentSet = 2, currentSetReps = 4, currentDirection = CourtDirection.BACK_LEFT)
+        val fake = before.copy(isFakeActive = true, currentDirection = CourtDirection.FRONT_LEFT)
+        val real = before.copy(currentSetReps = 5)
+        assertEquals("SET 2/3 • REP 5/20", drillStatus(real, config, markFakes = false))
+        assertEquals(drillStatus(real, config, markFakes = false), drillStatus(fake, config, markFakes = false))
+        assertEquals(drillProgress(real, config, markFakes = false), drillProgress(fake, config, markFakes = false))
+        val endless = config.copy(goalMode = DrillGoalMode.CONTINUOUS)
+        assertEquals("SET 2 • REP #5", drillStatus(fake, endless, markFakes = false))
+
+        assertEquals("FAKE CUE", drillStatus(fake, config, markFakes = true))
+        assertEquals(4f / 20, drillProgress(fake, config, markFakes = true), "a marked fake doesn't count")
+        assertEquals("SET 2/3 • REP 5/20", drillStatus(real, config, markFakes = true))
+    }
+
+    @Test
     fun numbersAndEarPanningFollowTheCorner() = runTest {
         val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.NUMBERS, earPanning = true, lowerMusic = false))
         h.start(DrillConfig(targetReps = 1, selectedDirections = setOf(CourtDirection.BACK_LEFT)))
