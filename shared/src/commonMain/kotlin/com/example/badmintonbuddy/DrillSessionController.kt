@@ -29,7 +29,7 @@ object DrillSession {
             background = PlatformDrillBackground,
             settings = { SettingsRepository.drillCues.value },
             saveDrill = ::saveToHistory,
-            recentReactions = { DatabaseProvider.repository?.recentCornerReactions(SmartWeights.SESSIONS).orEmpty() }
+            recentSpeeds = { DatabaseProvider.repository?.recentCornerSpeeds(SmartWeights.SESSIONS).orEmpty() }
         )
     }
 
@@ -57,8 +57,8 @@ class DrillSessionController internal constructor(
     private val background: DrillBackground,
     private val settings: () -> DrillCueSettings,
     private val saveDrill: suspend (DrillConfig, Int, SessionExtras) -> Unit,
-    /** Per-corner reactions and misses of the latest sessions, for Smart mode (see [ReactionStats.withMisses]). */
-    private val recentReactions: suspend () -> List<List<CornerReaction>> = { emptyList() },
+    /** Per-corner speeds of the latest drills that have any, for Smart mode. */
+    private val recentSpeeds: suspend () -> List<Map<CourtDirection, CornerSpeed>> = { emptyList() },
     private val now: () -> Long = ::currentTimeMillis,
     private val random: Random = Random.Default
 ) {
@@ -86,7 +86,7 @@ class DrillSessionController internal constructor(
     /** Set as soon as anything makes this session's reaction times meaningless. */
     private var reactionExclusion: ReactionExclusion? = null
     /** What Smart mode knows from earlier drills; null until loaded. */
-    private var smartHistory: List<List<CornerReaction>>? = null
+    private var smartHistory: List<Map<CourtDirection, CornerSpeed>>? = null
 
     /** Goes up with every drill, so the tail of a finished one can't release the next one's service. */
     private var generation = 0
@@ -290,7 +290,7 @@ class DrillSessionController internal constructor(
         if (!uiState.session.isDrillActive || uiState.session.isPaused) return
         endActiveSegment()
         cancelJobs()
-        speedTracker.closeWindow()
+        speedTracker.closeWindow(cutShort = true)
         reactionTracker.close(sensor.clockMillis())
         uiState = uiState.copy(
             session = uiState.session.copy(
@@ -382,21 +382,20 @@ class DrillSessionController internal constructor(
     }
 
     /** Without history Smart mode plays evenly, so a failure never holds up a drill. */
-    private suspend fun loadSmartHistory(): List<List<CornerReaction>> = try {
-        recentReactions()
+    private suspend fun loadSmartHistory(): List<Map<CourtDirection, CornerSpeed>> = try {
+        recentSpeeds()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        logWarning("DrillSession", "Unable to load reaction times: ${error.message}")
+        logWarning("DrillSession", "Unable to load earlier speeds: ${error.message}")
         emptyList()
     }
 
-    /** Earlier drills plus this one so far, so Smart mode adapts while the player drills. */
-    private fun smartReactions(): Map<CourtDirection, CornerReactionTotal> {
-        // Without a single reaction the phone probably isn't on the player, as for saved drills.
-        val current = reactionTracker.summary()?.takeIf { reactionExclusion == null && it.valid > 0 }
-            ?.let { ReactionStats.withMisses(it.perCorner, it.missedPerCorner) }
-        return ReactionStats.byCorner(smartHistory.orEmpty() + listOfNotNull(current))
+    /** This drill counts too, so Smart mode adapts while the player drills. */
+    private fun smartSpeeds(config: DrillConfig): Map<CourtDirection, CornerSpeed> {
+        // Without a single move the phone probably isn't on the player, as for saved drills.
+        val current = speedTracker.summary().takeIf { it.hasData }?.let { CornerSpeed.of(it.perDirection, it.still) }
+        return SmartWeights.speeds(config.selectedDirections.toList(), current.orEmpty(), smartHistory.orEmpty())
     }
 
     /**
@@ -436,7 +435,7 @@ class DrillSessionController internal constructor(
             while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
                 val config = uiState.config
                 val session = uiState.session
-                val source = cueSourceFor(config, settings().callShots, random, if (config.smart) smartReactions() else emptyMap())
+                val source = cueSourceFor(config, settings().callShots, random, if (config.smart) smartSpeeds(config) else emptyMap())
                 val cue = source.next(CuePosition(session.currentDirection, session.currentSetReps)) ?: break
                 val trueTarget = cue.corner
 
@@ -534,7 +533,7 @@ class DrillSessionController internal constructor(
         val session = uiState.session
         drillJob?.cancel()
         timerJob?.cancel()
-        speedTracker.closeWindow()
+        speedTracker.closeWindow(cutShort = config.goalMode == DrillGoalMode.TIME)
         reactionTracker.close(sensor.clockMillis())
         endActiveSegment()
 

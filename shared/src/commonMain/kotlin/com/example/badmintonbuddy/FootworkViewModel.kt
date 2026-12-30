@@ -36,7 +36,7 @@ data class DrillConfig(
     val focusDirection: CourtDirection? = null,
 
     /**
-     * Favour the corners the player reacts to slowly (see [SmartWeights]). Random drills without a
+     * Favour the corners the player moves to slowly (see [SmartWeights]). Random drills without a
      * [focusDirection] only. Not stored in presets, and loading one leaves it as it is.
      */
     val smart: Boolean = false,

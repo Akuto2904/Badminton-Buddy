@@ -26,12 +26,25 @@ object SessionMetrics {
         return if (s >= 3600) "${s / 3600}h ${(s % 3600) / 60}m" else "${s / 60}m ${(s % 60).toString().padStart(2, '0')}s"
     }
 
-    /** "FRONT_LEFT:3:24:31;…" (moves, then average and top speed in tenths of m/s). Locale-proof, compact. */
-    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>): String = rows.joinToString(";") {
-        "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}"
-    }
+    /**
+     * "FRONT_LEFT:3:24:31;FRONT_LEFT:still:2;…" (moves, then average and top speed in tenths of m/s; and
+     * cues the player didn't move for). Locale-proof, compact.
+     */
+    fun encodeDirectionSpeeds(rows: List<DirectionSpeed>, still: Map<CourtDirection, Int> = emptyMap()): String =
+        (rows.map { "${it.direction.name}:${it.moves}:${toTenths(it.averageMs)}:${toTenths(it.topMs)}" } +
+            still.map { (corner, count) -> "${corner.name}:$STILL:$count" }).joinToString(";")
 
-    /** Tolerant decode: malformed or unknown entries are skipped rather than failing the screen. */
+    /** The cues without a move in [encoded]. Empty for drills saved without them. */
+    fun decodeStill(encoded: String): Map<CourtDirection, Int> = encoded.split(';').mapNotNull { entry ->
+        val parts = entry.split(':')
+        if (parts.size != 3 || parts[1] != STILL) return@mapNotNull null
+        val corner = CourtDirection.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+        parts[2].toIntOrNull()?.takeIf { it > 0 }?.let { corner to it }
+    }.toMap()
+
+    private const val STILL = "still"
+
+    /** Tolerant decode of the measured moves: malformed or unknown entries are skipped rather than failing the screen. */
     fun decodeDirectionSpeeds(encoded: String): List<DirectionSpeed> =
         encoded.split(';').mapNotNull { entry ->
             val parts = entry.split(':')
@@ -134,8 +147,7 @@ data class TrainingSessionDetail(
                 missed = count(row.reactionMissed),
                 perCorner = ReactionStats.decode(row.directionReactions),
                 fakesShown = count(row.fakesShown),
-                fakesFooled = count(row.fakesFooled),
-                missedPerCorner = ReactionStats.decodeMissed(row.directionReactions)
+                fakesFooled = count(row.fakesFooled)
             )
         }
 

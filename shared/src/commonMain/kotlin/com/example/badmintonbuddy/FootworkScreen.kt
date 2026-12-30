@@ -1524,9 +1524,6 @@ private fun PresetChip(
     )
 }
 
-/**
- * Card for toggling and configuring deceptive fake direction flashes.
- */
 @Composable
 private fun SmartModeCard(isDrillActive: Boolean, config: DrillConfig, onToggle: (Boolean) -> Unit) {
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
@@ -1551,9 +1548,9 @@ private fun SmartModeCard(isDrillActive: Boolean, config: DrillConfig, onToggle:
                     if (config.selectedDirections.size < 3) {
                         "Choose at least 3 corners, or there is nothing to favour."
                     } else {
-                        "Uses your reaction times from this drill and the last ${SmartWeights.SESSIONS} that have them. A call you " +
-                            "don't move for counts as slow. Corners are called evenly until each has been timed or missed " +
-                            "${ReactionRules.MIN_SMART_CUES} times. $PHONE_PLACEMENT_TIP"
+                        "Goes by your average speed to each corner: in this drill once each has been called " +
+                            "${SmartWeights.MIN_CUES} times, and in your last ${SmartWeights.SESSIONS} drills until then. " +
+                            "A call you don't move for counts as slow. $PHONE_PLACEMENT_TIP"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1563,6 +1560,9 @@ private fun SmartModeCard(isDrillActive: Boolean, config: DrillConfig, onToggle:
     }
 }
 
+/**
+ * Card for toggling and configuring deceptive fake direction flashes.
+ */
 @Composable
 private fun DeceptiveCuesCard(
     isDrillActive: Boolean,

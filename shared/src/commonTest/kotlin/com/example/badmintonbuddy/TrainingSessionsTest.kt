@@ -70,6 +70,11 @@ class TrainingSessionsTest {
         )
         assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(SessionMetrics.encodeDirectionSpeeds(rows)))
         assertEquals(emptyList(), SessionMetrics.decodeDirectionSpeeds(""))
+        val still = mapOf(CourtDirection.FRONT_LEFT to 2, CourtDirection.BACK_RIGHT to 5)
+        val stored = SessionMetrics.encodeDirectionSpeeds(rows, still)
+        assertEquals(rows, SessionMetrics.decodeDirectionSpeeds(stored))
+        assertEquals(still, SessionMetrics.decodeStill(stored))
+        assertEquals(emptyMap(), SessionMetrics.decodeStill("FRONT_LEFT:3:24:31;NOWHERE:still:2;BACK_LEFT:still:x;BACK_LEFT:still:0"))
         val partial = SessionMetrics.decodeDirectionSpeeds("NOWHERE:1:2:3;FRONT_LEFT:x:2:3;BACK_LEFT:2:15:20;junk")
         assertEquals(listOf(DirectionSpeed(CourtDirection.BACK_LEFT, 2, 1.5f, 2.0f)), partial)
     }

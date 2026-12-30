@@ -4,6 +4,7 @@ import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.example.badmintonbuddy.db.BadmintonDatabase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlin.math.roundToInt
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,7 +26,7 @@ class ReactionTimeHostTest {
     private val reactions = ReactionSummary(
         medianMs = 412, bestMs = 300, valid = 6, anticipated = 1, missed = 2,
         perCorner = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 4, 400), CornerReaction(CourtDirection.BACK_RIGHT, 2, 450)),
-        fakesShown = 12, fakesFooled = 3, missedPerCorner = mapOf(CourtDirection.MIDDLE_RIGHT to 2)
+        fakesShown = 12, fakesFooled = 3
     )
 
     private suspend fun DrillHistoryRepository.save(reactions: ReactionSummary?, at: Long) = logCompletedDrill(
@@ -77,19 +78,21 @@ class ReactionTimeHostTest {
     }
 
     @Test
-    fun smartModeReadsTheLatestDrillsThatHaveReactions() = runBlocking {
+    fun smartModeReadsTheLatestDrillsWithSpeeds() = runBlocking {
         val repository = repository()
-        for (at in 1..12) repository.save(reactions.copy(perCorner = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 1, 300 + at)), missedPerCorner = emptyMap()), at.toLong())
-        repository.save(null, 20)
-        repository.save(ReactionSummary(null, null, 0, 1, 5, emptyList(), 0, 0), 21)
-        val recent = repository.recentCornerReactions(SmartWeights.SESSIONS)
-        assertEquals((12 downTo 3).map { 300 + it }, recent.map { it.single().medianMs })
-        repository.save(reactions, 22)
-        assertEquals(
-            reactions.perCorner + CornerReaction(CourtDirection.MIDDLE_RIGHT, 2, 1_500),
-            repository.recentCornerReactions(1).single(),
-            "missed calls count as slow"
+        suspend fun save(speed: MovementSpeedSummary?, at: Long) = repository.logCompletedDrill(
+            "Rep Limit", 1, 20, 2f, 6, SessionExtras(60, 20, 0, CourtDirection.ALL, true, true, 10, speed, null), completedAtMillis = at
         )
+        val still = mapOf(CourtDirection.MIDDLE_RIGHT to 2)
+        for (at in 1..12) {
+            val average = at / 10f + 1f
+            save(MovementSpeedSummary(3, average, average, listOf(DirectionSpeed(CourtDirection.FRONT_LEFT, 3, average, average)), still), at.toLong())
+        }
+        save(null, 20)
+        save(MovementSpeedSummary(0, 0f, 0f, emptyList(), still), 21)
+        val recent = repository.recentCornerSpeeds(SmartWeights.SESSIONS)
+        assertEquals((12 downTo 3).map { it + 10 }, recent.map { (it.getValue(CourtDirection.FRONT_LEFT).averageMs * 10).roundToInt() })
+        assertEquals(CornerSpeed(2, 0.0), recent.first()[CourtDirection.MIDDLE_RIGHT], "a call without a move counts as slow")
     }
 
     @Test

@@ -101,11 +101,11 @@ FROM DrillHistory
 ORDER BY completedAtMillis DESC
 LIMIT 1;
 
--- Smart mode: the latest drills with at least one valid reaction.
-selectRecentReactionDrills:
+-- Smart mode: the latest drills with at least one measured move.
+selectRecentSpeedDrills:
 SELECT *
 FROM DrillHistory
-WHERE reactionValid > 0
+WHERE measuredMoves > 0
 ORDER BY completedAtMillis DESC
 LIMIT :count;
 

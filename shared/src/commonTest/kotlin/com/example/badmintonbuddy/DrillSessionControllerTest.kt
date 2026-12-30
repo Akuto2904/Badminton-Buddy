@@ -35,8 +35,9 @@ class DrillSessionControllerTest {
         var audio = true
         var sensorOn = false
         var motion: (Float, Long) -> Unit = { _, _ -> }
+        var speed: (Float) -> Unit = {}
         val savedExtras = mutableListOf<SessionExtras>()
-        var history: List<List<CornerReaction>> = emptyList()
+        var history: List<Map<CourtDirection, CornerSpeed>> = emptyList()
         var failOnPlay = false
         var prepareGate: CompletableDeferred<Unit>? = null
 
@@ -74,13 +75,14 @@ class DrillSessionControllerTest {
                 override fun start(onPulse: () -> Unit, onSpeed: (Float) -> Unit, onMotion: (Float, Long) -> Unit) {
                     sensorOn = true
                     motion = onMotion
+                    speed = onSpeed
                 }
                 override fun stop() { sensorOn = false }
             },
             background = this,
             settings = { options },
             saveDrill = { _, reps, extras -> saved += reps; savedExtras += extras },
-            recentReactions = { history },
+            recentSpeeds = { history },
             now = { scope.currentTime },
             random = Random(seed)
         )
@@ -99,7 +101,8 @@ class DrillSessionControllerTest {
             millis: Long,
             reactionMillis: Long,
             fakes: Boolean = false,
-            movesFor: Set<CourtDirection> = CourtDirection.ALL.toSet()
+            movesFor: Set<CourtDirection> = CourtDirection.ALL.toSet(),
+            speedTo: (CourtDirection) -> Float = { 2f }
         ) {
             var cueAt = -10_000L
             var shown = -1 to false
@@ -112,6 +115,7 @@ class DrillSessionControllerTest {
                 shown = now
                 val moving = scope.currentTime - cueAt in reactionMillis..reactionMillis + 300
                 motion(if (moving) 6f else 0.2f, scope.currentTime + CLOCK_OFFSET)
+                speed(session.currentDirection?.takeIf { moving }?.let(speedTo) ?: 0f)
             }
         }
 
@@ -482,9 +486,9 @@ class DrillSessionControllerTest {
     }
 
     @Test
-    fun smartModeUsesRecentReactions() = runTest {
+    fun smartModeUsesRecentSpeeds() = runTest {
         val slow = CourtDirection.BACK_LEFT
-        val session = CourtDirection.entries.map { CornerReaction(it, 2, if (it == slow) 1_200 else 400) }
+        val session = CourtDirection.entries.associateWith { CornerSpeed(2, if (it == slow) 1.0 else 3.0) }
         val h = Harness(this)
         h.history = List(4) { session }
         h.start(DrillConfig(targetReps = 600, intervalSeconds = 1f, smart = true))
@@ -499,22 +503,26 @@ class DrillSessionControllerTest {
     }
 
     @Test
-    fun smartModeFavoursACornerThePlayerNeverMovesForWithinTheSameDrill() = runTest {
-        // Dillon's phone test: the left corners and Middle-Right, moving only for the left ones.
+    fun smartModeFollowsTheSpeedsOfThisDrill() = runTest {
+        // Dillon's phone test: the left corners and Middle-Right.
         val left = setOf(CourtDirection.FRONT_LEFT, CourtDirection.MIDDLE_LEFT, CourtDirection.BACK_LEFT)
-        fun share(smart: Boolean, seed: Int): Double {
-            // Spoken calls, so every cue is on record.
+        val right = CourtDirection.MIDDLE_RIGHT
+        fun share(smart: Boolean, seed: Int, movesFor: Set<CourtDirection>, speedTo: (CourtDirection) -> Float = { 2f }): Double {
+            // Spoken calls, so every cue is on record. Smart mode goes by speed, which Bluetooth sound doesn't affect.
             val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES), seed = seed)
-            h.start(
-                DrillConfig(targetReps = 220, intervalSeconds = 2f, smart = smart, selectedDirections = left + CourtDirection.MIDDLE_RIGHT)
-            )
-            h.play(460_000, 400, movesFor = left)
-            assertEquals(220, h.calls.size)
-            return h.calls.drop(20).count { it.name == CuePhrases.spokenName(CourtDirection.MIDDLE_RIGHT) } / 200.0
+            h.bluetooth = true
+            // Earlier drills had it as the quickest corner.
+            h.history = List(10) { (left + right).associateWith { CornerSpeed(10, if (it == right) 4.0 else 2.0) } }
+            h.start(DrillConfig(targetReps = 240, intervalSeconds = 2f, smart = smart, selectedDirections = left + right))
+            h.play(500_000, 400, movesFor = movesFor, speedTo = speedTo)
+            assertEquals(240, h.calls.size)
+            return h.calls.drop(40).count { it.name == CuePhrases.spokenName(right) } / 200.0
         }
         for (seed in 1..3) {
-            assertTrue(share(smart = true, seed) in 0.36..0.52, "seed $seed: ${share(true, seed)}")
-            assertTrue(share(smart = false, seed) in 0.17..0.33, "seed $seed: ${share(false, seed)}")
+            assertTrue(share(true, seed, left) in 0.36..0.52, "never moved for it, seed $seed: ${share(true, seed, left)}")
+            val slowly = share(true, seed, left + right) { if (it == right) 0.8f else 2.4f }
+            assertTrue(slowly in 0.36..0.52, "moved slowly, seed $seed: $slowly")
+            assertTrue(share(false, seed, left) in 0.17..0.33, "Smart off, seed $seed")
         }
     }
 }

@@ -152,6 +152,7 @@ class MovementSpeedTest {
             val case = "every $interval ms, shaking until $stop ms after the next call, tremor $handTremor"
             assertEquals(left, speeds.summary().perDirection.map { it.direction }, case)
             assertTrue(speeds.summary().perDirection.all { it.moves == 10 }, case)
+            assertEquals(mapOf(CourtDirection.MIDDLE_RIGHT to 10), speeds.summary().still, case)
             assertTrue(reactions.summary()!!.perCorner.none { it.direction == CourtDirection.MIDDLE_RIGHT }, case)
         }
     }
@@ -187,6 +188,27 @@ class MovementSpeedTest {
             summary.perDirection.map { it.direction },
             "directions with only zero/below-threshold windows get no row"
         )
+    }
+
+    @Test
+    fun cuesWithoutAMoveAreCountedPerCorner() {
+        val tracker = MovementSpeedTracker()
+        repeat(3) {
+            tracker.onCue(CourtDirection.MIDDLE_RIGHT)
+            tracker.onSpeed(0.1f)
+        }
+        tracker.onCue(CourtDirection.FRONT_LEFT)
+        tracker.onSpeed(2f)
+        tracker.onSpeed(0f)
+        tracker.onCue(CourtDirection.BACK_LEFT) // no samples at all: can't tell
+        tracker.onCue(CourtDirection.BACK_RIGHT)
+        tracker.onSpeed(0f)
+        tracker.closeWindow(cutShort = true) // paused before there was time to move
+        val summary = tracker.summary()
+        assertEquals(mapOf(CourtDirection.MIDDLE_RIGHT to 3), summary.still)
+        assertEquals(1, summary.moves)
+        tracker.reset()
+        assertTrue(tracker.summary().still.isEmpty())
     }
 
     @Test

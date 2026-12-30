@@ -164,21 +164,6 @@ class ReactionTimeTest {
     }
 
     @Test
-    fun missesAreKeptPerCornerAndCountAsTheSlowestReaction() {
-        val rows = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 5, 412))
-        val missed = mapOf(CourtDirection.FRONT_LEFT to 1, corner to 6)
-        val stored = ReactionStats.encode(rows, missed)
-        assertEquals("FRONT_LEFT:5:412;FRONT_LEFT:missed:1;BACK_LEFT:missed:6", stored)
-        assertEquals(rows, ReactionStats.decode(stored))
-        assertEquals(missed, ReactionStats.decodeMissed(stored))
-        assertEquals(emptyMap(), ReactionStats.decodeMissed("NOWHERE:missed:2;BACK_LEFT:missed:0;BACK_LEFT:1:380;junk"))
-        assertEquals(
-            mapOf(CourtDirection.FRONT_LEFT to CornerReactionTotal(412, 6, 1), corner to CornerReactionTotal(1_500, 6, 1)),
-            ReactionStats.byCorner(listOf(ReactionStats.withMisses(rows, missed)))
-        )
-    }
-
-    @Test
     fun storedFormRoundTripsAndToleratesBadData() {
         val rows = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 5, 412), CornerReaction(corner, 1, 380))
         assertEquals("FRONT_LEFT:5:412;BACK_LEFT:1:380", ReactionStats.encode(rows))

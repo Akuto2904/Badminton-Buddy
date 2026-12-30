@@ -80,23 +80,23 @@ class DrillHistoryRepository private constructor(
                 measuredMoves = (speed?.moves ?: 0).toLong(),
                 averageSpeedMs = speed?.averageMs?.toDouble(),
                 topSpeedMs = speed?.topMs?.toDouble(),
-                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection) } ?: "",
+                directionSpeeds = speed?.let { SessionMetrics.encodeDirectionSpeeds(it.perDirection, it.still) } ?: "",
                 reactionMedianMs = reactions?.medianMs?.toLong(),
                 reactionBestMs = reactions?.bestMs?.toLong(),
                 reactionValid = reactions?.valid?.toLong(),
                 reactionAnticipated = reactions?.anticipated?.toLong(),
                 reactionMissed = reactions?.missed?.toLong(),
-                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner, it.missedPerCorner) },
+                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner) },
                 fakesShown = reactions?.fakesShown?.toLong(),
                 fakesFooled = reactions?.fakesFooled?.toLong()
             )
         }
     }
 
-    /** What Smart mode learns from: the latest [sessions] drills with reactions, newest first; see [ReactionStats.withMisses]. */
-    suspend fun recentCornerReactions(sessions: Int): List<List<CornerReaction>> = withContext(Dispatchers.Default) {
-        queries.selectRecentReactionDrills(sessions.toLong()).executeAsList().map {
-            ReactionStats.withMisses(ReactionStats.decode(it.directionReactions), ReactionStats.decodeMissed(it.directionReactions))
+    /** What Smart mode learns from: the latest [sessions] drills with measured moves, newest first. */
+    suspend fun recentCornerSpeeds(sessions: Int): List<Map<CourtDirection, CornerSpeed>> = withContext(Dispatchers.Default) {
+        queries.selectRecentSpeedDrills(sessions.toLong()).executeAsList().map {
+            CornerSpeed.of(SessionMetrics.decodeDirectionSpeeds(it.directionSpeeds), SessionMetrics.decodeStill(it.directionSpeeds))
         }
     }
 

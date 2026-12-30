@@ -2,10 +2,32 @@ package com.example.badmintonbuddy
 
 import kotlin.random.Random
 
-/** Turns recent reaction times into how often Smart mode sends the player to each corner. */
+/**
+ * How fast the player gets to a corner. Unlike the averages on screen, a cue they didn't move for counts as
+ * 0 m/s; otherwise a corner they never get to would look like one there is no data for.
+ */
+data class CornerSpeed(val cues: Int, val averageMs: Double) {
+    companion object {
+        fun of(rows: List<DirectionSpeed>, still: Map<CourtDirection, Int>): Map<CourtDirection, CornerSpeed> = combine(
+            rows.map { mapOf(it.direction to CornerSpeed(it.moves, it.averageMs.toDouble())) } +
+                still.map { (corner, cues) -> mapOf(corner to CornerSpeed(cues, 0.0)) }
+        )
+
+        /** The average over several drills, each counted once per cue. */
+        fun combine(drills: List<Map<CourtDirection, CornerSpeed>>): Map<CourtDirection, CornerSpeed> =
+            drills.flatMap { it.entries }.filter { it.value.cues > 0 }.groupBy({ it.key }, { it.value }).mapValues { (_, speeds) ->
+                val cues = speeds.sumOf { it.cues }
+                CornerSpeed(cues, speeds.sumOf { it.averageMs * it.cues } / cues)
+            }
+    }
+}
+
+/** Turns average speeds into how often Smart mode sends the player to each corner. */
 internal object SmartWeights {
-    /** How many of the latest sessions with reaction times are used. */
+    /** How many of the latest drills with measured speeds are used. */
     const val SESSIONS = 10
+    /** Smart mode has weights once every corner has been called this many times. */
+    const val MIN_CUES = 5
     /** A corner gets between half and twice the share it would have if all were equal. */
     const val MIN_FACTOR = 0.5
     const val MAX_FACTOR = 2.0
@@ -13,23 +35,35 @@ internal object SmartWeights {
     const val MAX_SHARE = 0.45
 
     /**
-     * Each corner's share of cues, in proportion to its median reaction time and within the limits above.
-     * Misses are in [reactions] as the slowest reaction (see [ReactionStats.withMisses]).
-     * Null (play evenly) until every corner of [pool] has enough of them, and with fewer than 3 corners,
+     * The speeds to go by: this drill's own once it has enough for every corner of [pool], so Smart mode
+     * follows how the player moves today. Until then earlier drills count as well.
+     */
+    fun speeds(
+        pool: List<CourtDirection>,
+        current: Map<CourtDirection, CornerSpeed>,
+        earlier: List<Map<CourtDirection, CornerSpeed>>
+    ): Map<CourtDirection, CornerSpeed> =
+        if (enough(pool, current)) current else CornerSpeed.combine(earlier + current)
+
+    private fun enough(pool: List<CourtDirection>, speeds: Map<CourtDirection, CornerSpeed>) =
+        pool.all { (speeds[it]?.cues ?: 0) >= MIN_CUES }
+
+    /**
+     * Each corner's share of cues: half the average speed means twice the share, within the limits above.
+     * Null (play evenly) until every corner of [pool] has enough cues, and with fewer than 3 corners,
      * where the no-repeat rule leaves nothing to choose.
      */
-    fun shares(pool: List<CourtDirection>, reactions: Map<CourtDirection, CornerReactionTotal>): Map<CourtDirection, Double>? {
-        if (pool.size < 3) return null
-        val medians = pool.associateWith { 
-            reactions[it]?.takeIf { total -> total.reactions >= ReactionRules.MIN_SMART_CUES }?.medianMs?.toDouble() ?: return null
-        }
+    fun shares(pool: List<CourtDirection>, speeds: Map<CourtDirection, CornerSpeed>): Map<CourtDirection, Double>? {
+        if (pool.size < 3 || !enough(pool, speeds)) return null
+        // Below the slowest speed that counts as a move there is no real difference (and 0 can't be divided by).
+        val slowness = pool.associateWith { 1.0 / speeds.getValue(it).averageMs.coerceAtLeast(MovementSpeedTracker.MIN_MOVE_SPEED_MS.toDouble()) }
         val even = 1.0 / pool.size
         val low = MIN_FACTOR * even
         val high = minOf(MAX_FACTOR * even, MAX_SHARE)
-        fun scaled(scale: Double) = medians.mapValues { (_, median) -> (median * scale).coerceIn(low, high) }
+        fun scaled(scale: Double) = slowness.mapValues { (_, value) -> (value * scale).coerceIn(low, high) }
         // Find the scale at which the limited shares add up to 1.
         var from = 0.0
-        var to = high / medians.values.min()
+        var to = high / slowness.values.min()
         repeat(60) {
             val middle = (from + to) / 2
             if (scaled(middle).values.sum() < 1.0) from = middle else to = middle
@@ -53,15 +87,15 @@ internal object SmartWeights {
     }
 }
 
-/** Random corners that favour the ones the player has been slow to react to. */
+/** Random corners that favour the ones the player gets to slowly. */
 internal class SmartCues(
     pool: List<CourtDirection>,
-    reactions: Map<CourtDirection, CornerReactionTotal>,
+    speeds: Map<CourtDirection, CornerSpeed>,
     fakesEnabled: Boolean,
     callShots: Boolean,
     random: Random
 ) : RandomCues(pool, fakesEnabled, callShots, random) {
-    private val weights = SmartWeights.shares(pool, reactions)?.let(SmartWeights::pickWeights)
+    private val weights = SmartWeights.shares(pool, speeds)?.let(SmartWeights::pickWeights)
 
     override fun pickCorner(previous: CourtDirection?): CourtDirection? {
         val weights = weights ?: return super.pickCorner(previous)
