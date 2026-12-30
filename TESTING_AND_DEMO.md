@@ -346,6 +346,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Rotate on each tab, and with a sub-screen open: you stay on the same page and nothing is lost. The tabs move to the side when the phone is sideways, except on Match, where the score fills the screen.
 - [ ] On a tablet or a large emulator, the tabs are down the side both ways up.
 - [ ] Start a drill, press the phone's home button and tap the drill's notification: the drill is on screen. Tap the daily reminder: Today opens. If a drill is running, the drill stays on screen.
+- [ ] Close the app, open it from the daily reminder, open a page, press the phone's home button, then tap the app's icon: the same page is still there.
 - [ ] Open a sub-screen on Learn, then have Android close the app (`adb shell am kill app.badmintonbuddy.android` with the app in the background) and reopen it from recent apps: the same page is on show, and the other tabs are where they were.
 - [ ] Text size 2×: Today, Train, Match, Learn and You are each on one line and not cut off, upright and sideways. Sideways, the tabs scroll if they don't all fit.
 - [ ] TalkBack: each tab is read with its name, that it is a tab and whether it is selected. On every tab, swiping goes from the title, through the links at the top, down the page and then to the tabs (sideways: the tabs first).

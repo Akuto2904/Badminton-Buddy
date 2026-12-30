@@ -81,11 +81,14 @@
         </provider>
         <!-- configChanges: rotation, window resizes and the phone turning dark (uiMode) are handled by
              Compose instead of recreating the activity, so Read Aloud, warm-up timers and video playback
-             keep running. Leaving a screen or backgrounding the app still stops them. -->
+             keep running. Leaving a screen or backgrounding the app still stops them.
+             singleTop: opened from a notification and later from its icon, the app would otherwise start a second
+             copy on older Android versions, back at Today. -->
         <activity
             android:name=".MainActivity"
             android:hardwareAccelerated="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
