@@ -256,21 +256,22 @@ private fun CornerSection(report: ProgressReport, onTrain: (CourtDirection) -> U
             return@SectionCard
         }
         val weakest = comparison.weakest
-        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison))
+        val naming = cornerNaming()
+        CornerBarChart(comparison.corners, weakest, ProgressText.cornerSummary(report.range, comparison, naming))
         ChartTable(
             header = listOf("Corner", "Average", "Moves", "Drills"),
             rows = comparison.corners.map {
-                listOf(it.direction.displayName, it.averageMs?.let(::speedText) ?: "–", "${it.moves}", "${it.sessions}")
+                listOf(naming.name(it.direction), it.averageMs?.let(::speedText) ?: "–", "${it.moves}", "${it.sessions}")
             },
             toggleKey = "corner-table"
         )
-        Text(ProgressText.cornerHint(comparison), style = MaterialTheme.typography.bodyMedium)
+        Text(ProgressText.cornerHint(comparison, naming), style = MaterialTheme.typography.bodyMedium)
         if (weakest != null) {
             Button(onClick = { onTrain(weakest) }, modifier = Modifier.fillMaxWidth()) {
-                Text("Train this corner (${weakest.displayName})")
+                Text("Train this corner (${naming.name(weakest)})")
             }
             Text(
-                "Starts a drill to all six corners with about 40% of cues to ${weakest.displayName}, at your usual pace.",
+                "Starts a drill to all six corners with about 40% of cues to ${naming.name(weakest)}, at your usual pace.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

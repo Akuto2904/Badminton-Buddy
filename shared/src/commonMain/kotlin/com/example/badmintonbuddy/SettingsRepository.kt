@@ -137,6 +137,9 @@ open class SettingsStore internal constructor(
         store.putBoolean(KEY_LOWER_MUSIC, valid.lowerMusic)
         store.putBoolean(KEY_DRILL_SCREEN_ON, valid.keepScreenOn)
         store.putBoolean(KEY_GROUP_MODE, valid.groupMode)
+        store.putBoolean(KEY_CALL_SHOTS, valid.callShots)
+        store.putString(KEY_HANDEDNESS, valid.handedness.name)
+        store.putString(KEY_CORNER_LABELS, valid.cornerLabels.name)
         _drillCues.value = valid
     }
 
@@ -149,7 +152,10 @@ open class SettingsStore internal constructor(
             splitStepLeadMillis = store.getString(KEY_SPLIT_STEP_LEAD)?.toLongOrNull() ?: defaults.splitStepLeadMillis,
             lowerMusic = store.getBoolean(KEY_LOWER_MUSIC) ?: defaults.lowerMusic,
             keepScreenOn = store.getBoolean(KEY_DRILL_SCREEN_ON) ?: defaults.keepScreenOn,
-            groupMode = store.getBoolean(KEY_GROUP_MODE) ?: defaults.groupMode
+            groupMode = store.getBoolean(KEY_GROUP_MODE) ?: defaults.groupMode,
+            callShots = store.getBoolean(KEY_CALL_SHOTS) ?: defaults.callShots,
+            handedness = Handedness.fromName(store.getString(KEY_HANDEDNESS)),
+            cornerLabels = CornerLabels.fromName(store.getString(KEY_CORNER_LABELS))
         ).validated()
     }
 
@@ -181,7 +187,10 @@ open class SettingsStore internal constructor(
         drillSplitStepLeadMillis = drillCues.value.splitStepLeadMillis,
         drillLowerMusic = drillCues.value.lowerMusic,
         drillKeepScreenOn = drillCues.value.keepScreenOn,
-        drillGroupMode = drillCues.value.groupMode
+        drillGroupMode = drillCues.value.groupMode,
+        drillCallShots = drillCues.value.callShots,
+        drillHandedness = drillCues.value.handedness.name,
+        drillCornerLabels = drillCues.value.cornerLabels.name
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
@@ -212,7 +221,10 @@ open class SettingsStore internal constructor(
             splitStepLeadMillis = settings.drillSplitStepLeadMillis ?: cues.splitStepLeadMillis,
             lowerMusic = settings.drillLowerMusic ?: cues.lowerMusic,
             keepScreenOn = settings.drillKeepScreenOn ?: cues.keepScreenOn,
-            groupMode = settings.drillGroupMode ?: cues.groupMode
+            groupMode = settings.drillGroupMode ?: cues.groupMode,
+            callShots = settings.drillCallShots ?: cues.callShots,
+            handedness = settings.drillHandedness?.let(Handedness::fromName) ?: cues.handedness,
+            cornerLabels = settings.drillCornerLabels?.let(CornerLabels::fromName) ?: cues.cornerLabels
         )
         if (restoredCues != cues) setDrillCues(restoredCues)
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
@@ -419,6 +431,9 @@ open class SettingsStore internal constructor(
         private const val KEY_LOWER_MUSIC = "drill_lower_music"
         private const val KEY_DRILL_SCREEN_ON = "drill_keep_screen_on"
         private const val KEY_GROUP_MODE = "drill_group_mode"
+        private const val KEY_CALL_SHOTS = "drill_call_shots"
+        private const val KEY_HANDEDNESS = "handedness"
+        private const val KEY_CORNER_LABELS = "corner_labels"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

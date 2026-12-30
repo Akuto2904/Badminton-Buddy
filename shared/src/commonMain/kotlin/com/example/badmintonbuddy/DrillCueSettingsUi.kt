@@ -47,7 +47,7 @@ internal fun DrillCueSettingsSection() {
     PlatformDrillBackground.unavailableMessage?.let { Hint(it) }
     if (supported) {
         CueStyleChips(cues.cueStyle)
-        if (cues.cueStyle == CueStyle.NUMBERS) CornerNumbersDiagram()
+        if (cues.cueStyle == CueStyle.NUMBERS) CornerNumbersDiagram(cues.naming)
         if (cues.cueStyle.spoken) {
             CueSwitch("Left/right ear", "With headphones, left-side corners play in the left ear and right-side corners in the right. Not used in group mode.", cues.earPanning) { on ->
                 change { it.copy(earPanning = on) }
@@ -58,6 +58,8 @@ internal fun DrillCueSettingsSection() {
         }
         SplitStepOptions(cues)
     }
+    CallShotsSwitch(cues)
+    CornerLabelOptions(cues)
     GroupModeSwitch(cues)
     CueSwitch(
         "Keep screen on during drills",
@@ -83,16 +85,17 @@ internal fun DrillCallsCard(config: DrillConfig, notice: String?, onDismissNotic
                     Warning(it)
                     TextButton(onClick = onDismissNotice) { Text("OK") }
                 }
-                val warning = remember(config, cues.cueStyle, clipsVersion) {
-                    callPaceWarning(config, cues.cueStyle, PlatformDrillSounds::clipMillis)
+                val warning = remember(config, cues, clipsVersion) {
+                    callPaceWarning(config, cues, PlatformDrillSounds::clipMillis)
                 }
                 if (audioEnabled) warning?.let { Warning(it) }
                 SplitStepOptions(cues)
             }
+            CallShotsSwitch(cues)
             GroupModeSwitch(cues)
             if (PlatformDrillSounds.spokenSupported) {
                 NotificationHint()
-                Hint("The drill keeps running with the screen off. Corner numbers, ear and music options are in Settings.")
+                Hint("The drill keeps running with the screen off. Corner numbers and labels, ear and music options are in Settings.")
             }
         }
     }
@@ -145,6 +148,53 @@ private fun SplitStepOptions(cues: DrillCueSettings) {
 }
 
 @Composable
+private fun CallShotsSwitch(cues: DrillCueSettings) {
+    CueSwitch(
+        "Call shots",
+        "Adds a shot to each corner, such as “Rear left, smash”. Patterns use the shot set on each step; random drills pick one that suits the corner.",
+        cues.callShots
+    ) { on -> change { it.copy(callShots = on) } }
+}
+
+/** Playing hand, and whether corners are named by side of the court or by stroke side. */
+@Composable
+private fun CornerLabelOptions(cues: DrillCueSettings) {
+    Text("Playing hand", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Handedness.entries.forEach { hand ->
+            FilterChip(
+                selected = cues.handedness == hand,
+                onClick = { change { it.copy(handedness = hand) } },
+                label = { Text(hand.label) }
+            )
+        }
+    }
+    Text("Corner labels", style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CornerLabels.entries.forEach { labels ->
+            FilterChip(
+                selected = cues.cornerLabels == labels,
+                onClick = { change { it.copy(cornerLabels = labels) } },
+                label = { Text(labels.label) }
+            )
+        }
+    }
+    if (cues.cornerLabels == CornerLabels.FOREHAND_BACKHAND) {
+        Hint(
+            "Your forehand side is the ${if (cues.handedness == Handedness.RIGHT) "right" else "left"} of the court. " +
+                "The CSV export keeps Left and Right."
+        )
+    }
+}
+
+/** Corner names with the player's label and handedness settings. */
+@Composable
+internal fun cornerNaming(): CornerNaming {
+    val cues by SettingsRepository.drillCues.collectAsState()
+    return cues.naming
+}
+
+@Composable
 private fun GroupModeSwitch(cues: DrillCueSettings) {
     CueSwitch("Group mode", "For a phone on a stand or a speaker: a bigger arrow and call, with the movement sensor and speed figures off.", cues.groupMode) { on ->
         change { it.copy(groupMode = on) }
@@ -154,9 +204,9 @@ private fun GroupModeSwitch(cues: DrillCueSettings) {
 
 /** Which number is which corner, laid out like the court. Read by TalkBack as one sentence. */
 @Composable
-private fun CornerNumbersDiagram() {
+private fun CornerNumbersDiagram(naming: CornerNaming) {
     val description = "Corner numbers: " + CourtDirection.entries.joinToString(", ") {
-        "${CuePhrases.number(it)} ${CuePhrases.spokenName(it).lowercase()}"
+        "${CuePhrases.number(it)} ${CuePhrases.spokenName(it, naming).lowercase()}"
     }
     Column(
         modifier = Modifier.widthIn(max = 260.dp).fillMaxWidth().clearAndSetSemantics { contentDescription = description },
@@ -180,7 +230,7 @@ private fun CornerNumbersDiagram() {
                     ) {
                         Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("${CuePhrases.number(corner)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text(CuePhrases.spokenName(corner), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                            Text(CuePhrases.spokenName(corner, naming), style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
                         }
                     }
                 }

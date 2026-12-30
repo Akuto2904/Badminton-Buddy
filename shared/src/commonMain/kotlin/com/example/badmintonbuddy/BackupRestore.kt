@@ -3,7 +3,7 @@ package com.example.badmintonbuddy
 enum class RestoreMode { MERGE, REPLACE }
 
 /**
- * Exactly what a restore writes. With [wipeFirst] every history/match/preset/bookmark row is deleted
+ * Exactly what a restore writes. With [wipeFirst] every history/match/preset/pattern/bookmark row is deleted
  * (inside the same transaction) before the rows below are inserted; [clips] are the backup clip ids
  * to move into the clip store. [settings] is null when settings are left alone.
  */
@@ -14,9 +14,10 @@ data class RestorePlan(
     val presets: List<BackupPreset>,
     val bookmarks: List<BackupBookmark>,
     val clips: List<BackupClip>,
-    val settings: BackupSettings?
+    val settings: BackupSettings?,
+    val patterns: List<BackupPattern> = emptyList()
 ) {
-    val rowCount get() = drills.size + matches.size + presets.size + bookmarks.size
+    val rowCount get() = drills.size + matches.size + presets.size + bookmarks.size + patterns.size
 }
 
 /**
@@ -25,6 +26,7 @@ data class RestorePlan(
  * - matches: same creation time + the four player names (trimmed, case-insensitive) = already here;
  * - presets: same name and same drill settings = already here; same name but different settings is
  *   kept under a new name, e.g. "Speed drill (2)";
+ * - patterns: like presets (same name and steps = already here); rows this app can't play are left out;
  * - bookmarks: by section ID; clips: by clip ID.
  * Settings change only when [restoreSettings] is true. Replace restores everything in the backup.
  */
@@ -43,7 +45,8 @@ object BackupMerge {
             presets = renameClashes(emptyList(), backup.data.presets),
             bookmarks = backup.data.bookmarks.distinctBy { it.sectionId },
             clips = backup.clips,
-            settings = backup.settings
+            settings = backup.settings,
+            patterns = newPatterns(emptyList(), backup.data.patterns)
         )
         RestoreMode.MERGE -> {
             val drillKeys = current.drills.mapTo(HashSet(), ::drillKey)
@@ -56,7 +59,8 @@ object BackupMerge {
                 presets = renameClashes(current.presets, backup.data.presets),
                 bookmarks = backup.data.bookmarks.filter { bookmarkIds.add(it.sectionId) },
                 clips = backup.clips.filter { it.id !in currentClipIds },
-                settings = if (restoreSettings) backup.settings else null
+                settings = if (restoreSettings) backup.settings else null,
+                patterns = newPatterns(current.patterns, backup.data.patterns)
             )
         }
     }
@@ -65,6 +69,23 @@ object BackupMerge {
 
     internal fun matchKey(m: BackupMatch) =
         listOf(m.createdAtMillis.toString()) + listOf(m.nameA1, m.nameA2, m.nameB1, m.nameB2).map { it.trim().lowercase() }
+
+    /** Patterns to add on top of [existing], with clashing names and ids changed. Nothing here is overwritten. */
+    internal fun newPatterns(existing: List<BackupPattern>, incoming: List<BackupPattern>): List<BackupPattern> {
+        val all = existing.toMutableList()
+        val added = mutableListOf<BackupPattern>()
+        for (pattern in incoming) {
+            if (PatternRules.fromStored(pattern.id, pattern.name, pattern.description, pattern.steps, pattern.version) == null) continue
+            if (all.any { it.steps == pattern.steps && it.description == pattern.description && (it.name == pattern.name || isRenamedCopy(it.name, pattern.name)) }) continue
+            val new = pattern.copy(
+                id = if (all.any { it.id == pattern.id }) PatternRules.newId() else pattern.id,
+                name = PatternRules.uniqueName(pattern.name, all.map { it.name })
+            )
+            all += new
+            added += new
+        }
+        return added
+    }
 
     /** Presets to add on top of [existing]: identical ones are skipped, name clashes renamed "Name (2)". */
     internal fun renameClashes(existing: List<BackupPreset>, incoming: List<BackupPreset>): List<BackupPreset> {

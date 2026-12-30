@@ -25,8 +25,9 @@ object AutoBackupFormat {
      * Version of [AutoBackupSnapshot]. A snapshot with a higher version is never imported; older ones
      * always are (missing fields take their defaults).
      * 1: first version. 2: matches carry `editedAtMillis`. 3: settings carry the drill call settings.
+     * 4: drill patterns, and settings carry shot calls, handedness and corner labels.
      */
-    const val FORMAT_VERSION = 3
+    const val FORMAT_VERSION = 4
 
     const val DIR = "auto_backup"
     const val SNAPSHOT = "snapshot.json"
@@ -82,7 +83,7 @@ object AutoBackupFormat {
 
     /**
      * "Welcome back: restored 42 drills and 7 matches from your Google backup. …". Zero counts are
-     * left out; with no drills or matches it names presets/bookmarks, and with nothing at all
+     * left out; with no drills or matches it names presets/patterns/bookmarks, and with nothing at all
      * (only the profile came back) it says "your profile and settings".
      */
     fun welcomeBackMessage(counts: BackupCounts): String {
@@ -93,9 +94,11 @@ object AutoBackupFormat {
         )
         val saved = listOfNotNull(
             counts.presets.takeIf { it > 0 }?.let { count(it, "preset", "presets") },
+            counts.patterns.takeIf { it > 0 }?.let { count(it, "pattern", "patterns") },
             counts.bookmarks.takeIf { it > 0 }?.let { count(it, "bookmark", "bookmarks") }
         )
-        val what = history.ifEmpty { saved }.ifEmpty { listOf("your profile and settings") }.joinToString(" and ")
+        val parts = history.ifEmpty { saved }.ifEmpty { listOf("your profile and settings") }
+        val what = if (parts.size > 2) parts.dropLast(1).joinToString(", ") + " and " + parts.last() else parts.joinToString(" and ")
         return "Welcome back: restored $what from your Google backup. " +
             "Form videos aren't included in automatic backups."
     }
@@ -116,7 +119,7 @@ data class AutoBackupSnapshot(
     /** Nothing worth restoring: no rows and onboarding never finished (e.g. right after a reset). */
     val isEmpty: Boolean
         get() = !onboarded && data.drills.isEmpty() && data.matches.isEmpty() &&
-            data.presets.isEmpty() && data.bookmarks.isEmpty()
+            data.presets.isEmpty() && data.bookmarks.isEmpty() && data.patterns.isEmpty()
 }
 
 sealed interface SnapshotCheck {

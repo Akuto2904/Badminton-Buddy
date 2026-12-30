@@ -24,7 +24,7 @@ Alternative: `Train footwork, keep score hands-free and learn technique. No acco
 ## Full description (under 4,000 characters)
 
 ```
-Badminton Buddy is a training partner for badminton players: footwork drills that call the corners for you, a scoreboard you can run by voice, technique videos and guides, and a record of how you're improving. There's no account and no analytics, and your training data stays on your phone and in your own Google backup.
+Badminton Buddy is a training partner for badminton players: footwork drills that call the corners for you, a scoreboard you can run by voice, technique videos and guides, and a record of how you're improving. There's no account, and your training data stays on your phone and in your own Google backup.
 
 FOOTWORK DRILLS
 • Six-corner shadow drills by reps, time or continuous, with sets, rests, random timing and fake cues
@@ -64,7 +64,7 @@ MORE
 • Dark mode, high contrast, adjustable text size and TalkBack support
 
 PRIVATE BY DESIGN
-• No sign-up, no analytics, and we never receive your data
+• No sign-up, and we never receive your data
 • Your history is backed up by your phone's Google backup and comes back on a new phone automatically
 • Export form videos to a password-protected file, or your history to a spreadsheet (CSV)
 

@@ -34,7 +34,8 @@ private const val TAG = "DrillSounds"
 /**
  * Drill sounds on Android. Text-to-speech starts with an unpredictable delay, so it is never used live:
  * every phrase is rendered once to a WAV file, trimmed of silence, and played from memory by a
- * [SoundPool]. Clips are cached in `cacheDir/spoken_cues/<voice key>/`.
+ * [SoundPool]. Clips are cached in `cacheDir/spoken_cues/<voice key>/`, with the optional packs of
+ * [CuePack] next to it in `<voice key>.<pack>/`.
  *
  * All state here is touched only on the main thread; file work happens on [Dispatchers.IO].
  */
@@ -46,6 +47,7 @@ actual object PlatformDrillSounds : DrillSounds {
 
     private class Clips(
         val key: String,
+        val packs: Set<CuePack>,
         val pool: SoundPool,
         val ids: Map<String, Int>,
         val millis: Map<String, Long>
@@ -64,6 +66,7 @@ actual object PlatformDrillSounds : DrillSounds {
     private var clips: Clips? = null
     private var currentStream = 0
     private var refreshing: Deferred<Boolean>? = null
+    private var refreshingPacks: Set<CuePack> = emptySet()
     private var tickPool: SoundPool? = null
     private var tickId = 0
     private var tickReady = false
@@ -72,16 +75,26 @@ actual object PlatformDrillSounds : DrillSounds {
     override val clipsVersion: StateFlow<Int> = _clipsVersion.asStateFlow()
     override val spokenSupported: Boolean = true
 
-    override suspend fun prepare(): Boolean = withContext(Dispatchers.Main.immediate) {
+    private fun loaded(packs: Set<CuePack>) = clips?.packs?.containsAll(packs) == true
+
+    override suspend fun prepare(packs: Set<CuePack>): Boolean = withContext(Dispatchers.Main.immediate) {
         // The last voice's clips load in a moment; the voice itself is checked when a screen refreshes.
-        clips != null || loadLastUsed() || refresh()
+        loaded(packs) || loadLastUsed(packs) || refresh(packs)
     }
 
-    override suspend fun refresh(): Boolean = withContext(Dispatchers.Main.immediate) {
+    override suspend fun refresh(packs: Set<CuePack>): Boolean = withContext(Dispatchers.Main.immediate) {
+        // A render that is already running may be for fewer packs; let it finish, then add the rest.
+        while (true) {
+            val running = refreshing?.takeIf { it.isActive } ?: break
+            val covered = refreshingPacks.containsAll(packs)
+            val result = running.await()
+            if (covered) return@withContext result
+        }
+        refreshingPacks = packs
         // Runs in this object's own scope, so a caller that stops waiting doesn't abandon the render.
-        val job = refreshing?.takeIf { it.isActive } ?: scope.async {
+        val job = scope.async {
             try {
-                renderAndLoad()
+                renderAndLoad(packs)
             } catch (e: Exception) {
                 Log.w(TAG, "Unable to prepare spoken calls", e)
                 false
@@ -90,11 +103,11 @@ actual object PlatformDrillSounds : DrillSounds {
         job.await()
     }
 
-    private suspend fun loadLastUsed(): Boolean {
+    private suspend fun loadLastUsed(packs: Set<CuePack>): Boolean {
         val app = context ?: return false
         val key = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_VOICE, null) ?: return false
         return try {
-            load(File(cacheRoot(app), key), key)
+            load(cacheRoot(app), key, packs)
         } catch (e: Exception) {
             Log.w(TAG, "Cached calls couldn't be loaded", e)
             false
@@ -103,21 +116,25 @@ actual object PlatformDrillSounds : DrillSounds {
 
     private fun cacheRoot(app: Context) = File(app.cacheDir, "spoken_cues")
 
+    /** The core clips keep the folder earlier builds used, so an update doesn't render them again. */
+    private fun packDir(root: File, key: String, pack: CuePack) =
+        File(root, if (pack == CuePack.CORE) key else "$key.${pack.name.lowercase()}")
+
     // --- Rendering ---
 
-    private suspend fun renderAndLoad(): Boolean {
+    private suspend fun renderAndLoad(packs: Set<CuePack>): Boolean {
         val app = context ?: return false
         val ready = CompletableDeferred<Int>()
         val engine = TextToSpeech(app) { status -> ready.complete(status) }
         try {
             if (withTimeoutOrNull(8_000L) { ready.await() } != TextToSpeech.SUCCESS) return false
             val key = withContext(Dispatchers.IO) { selectVoice(app, engine) } ?: return false
-            if (clips?.key == key) return true
-            val dir = File(cacheRoot(app), key)
-            if (load(dir, key) || (render(engine, dir) && load(dir, key))) {
+            if (clips?.key == key && loaded(packs)) return true
+            val root = cacheRoot(app)
+            if (load(root, key, packs) || (renderMissing(engine, root, key, packs) && load(root, key, packs))) {
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LAST_VOICE, key).apply()
                 withContext(Dispatchers.IO) {
-                    cacheRoot(app).listFiles()?.filter { it.name != key }?.forEach { it.deleteRecursively() }
+                    cacheRoot(app).listFiles()?.filter { it.name.substringBefore('.') != key }?.forEach { it.deleteRecursively() }
                 }
                 return true
             }
@@ -149,8 +166,14 @@ actual object PlatformDrillSounds : DrillSounds {
         return UUID.nameUUIDFromBytes(description.toByteArray()).toString()
     }
 
-    /** Renders every phrase into [dir]. The folder only appears once it is complete. */
-    private suspend fun render(engine: TextToSpeech, dir: File): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun renderMissing(engine: TextToSpeech, root: File, key: String, packs: Set<CuePack>): Boolean =
+        packs.sorted().all { pack ->
+            val dir = packDir(root, key, pack)
+            withContext(Dispatchers.IO) { readIndex(dir, pack) } != null || render(engine, dir, pack.phrases)
+        }
+
+    /** Renders [phrases] into [dir]. The folder only appears once it is complete. */
+    private suspend fun render(engine: TextToSpeech, dir: File, phrases: List<CuePhrase>): Boolean = withContext(Dispatchers.IO) {
         val pending = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             private fun finish(id: String?, ok: Boolean) { id?.let { pending[it] }?.complete(ok) }
@@ -167,7 +190,7 @@ actual object PlatformDrillSounds : DrillSounds {
         if (!staging.mkdirs()) return@withContext false
         try {
             val index = StringBuilder()
-            for (phrase in CuePhrases.ALL) {
+            for (phrase in phrases) {
                 val file = File(staging, "${phrase.id}.wav")
                 val done = CompletableDeferred<Boolean>().also { pending[phrase.id] = it }
                 if (engine.synthesizeToFile(phrase.text, null, file, phrase.id) != TextToSpeech.SUCCESS) return@withContext false
@@ -187,20 +210,27 @@ actual object PlatformDrillSounds : DrillSounds {
         }
     }
 
-    /** Loads a complete folder into a new pool and swaps it in. False if anything is missing. */
-    private suspend fun load(dir: File, key: String): Boolean {
+    /** Clip lengths of a complete pack folder, or null if anything is missing. */
+    private fun readIndex(dir: File, pack: CuePack): Map<String, Long>? {
+        val index = File(dir, INDEX).takeIf { it.isFile }?.readLines().orEmpty()
+            .mapNotNull { line -> line.substringAfter('=').toLongOrNull()?.let { line.substringBefore('=') to it } }
+            .toMap()
+        return index.takeIf { pack.phrases.all { p -> p.id in index && File(dir, "${p.id}.wav").isFile } }
+    }
+
+    /** Loads complete pack folders into one new pool and swaps it in. False if anything is missing. */
+    private suspend fun load(root: File, key: String, packs: Set<CuePack>): Boolean {
         val millis = withContext(Dispatchers.IO) {
-            val index = File(dir, INDEX).takeIf { it.isFile }?.readLines().orEmpty()
-                .mapNotNull { line -> line.substringAfter('=').toLongOrNull()?.let { line.substringBefore('=') to it } }
-                .toMap()
-            index.takeIf { CuePhrases.ALL.all { p -> p.id in index && File(dir, "${p.id}.wav").isFile } }
+            packs.fold(emptyMap<String, Long>() as Map<String, Long>?) { all, pack ->
+                all?.let { readIndex(packDir(root, key, pack), pack)?.plus(it) }
+            }
         } ?: return false
 
         val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build()
         // Load results are posted to this (main) thread, so they can't arrive before the ids are known.
         val results = HashMap<Int, CompletableDeferred<Boolean>>()
         pool.setOnLoadCompleteListener { _, id, status -> results[id]?.complete(status == 0) }
-        val ids = CuePhrases.ALL.associate { phrase ->
+        val ids = packs.flatMap { pack -> pack.phrases.map { packDir(root, key, pack) to it } }.associate { (dir, phrase) ->
             val id = pool.load(File(dir, "${phrase.id}.wav").path, 1)
             results[id] = CompletableDeferred()
             phrase.id to id
@@ -218,7 +248,7 @@ actual object PlatformDrillSounds : DrillSounds {
         // A call from the old set may still be playing.
         clips?.let { old -> main.postDelayed({ old.pool.release() }, OLD_POOL_RELEASE_MILLIS) }
         currentStream = 0
-        clips = Clips(key, pool, ids, millis)
+        clips = Clips(key, packs, pool, ids, millis)
         _clipsVersion.value++
         return true
     }

@@ -187,6 +187,7 @@ private fun ChartLegend(series: List<ChartSeries>, colors: List<Color>) {
 @Composable
 fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val naming = cornerNaming()
     val maxValue = corners.mapNotNull { it.averageMs }.maxOrNull() ?: 1f
     Column(
         modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary },
@@ -196,7 +197,7 @@ fun CornerBarChart(corners: List<CornerStat>, weakest: CourtDirection?, summary:
             val isWeakest = corner.direction == weakest
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    corner.direction.displayName,
+                    naming.name(corner.direction),
                     Modifier.width(104.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal

@@ -39,8 +39,8 @@ class DrillSessionControllerTest {
 
         override val spokenSupported = true
         override val clipsVersion: StateFlow<Int> = MutableStateFlow(0)
-        override suspend fun prepare(): Boolean { prepareGate?.await(); return canSpeak }
-        override suspend fun refresh() = prepare()
+        override suspend fun prepare(packs: Set<CuePack>): Boolean { prepareGate?.await(); return canSpeak }
+        override suspend fun refresh(packs: Set<CuePack>) = prepare(packs)
         override fun prepareTick() = Unit
         override fun clipMillis(phrase: CuePhrase): Long? = if (canSpeak) CLIP else null
         override fun play(phrase: CuePhrase, left: Float, right: Float, lowerMusic: Boolean): Boolean {
@@ -311,16 +311,69 @@ class DrillSessionControllerTest {
     @Test
     fun setupWarnsWhenCallsDoNotFitThePace() {
         val fast = DrillConfig(intervalSeconds = 0.6f)
-        val warning = callPaceWarning(fast, CueStyle.CORNER_NAMES) { 700L }
+        val warning = callPaceWarning(fast, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)) { 700L }
         assertEquals("Calls will be cut off at this pace. Try Numbers, or slow the pace to 0.9 s or more.", warning)
-        assertNull(callPaceWarning(fast, CueStyle.NUMBERS) { 400L })
-        assertNull(callPaceWarning(fast, CueStyle.BEEP) { 700L })
-        assertNull(callPaceWarning(fast, CueStyle.CORNER_NAMES) { null }, "not rendered yet")
+        assertNull(callPaceWarning(fast, DrillCueSettings(cueStyle = CueStyle.NUMBERS)) { 400L })
+        assertNull(callPaceWarning(fast, DrillCueSettings(cueStyle = CueStyle.BEEP)) { 700L })
+        assertNull(callPaceWarning(fast, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)) { null }, "not rendered yet")
         val onlyShort = fast.copy(selectedDirections = setOf(CourtDirection.FRONT_LEFT))
         assertNull(
-            callPaceWarning(onlyShort, CueStyle.CORNER_NAMES) { if (it.text == "Front left") 400L else 900L },
+            callPaceWarning(onlyShort, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)) { if (it.text == "Front left") 400L else 900L },
             "only the selected corners count"
         )
-        assertTrue(callPaceWarning(fast.copy(fakeCuesEnabled = true), CueStyle.NUMBERS) { 400L }!!.contains("fake cues"))
+        assertTrue(callPaceWarning(fast.copy(fakeCuesEnabled = true), DrillCueSettings(cueStyle = CueStyle.NUMBERS)) { 400L }!!.contains("fake cues"))
+    }
+
+    private val smashAndNet = DrillPattern(
+        "user-1", "Mine", steps = listOf(
+            PatternStep(CourtDirection.BACK_LEFT, ShotType.SMASH), PatternStep(CourtDirection.FRONT_RIGHT, ShotType.KILL),
+            PatternStep(CourtDirection.MIDDLE_LEFT)
+        )
+    )
+
+    @Test
+    fun aPatternPlaysInOrderWithShotsAndRestartsEachSet() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES, callShots = true))
+        h.start(DrillConfig(targetReps = 4, totalSets = 2, intervalSeconds = 2f, fakeCuesEnabled = true, pattern = smashAndNet))
+        h.advance(100_000)
+        val set = listOf("Rear left, smash", "Front right, kill", "Middle left", "Rear left, smash")
+        val calls = h.sounds.map { it.name }.filter { name -> set.any { it == name } }
+        assertEquals(set + set, calls, "in order, looping, no fakes, from the top in set 2")
+        assertEquals(listOf(8), h.saved)
+        assertNull(h.session.currentShot)
+    }
+
+    @Test
+    fun aPausedPatternCarriesOnWithTheNextStep() = runTest {
+        val h = Harness(this)
+        h.start(DrillConfig(targetReps = 6, intervalSeconds = 2f, pattern = smashAndNet))
+        h.advance(1_000)
+        assertEquals(CourtDirection.BACK_LEFT, h.session.currentDirection)
+        assertNull(h.session.currentShot, "shots are off by default")
+        h.controller.togglePause()
+        h.controller.togglePause()
+        h.advance(900)
+        assertEquals(CourtDirection.FRONT_RIGHT, h.session.currentDirection)
+    }
+
+    @Test
+    fun callingShotsKeepsThePace() = runTest {
+        val h = Harness(this, DrillCueSettings(callShots = true))
+        h.start(reps3)
+        h.advance(900)
+        assertTrue(h.session.currentShot in ShotType.forCorner(h.session.currentDirection!!))
+        h.advance(20_000)
+        assertEquals(listOf(800L, 2_800L, 4_800L, 6_800L), h.named("beep").map { it.at })
+    }
+
+    @Test
+    fun thePaceWarningCountsShotsAndPatterns() {
+        val shots = DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES, callShots = true)
+        val config = DrillConfig(intervalSeconds = 1f)
+        val lengths = { p: CuePhrase -> if (',' in p.text) 1_200L else 500L }
+        assertNotNull(callPaceWarning(config, shots, lengths))
+        assertNull(callPaceWarning(config, shots.copy(callShots = false), lengths))
+        val noShots = smashAndNet.copy(steps = listOf(PatternStep(CourtDirection.BACK_LEFT)))
+        assertNull(callPaceWarning(config.copy(pattern = noShots, fakeCuesEnabled = true), shots, lengths), "only the pattern's calls count")
     }
 }

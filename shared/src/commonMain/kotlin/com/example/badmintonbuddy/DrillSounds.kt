@@ -13,11 +13,11 @@ interface DrillSounds {
     /** Goes up whenever a set of clips is loaded, so clip lengths shown on screen are read again. */
     val clipsVersion: StateFlow<Int>
 
-    /** Makes the spoken clips playable, rendering them if needed. False if that isn't possible. */
-    suspend fun prepare(): Boolean
+    /** Makes the clips of [packs] playable, rendering them if needed. False if that isn't possible. */
+    suspend fun prepare(packs: Set<CuePack> = setOf(CuePack.CORE)): Boolean
 
     /** Like [prepare], but also renders again if the phone's voice or language has changed. */
-    suspend fun refresh(): Boolean
+    suspend fun refresh(packs: Set<CuePack> = setOf(CuePack.CORE)): Boolean
 
     /** Loads the split-step tick. */
     fun prepareTick()
@@ -61,7 +61,7 @@ class DrillCues internal constructor(
     suspend fun preload() {
         if (!audioEnabled()) return
         if (settings().splitStepEnabled) sounds.prepareTick()
-        if (settings().cueStyle.spoken && !sounds.refresh()) reportFailureOnce()
+        if (settings().cueStyle.spoken && !sounds.refresh(CuePhrases.packsFor(settings()))) reportFailureOnce()
     }
 
     /** Call before a set. Returns true if calls will be spoken. */
@@ -72,23 +72,28 @@ class DrillCues internal constructor(
         if (!settings().cueStyle.spoken) return false
         spoken = withTimeoutOrNull(PREPARE_TIMEOUT_MILLIS) { sounds.prepare() } ?: false
         if (!spoken) reportFailureOnce()
+        // Shot and forehand/backhand calls are extras: without them the drill still calls plain corners.
+        val packs = CuePhrases.packsFor(settings())
+        if (spoken && packs.size > 1) withTimeoutOrNull(EXTRA_PACKS_TIMEOUT_MILLIS) { sounds.prepare(packs) }
         return spoken
     }
 
-    private fun phrase(direction: CourtDirection): CuePhrase? =
-        if (spoken) CuePhrases.corner(direction, settings().cueStyle) else null
+    /** The best call whose clip is loaded, or null when this drill only beeps. */
+    private fun phrase(direction: CourtDirection, shot: ShotType?): CuePhrase? =
+        if (spoken) CuePhrases.calls(direction, shot, settings()).firstOrNull { sounds.clipMillis(it) != null } else null
 
-    /** Clip length for a corner in this drill; 0 when it only beeps. */
-    fun callMillis(direction: CourtDirection): Long = phrase(direction)?.let(sounds::clipMillis) ?: 0L
+    /** Clip length for a call in this drill; 0 when it only beeps. */
+    fun callMillis(direction: CourtDirection, shot: ShotType? = null): Long =
+        phrase(direction, shot)?.let(sounds::clipMillis) ?: 0L
 
-    fun call(direction: CourtDirection) {
+    fun call(direction: CourtDirection, shot: ShotType? = null) {
         if (!audioEnabled()) return
         val options = settings()
         // A group shares one speaker, where a single-sided call could be lost.
         val pan = options.earPanning && !options.groupMode
         val left = if (pan && direction.col == 1) 0f else 1f
         val right = if (pan && direction.col == 0) 0f else 1f
-        val phrase = phrase(direction)
+        val phrase = phrase(direction, shot)
         if (phrase == null || !sounds.play(phrase, left, right, options.lowerMusic)) sounds.beep()
     }
 
@@ -109,6 +114,8 @@ class DrillCues internal constructor(
     companion object {
         /** The first render can take a few seconds; after this the drill starts with beeps. */
         const val PREPARE_TIMEOUT_MILLIS = 12_000L
+        /** Extra wait for shot or forehand/backhand clips that weren't ready ahead of the drill. */
+        const val EXTRA_PACKS_TIMEOUT_MILLIS = 6_000L
     }
 }
 
@@ -118,18 +125,24 @@ class DrillCues internal constructor(
  */
 internal fun callPaceWarning(
     config: DrillConfig,
-    style: CueStyle,
+    settings: DrillCueSettings,
     clipMillis: (CuePhrase) -> Long?
 ): String? {
-    val longest = config.selectedDirections
-        .mapNotNull { CuePhrases.corner(it, style) }
-        .mapNotNull(clipMillis)
+    val longest = possibleCalls(config, settings.callShots)
+        .mapNotNull { (corner, shot) -> CuePhrases.calls(corner, shot, settings).firstNotNullOfOrNull(clipMillis) }
         .maxOrNull() ?: return null
     val fake = DrillTiming.longestFakeMillis(config)
     val interval = DrillTiming.movementIntervalMillis(config.intervalSeconds, false, 0f, 0L)
     if (DrillTiming.callFits(longest, interval, fake)) return null
     val pace = formatIntervalSeconds(DrillTiming.fastestPaceSeconds(longest, fake).toDouble())
     val because = if (fake != null) " with fake cues on" else ""
-    val advice = if (style == CueStyle.CORNER_NAMES) "Try Numbers, or slow" else "Slow"
+    val advice = if (settings.cueStyle == CueStyle.CORNER_NAMES) "Try Numbers, or slow" else "Slow"
     return "Calls will be cut off at this pace$because. $advice the pace to $pace s or more."
 }
+
+/** Every corner and shot [config] can call. */
+private fun possibleCalls(config: DrillConfig, callShots: Boolean): List<Pair<CourtDirection, ShotType?>> = when {
+    config.pattern != null -> config.pattern.steps.map { it.corner to it.shot.takeIf { callShots } }
+    callShots -> config.selectedDirections.flatMap { corner -> ShotType.forCorner(corner).map { corner to it } }
+    else -> config.selectedDirections.map { it to null }
+}.distinct()

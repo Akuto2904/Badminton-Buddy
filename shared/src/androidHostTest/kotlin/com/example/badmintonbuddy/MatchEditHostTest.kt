@@ -124,7 +124,7 @@ class MatchEditHostTest {
             formatVersion = AutoBackupFormat.FORMAT_VERSION, schemaVersion = BadmintonDatabase.Schema.version,
             counts = data.counts(videos = 0), data = data
         )
-        assertEquals(3, AutoBackupFormat.FORMAT_VERSION)
+        assertEquals(4, AutoBackupFormat.FORMAT_VERSION)
         val check = AutoBackupFormat.check(
             AutoBackupFormat.encode(snapshot), AutoBackupFormat.encode(BackupSettings()), BadmintonDatabase.Schema.version
         )

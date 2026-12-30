@@ -167,10 +167,11 @@ private fun SessionSection(title: String, rows: List<Pair<String, String>>) {
 
 @Composable
 private fun DirectionTable(detail: TrainingSessionDetail) {
+    val naming = cornerNaming()
     SessionSection(
         "Speed by direction (est.)",
         detail.perDirection.map { row ->
-            row.direction.displayName to "${row.moves} moves • avg ${formatSpeed(row.averageMs)} • top ${formatSpeed(row.topMs)}"
+            naming.name(row.direction) to "${row.moves} moves • avg ${formatSpeed(row.averageMs)} • top ${formatSpeed(row.topMs)}"
         }
     )
 }

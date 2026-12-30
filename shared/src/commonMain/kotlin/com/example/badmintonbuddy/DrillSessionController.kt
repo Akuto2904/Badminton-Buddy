@@ -38,7 +38,7 @@ object DrillSession {
             totalSets = config.totalSets,
             totalReps = totalReps,
             paceSeconds = config.intervalSeconds,
-            zonesCount = config.selectedDirections.size,
+            zonesCount = config.activeDirections.size,
             extras = extras
         )
     }
@@ -185,6 +185,7 @@ class DrillSessionController internal constructor(
                 totalCompletedReps = 0,
                 timeRemainingSeconds = config.targetDurationSeconds,
                 currentDirection = null,
+                currentShot = null,
                 isFakeActive = false,
                 spokenCalls = false,
                 movementSensorActive = false,
@@ -279,6 +280,7 @@ class DrillSessionController internal constructor(
             session = uiState.session.copy(
                 isPaused = true,
                 currentDirection = null,
+                currentShot = null,
                 isFakeActive = false,
                 currentSpeedMs = 0f
             )
@@ -311,6 +313,7 @@ class DrillSessionController internal constructor(
                 isResting = false,
                 isPaused = false,
                 currentDirection = null,
+                currentShot = null,
                 isFakeActive = false
             )
         )
@@ -375,19 +378,9 @@ class DrillSessionController internal constructor(
             while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
                 val config = uiState.config
                 val session = uiState.session
-                val pool = config.selectedDirections.toList()
-
-                if (pool.isEmpty()) break
-
-                // Pick target, avoiding immediate duplicates if possible (and favouring a focus corner if set)
-                val trueTarget = DrillRules.nextDirection(
-                    pool = pool,
-                    previous = session.currentDirection,
-                    focus = config.focusDirection,
-                    random = random
-                ) ?: break
-
-                val shouldFake = config.fakeCuesEnabled && pool.size > 1 && random.nextFloat() < 0.35f
+                val source = cueSourceFor(config, settings().callShots, random)
+                val cue = source.next(CuePosition(session.currentDirection, session.currentSetReps)) ?: break
+                val trueTarget = cue.corner
 
                 // 1. Movement interval with variance
                 val maxMovementVariance = DrillTiming.clampMovementVarianceSeconds(config.movementVarianceSeconds)
@@ -405,9 +398,8 @@ class DrillSessionController internal constructor(
 
                 // 2. Fake cue, with its own variance
                 var fakeMillis: Long? = null
-                if (shouldFake) {
-                    var fakeTarget = pool.random(random)
-                    while (fakeTarget == trueTarget) { fakeTarget = pool.random(random) }
+                val fakeTarget = if (cue.hasFake) source.fakeCorner(cue) else null
+                if (fakeTarget != null) {
                     val configured = DrillTiming.fakeCueDurationMillis(
                         baseDurationMillis = config.fakeDurationMs,
                         varianceEnabled = config.fakeVarianceEnabled,
@@ -419,12 +411,12 @@ class DrillSessionController internal constructor(
                         }
                     )
                     val duration = DrillTiming.spokenFakeMillis(
-                        configured, cues.callMillis(fakeTarget), cues.callMillis(trueTarget), interval
+                        configured, cues.callMillis(fakeTarget), cues.callMillis(trueTarget, cue.shot), interval
                     )
                     fakeMillis = duration
 
                     cues.call(fakeTarget)
-                    uiState = uiState.copy(session = uiState.session.copy(currentDirection = fakeTarget, isFakeActive = true))
+                    uiState = uiState.copy(session = uiState.session.copy(currentDirection = fakeTarget, currentShot = null, isFakeActive = true))
                     speedTracker.onCue(null) // movement toward a fake isn't credited to any direction
                     delay(duration)
                 }
@@ -432,10 +424,11 @@ class DrillSessionController internal constructor(
                 if (!uiState.session.isDrillActive || uiState.session.isResting) break
 
                 // 3. True target
-                cues.call(trueTarget)
+                cues.call(trueTarget, cue.shot)
                 uiState = uiState.copy(
                     session = uiState.session.copy(
                         currentDirection = trueTarget,
+                        currentShot = cue.shot,
                         isFakeActive = false,
                         currentSetReps = session.currentSetReps + 1,
                         totalCompletedReps = session.totalCompletedReps + 1
@@ -498,8 +491,8 @@ class DrillSessionController internal constructor(
                 activeSeconds = activeSeconds,
                 targetReps = config.targetReps,
                 targetDurationSeconds = config.targetDurationSeconds,
-                directions = config.selectedDirections,
-                fakeCuesEnabled = config.fakeCuesEnabled,
+                directions = config.activeDirections,
+                fakeCuesEnabled = config.fakesActive,
                 sensorActive = session.movementSensorActive,
                 movementPulses = session.movementPulses,
                 speed = speedSummary
@@ -512,6 +505,7 @@ class DrillSessionController internal constructor(
                     isDrillActive = false,
                     isResting = false,
                     currentDirection = null,
+                    currentShot = null,
                     isFakeActive = false,
                     showCompletionDialog = true,
                     currentSpeedMs = 0f,

@@ -166,7 +166,9 @@ fun App(youtubeApiKey: String = "") {
                     val drillCues by SettingsRepository.drillCues.collectAsState()
                     // Spoken calls are loaded ahead, so Quick Start can call the first corner on time.
                     val drillAudio by SettingsRepository.audioEnabled.collectAsState()
-                    LaunchedEffect(drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled) { footworkViewModel.preloadCues() }
+                    LaunchedEffect(
+                        drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled, drillCues.callShots, drillCues.cornerLabels
+                    ) { footworkViewModel.preloadCues() }
                     // The drill outlives the activity: reopening the app mid-drill goes straight to it.
                     LaunchedEffect(Unit) {
                         if (footworkViewModel.uiState.session.isDrillActive) {
@@ -247,7 +249,7 @@ fun App(youtubeApiKey: String = "") {
                                         initialTechniqueVideoId = null
                                         destination = it
                                     })
-                                    FOOTWORK_TAB -> FootworkScreen(viewModel = footworkViewModel)
+                                    FOOTWORK_TAB -> FootworkScreen(viewModel = footworkViewModel, onOpen = { destination = it })
                                     else -> ProfileScreen(
                                         onSectionSelected = {
                                             if (it == MATCH_HISTORY_DESTINATION) matchHistoryReturn = null
@@ -260,7 +262,34 @@ fun App(youtubeApiKey: String = "") {
                                 // Legacy route (e.g. restored saved state): Footwork now lives on its own tab.
                                 currentDestination == "Footwork Setup" -> FootworkScreen(
                                     onBack = { destination = null },
-                                    viewModel = footworkViewModel
+                                    viewModel = footworkViewModel,
+                                    onOpen = { destination = it }
+                                )
+                                // Pattern and sharing screens all open from Footwork and go back to it.
+                                currentDestination.startsWith(PATTERN_BUILDER_PREFIX) -> PatternBuilderScreen(
+                                    target = PatternBuilderTarget.from(currentDestination),
+                                    onBack = { destination = null },
+                                    onSaved = {
+                                        footworkViewModel.onPatternSaved(it)
+                                        destination = null
+                                    }
+                                )
+                                currentDestination.startsWith(SHARE_DRILL_PREFIX) -> ShareDrillScreen(
+                                    code = currentDestination.removePrefix(SHARE_DRILL_PREFIX),
+                                    onBack = { destination = null }
+                                )
+                                currentDestination == IMPORT_DRILL_DESTINATION -> ImportDrillScreen(
+                                    onBack = { destination = null },
+                                    onUsePattern = {
+                                        footworkViewModel.selectPattern(it)
+                                        selectedTabIndex = FOOTWORK_TAB
+                                        destination = null
+                                    },
+                                    onUsePreset = {
+                                        footworkViewModel.loadShared(it)
+                                        selectedTabIndex = FOOTWORK_TAB
+                                        destination = null
+                                    }
                                 )
                                 currentDestination == EQUIPMENT_DESTINATION -> EquipmentScreen(
                                     onBack = { destination = null }
