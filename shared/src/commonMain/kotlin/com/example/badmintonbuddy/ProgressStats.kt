@@ -62,7 +62,8 @@ data class Consistency(
     val longestStreakDays: Int,
     val totalSessions: Int,
     val totalReps: Int,
-    val activeMinutes: Long
+    val activeMinutes: Long,
+    val weeklyGoal: WeeklyGoal
 )
 
 data class MonthlyWinRate(val year: Int, val month: Int, val label: String, val wins: Int, val losses: Int) {
@@ -89,6 +90,18 @@ data class Headline(
     val previousAverageMs: Float,
     val recentSessions: Int,
     val previousSessions: Int
+)
+
+/** What Home's "This week" card shows, worked out by [ProgressStats.weekGlance]. */
+data class WeekGlance(
+    val drills: Int,
+    val reps: Int,
+    val matches: Int,
+    val streakDays: Int,
+    val weeklyGoal: WeeklyGoal,
+    val headline: Headline?,
+    /** False until the first drill or match, when there is nothing to count yet. */
+    val hasHistory: Boolean
 )
 
 /** Everything the Progress screen shows, worked out by [ProgressStats.report]. */
@@ -131,7 +144,8 @@ object ProgressStats {
         tz: UtcOffsetAt,
         playerName: String,
         /** Every drill/match time used for streaks; defaults to the given sessions and matches. */
-        activityMillis: List<Long>? = null
+        activityMillis: List<Long>? = null,
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
     ): ProgressReport {
         val today = LocalDays.epochDay(nowMillis, tz)
         val dayOf = { millis: Long -> LocalDays.epochDay(millis, tz) }
@@ -149,9 +163,40 @@ object ProgressStats {
             rate = rateTrend(inRange, weeks, tz),
             reaction = reactionTrend(inRange, weeks, tz),
             corners = cornerComparison(inRange),
-            consistency = consistency(sessions, inRange, matches, activity, today, tz),
+            consistency = consistency(sessions, inRange, matches, activity, today, tz, goalDays),
             matches = matchTrends(matchesInRange, playerName, tz),
             headline = headline(sessions, today, tz)
+        )
+    }
+
+    /** This week so far, counted as [report] counts it, so Home and Progress always agree. */
+    fun weekGlance(
+        sessions: List<TrainingSessionDetail>,
+        matches: List<SavedMatch>,
+        nowMillis: Long,
+        tz: UtcOffsetAt,
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
+    ): WeekGlance {
+        val today = LocalDays.epochDay(nowMillis, tz)
+        val week = LocalDays.mondayOf(today)..today
+        val activity = sessions.map { it.completedAtMillis } + matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) }
+        val thisWeek = consistency(
+            allSessions = sessions,
+            sessionsInRange = sessions.filter { LocalDays.epochDay(it.completedAtMillis, tz) in week },
+            matches = matches,
+            activityMillis = activity,
+            todayEpochDay = today,
+            tz = tz,
+            goalDays = goalDays
+        )
+        return WeekGlance(
+            drills = thisWeek.drillsThisWeek,
+            reps = thisWeek.totalReps,
+            matches = thisWeek.matchesThisWeek,
+            streakDays = thisWeek.currentStreakDays,
+            weeklyGoal = thisWeek.weeklyGoal,
+            headline = headline(sessions, today, tz),
+            hasHistory = activity.isNotEmpty()
         )
     }
 
@@ -258,7 +303,8 @@ object ProgressStats {
         matches: List<SavedMatch>,
         activityMillis: List<Long>,
         todayEpochDay: Long,
-        tz: UtcOffsetAt
+        tz: UtcOffsetAt,
+        goalDays: Int = WeeklyGoal.DEFAULT_DAYS
     ): Consistency {
         val thisWeek = LocalDays.mondayOf(todayEpochDay)..todayEpochDay
         val days = activityMillis.map { LocalDays.epochDay(it, tz) }.filter { it <= todayEpochDay }.toSet()
@@ -269,7 +315,8 @@ object ProgressStats {
             longestStreakDays = longestStreak(days),
             totalSessions = sessionsInRange.size,
             totalReps = sessionsInRange.sumOf { it.totalReps.coerceAtLeast(0) },
-            activeMinutes = sessionsInRange.sumOf { (it.activeSeconds ?: 0L).coerceAtLeast(0L) } / 60L
+            activeMinutes = sessionsInRange.sumOf { (it.activeSeconds ?: 0L).coerceAtLeast(0L) } / 60L,
+            weeklyGoal = WeeklyGoal.of(days, goalDays, todayEpochDay)
         )
     }
 

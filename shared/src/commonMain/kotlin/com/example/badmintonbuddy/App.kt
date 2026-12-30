@@ -2,6 +2,8 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.AlertDialog
@@ -10,6 +12,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Home
@@ -27,14 +30,17 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -62,12 +68,11 @@ fun App(youtubeApiKey: String = "") {
     screenViewModels.bindTo(onboardingComplete)
     val playerName by SettingsRepository.playerName.collectAsState()
     val highContrastEnabled by SettingsRepository.highContrastMode.collectAsState()
-    val darkModeEnabled by SettingsRepository.darkModeEnabled.collectAsState()
     val textScale by SettingsRepository.textScale.collectAsState()
     val restoreChecking by AutoRestoreStatus.checking.collectAsState()
     val restoreMessage by AutoRestoreStatus.message.collectAsState()
 
-    AppTheme(highContrast = highContrastEnabled, dark = darkModeEnabled, textScale = textScale) {
+    AppTheme(highContrast = highContrastEnabled, dark = appIsDark(), textScale = textScale) {
         // Screen ViewModels (scoreboard, drill, etc.) live in a store that is cleared when app
         // data is reset, so in-progress state never outlives the data it belongs to.
         CompositionLocalProvider(LocalViewModelStoreOwner provides screenViewModels) {
@@ -94,9 +99,7 @@ fun App(youtubeApiKey: String = "") {
                     WelcomeOnboardingScreen { name, skill ->
                         destination = null
                         selectedTabIndex = HOME_TAB
-                        SettingsRepository.setPlayerName(name)
-                        SettingsRepository.setSkillLevel(skill)
-                        SettingsRepository.setOnboardingComplete(true)
+                        SettingsRepository.completeOnboarding(name, skill, PlatformDrillSounds.spokenSupported)
                     }
                 }
             } else {
@@ -107,35 +110,39 @@ fun App(youtubeApiKey: String = "") {
                 LaunchedEffect(
                     drillAudio, drillCues.cueStyle, drillCues.splitStepEnabled, drillCues.callShots, drillCues.cornerLabels
                 ) { footworkViewModel.preloadCues() }
-                // The drill outlives the activity: reopening the app mid-drill goes straight to it.
+                // A drill has the whole screen from its start until its summary is closed. Derived, because the
+                // session changes several times a second while a drill runs.
+                val drillOnScreen by remember(footworkViewModel) {
+                    derivedStateOf { footworkViewModel.uiState.session.let { it.isDrillActive || it.finished != null } }
+                }
+                // The drill outlives the activity: reopening the app goes straight to it, or to its summary.
                 LaunchedEffect(Unit) {
-                    if (footworkViewModel.uiState.session.isDrillActive) {
+                    if (drillOnScreen) {
                         destination = null
                         selectedTabIndex = FOOTWORK_TAB
                     }
                 }
-                val drillRunning = destination == null && selectedTabIndex == FOOTWORK_TAB &&
-                    footworkViewModel.uiState.session.isDrillActive
-                // System Back: sub-screen → its parent; running drill → pause, then end; other tab → Home.
-                // Only Back on the Home tab root exits the app.
+                val fullScreen = destination == null && selectedTabIndex == FOOTWORK_TAB && drillOnScreen
+                // System Back: sub-screen → its parent; running drill → pause, then end; its summary → setup;
+                // other tab → Home. Only Back on the Home tab root exits the app.
                 NavigationBackHandler(
                     state = rememberNavigationEventState(NavigationEventInfo.None),
-                    isBackEnabled = destination != null || drillRunning || selectedTabIndex != HOME_TAB,
+                    isBackEnabled = destination != null || selectedTabIndex != HOME_TAB,
                     onBackCompleted = {
                         when {
                             // Match History returns to wherever it was opened from (Scorekeeping, Home or Profile).
                             destination == MATCH_HISTORY_DESTINATION -> destination = matchHistoryReturn
                             destination != null -> destination = backDestinationFor(destination)
-                            selectedTabIndex == FOOTWORK_TAB && footworkViewModel.uiState.session.isDrillActive ->
-                                footworkViewModel.onBackDuringDrill()
+                            fullScreen -> footworkViewModel.onBack()
                             else -> selectedTabIndex = HOME_TAB
                         }
                     }
                 )
                 Scaffold(
+                    // A sideways phone has its camera hole at the side, which the system bars alone don't cover.
+                    contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.displayCutout),
                     bottomBar = {
-                        // Hidden during sub-screens and while a drill runs full-screen.
-                        if (destination == null && !drillRunning) {
+                        if (destination == null && !fullScreen) {
                             BottomNavigationBar(
                                 selectedIndex = selectedTabIndex,
                                 onTabSelected = { selectedTabIndex = it }
@@ -156,12 +163,14 @@ fun App(youtubeApiKey: String = "") {
                             currentDestination == null -> when (selectedTabIndex) {
                                 HOME_TAB -> HomeDashboardScreen(
                                     playerName = playerName.ifBlank { "Player" },
-                                    onOpenFootwork = { selectedTabIndex = FOOTWORK_TAB },
                                     onQuickStartDrill = {
                                         footworkViewModel.startQuickDrill()
                                         selectedTabIndex = FOOTWORK_TAB
                                     },
-                                    onOpenTechnique = { selectedTabIndex = TECHNIQUE_TAB },
+                                    onTrainCorner = { corner, pace ->
+                                        footworkViewModel.startFocusDrill(corner, pace)
+                                        selectedTabIndex = FOOTWORK_TAB
+                                    },
                                     onOpenScorekeeping = { destination = SCOREKEEPING_DESTINATION },
                                     onOpenMatchHistory = {
                                         matchHistoryReturn = null
@@ -188,21 +197,17 @@ fun App(youtubeApiKey: String = "") {
                                     destination = it
                                 })
                                 FOOTWORK_TAB -> FootworkScreen(viewModel = footworkViewModel, onOpen = { destination = it })
-                                else -> ProfileScreen(
-                                    onSectionSelected = {
-                                        if (it == MATCH_HISTORY_DESTINATION) matchHistoryReturn = null
-                                        destination = it
-                                    },
-                                    onOpenFootwork = { selectedTabIndex = FOOTWORK_TAB }
-                                )
+                                else -> ProfileScreen(onSectionSelected = {
+                                    if (it == MATCH_HISTORY_DESTINATION) matchHistoryReturn = null
+                                    destination = it
+                                })
                             }
 
                             // Legacy route (e.g. restored saved state): Footwork now lives on its own tab.
-                            currentDestination == "Footwork Setup" -> FootworkScreen(
-                                onBack = { destination = null },
-                                viewModel = footworkViewModel,
-                                onOpen = { destination = it }
-                            )
+                            currentDestination == "Footwork Setup" -> LaunchedEffect(currentDestination) {
+                                selectedTabIndex = FOOTWORK_TAB
+                                destination = null
+                            }
                             // Pattern and sharing screens all open from Footwork and go back to it.
                             currentDestination.startsWith(PATTERN_BUILDER_PREFIX) -> PatternBuilderScreen(
                                 target = PatternBuilderTarget.from(currentDestination),

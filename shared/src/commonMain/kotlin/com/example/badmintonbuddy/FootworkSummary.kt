@@ -1,195 +1,185 @@
 package com.example.badmintonbuddy
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 
 /**
- * Live readout of the accelerometer: estimated current movement speed plus a pulse dot that briefly
- * swells on each detected movement burst.
+ * Takes the drill's place when it ends: one result first ([DrillHeadline]), then the main figures, then
+ * the details. It stays until the player leaves it, so a stray touch can't lose it.
  */
 @Composable
-internal fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpeedMs: Float) {
-    var flash by remember { mutableStateOf(false) }
-    LaunchedEffect(pulses) {
-        if (pulses > 0) {
-            flash = true
-            delay(150L)
-            flash = false
-        }
-    }
-    val dotScale by animateFloatAsState(
-        targetValue = if (flash) 1.6f else 1f,
-        animationSpec = tween(durationMillis = 120)
-    )
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = if (isResting) "Movement sensor paused during rest, $pulses movements detected"
-                else "Current speed ${formatSpeed(currentSpeedMs)}, $pulses movements detected"
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+internal fun DrillSummaryScreen(drill: FinishedDrill, onDone: () -> Unit, onGoAgain: () -> Unit) {
+    val tz = UtcOffsetAt.device
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
+    // Null until the earlier drills are loaded, so the headline can't change while it is being read.
+    val headline by rememberStored(
+        null, drill, goalDays, whenClosed = DrillHeadline.of(drill, emptyList(), emptyList(), tz, goalDays)
     ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .scale(dotScale)
-                .clip(CircleShape)
-                .background(
-                    if (isResting) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
-                )
-        )
-        MutedText(
-            text = if (isResting) "Movement sensor paused during rest • $pulses moves"
-            else "Movement sensor • $pulses moves",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium
-        )
-        if (!isResting) {
-            Column(horizontalAlignment = Alignment.End) {
+        combine(observeAllDrills(), observeActivityTimes()) { drills, activity ->
+            DrillHeadline.of(drill, drills.map(TrainingSessionDetail::from), activity, tz, goalDays)
+        }.flowOn(Dispatchers.Default)
+    }
+
+    Scaffold(bottomBar = { SummaryButtons(onDone, onGoAgain) }) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item { HeadlineCard(headline) { ShareFinishedDrillButton(drill) } }
+            item { MainFigures(drill) }
+            if (drill.extras.sensorActive) item { DrillDirections(drill) }
+            if (drill.reactionExclusion != null || drill.extras.reactions != null) item { DrillReactions(drill) }
+            item { FactsCard("Drill", drillFacts(drill)) }
+        }
+    }
+}
+
+@Composable
+private fun HeadlineCard(headline: DrillHeadline?, share: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer)
+    ) {
+        // Its height and the room for Share are kept, so nothing moves while they load.
+        Row(
+            Modifier.heightIn(min = 100.dp).padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            if (headline == null) return@Row
+            if (headline.isBest) Icon(Icons.Default.EmojiEvents, contentDescription = null, modifier = Modifier.size(40.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
-                    formatSpeed(currentSpeedMs),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    headline.title,
+                    Modifier.semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
                 )
-                MutedText(
-                    "Speed now (est.)",
-                    style = MaterialTheme.typography.labelSmall
+                Text(headline.detail, style = MaterialTheme.typography.bodyLarge)
+            }
+            Box(Modifier.size(48.dp)) { share() }
+        }
+    }
+}
+
+@Composable
+private fun MainFigures(drill: FinishedDrill) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            StatRow(
+                listOf(
+                    "${drill.totalReps}" to "Reps",
+                    SessionMetrics.formatDuration(drill.extras.activeSeconds) to "Active time"
+                )
+            )
+            drill.extras.speed?.takeIf { it.hasData }?.let {
+                StatRow(
+                    listOf(
+                        formatSpeed(it.averageMs) to "Average speed (est.)",
+                        formatSpeed(it.topMs) to "Top speed (est.)"
+                    )
                 )
             }
         }
     }
 }
 
-/** Completion-dialog section: overall average/top speed with an expandable per-direction table. */
 @Composable
-internal fun SpeedSummarySection(summary: MovementSpeedSummary?, reactions: ReactionSummary?, directions: Set<CourtDirection>) {
-    var showDirections by rememberSaveable { mutableStateOf(false) }
-    if (summary == null || !summary.hasData) {
-        MutedText(
-            "No movement speed was measured. Keep your phone in a pocket or in your hand during drills.",
-            style = MaterialTheme.typography.bodySmall
+private fun DrillDirections(drill: FinishedDrill) {
+    val speed = drill.extras.speed
+    DirectionCard(
+        figures = SessionMetrics.directionFigures(drill.config.activeDirections, speed?.perDirection.orEmpty()),
+        reactions = drill.extras.reactions,
+        note = if (speed?.hasData == true) {
+            "Estimated by your phone's motion sensor from ${counted(speed.moves, "measured move")} (each move's peak speed)."
+        } else {
+            "No movement speed was measured. Keep your phone in a pocket or in your hand during drills."
+        }
+    )
+}
+
+/** Reaction times and fakes, or why there are none. */
+@Composable
+private fun DrillReactions(drill: FinishedDrill) {
+    val reactions = drill.extras.reactions
+    when {
+        drill.reactionExclusion != null -> FactsCard(REACTIONS_TITLE, emptyList(), note = drill.reactionExclusion.message)
+        reactions != null -> FactsCard(
+            REACTIONS_TITLE,
+            reactionFacts(reactions),
+            note = (if (reactions.medianMs == null) "Stand still until each call, then move. " else "") + PHONE_PLACEMENT_TIP
         )
-        if (summary == null) return
-    } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            SpeedStat(formatSpeed(summary.averageMs), "Average speed")
-            SpeedStat(formatSpeed(summary.topMs), "Top speed")
-        }
-        MutedText(
-            "Estimated by your phone's motion sensor from ${summary.moves} measured moves (each move's peak speed).",
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-    TextButton(onClick = { showDirections = !showDirections }) {
-        Text(if (showDirections) "Hide figures by direction" else "View figures by direction")
-    }
-    if (showDirections) {
-        val naming = cornerNaming()
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text("Direction", Modifier.weight(1.4f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text("Moves", Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text("Avg", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            Text("Top", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            if (reactions != null) {
-                Text("React", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
-        }
-        SessionMetrics.directionFigures(directions, summary.perDirection).forEach { row ->
-            val reaction = reactions?.medianFor(row.direction)?.let(::formatReaction)
-            Row(
-                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
-                    contentDescription = "${naming.name(row.direction)}: ${row.moves} moves, " +
-                        "average ${formatSpeed(row.averageMs)}, top ${formatSpeed(row.topMs)}" +
-                        if (reactions != null) ", reaction ${reaction ?: "not measured"}" else ""
-                }
-            ) {
-                Text(naming.name(row.direction), Modifier.weight(1.4f), style = MaterialTheme.typography.bodySmall)
-                Text("${row.moves}", Modifier.weight(0.8f), style = MaterialTheme.typography.bodySmall)
-                Text(formatSpeed(row.averageMs), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                Text(
-                    formatSpeed(row.topMs),
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (row.moves > 0 && row.topMs == summary.topMs) FontWeight.Bold else FontWeight.Normal
-                )
-                if (reactions != null) {
-                    Text(reaction ?: "–", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
     }
 }
 
-/** Completion-dialog section: reaction time and fakes, or why there is none. */
-@Composable
-internal fun ReactionSummarySection(summary: ReactionSummary?, exclusion: ReactionExclusion?) {
-    val note = MaterialTheme.typography.bodySmall
-    val noteColor = MaterialTheme.colorScheme.onSurfaceVariant
-    if (exclusion != null) {
-        Text(exclusion.message, style = note, color = noteColor)
-        return
-    }
-    if (summary == null) return
-    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-    val median = summary.medianMs
-    if (median == null) {
-        Text(
-            "No reaction time was measured. Stand still until each call, then move. $PHONE_PLACEMENT_TIP",
-            style = note,
-            color = noteColor
+private fun drillFacts(drill: FinishedDrill): List<Pair<String, String>> {
+    val config = drill.config
+    val goal = goalText(config.goalMode.displayName, config.targetReps, config.targetDurationSeconds)
+    val planned = if (drill.endedEarly) " of ${config.totalSets}" else ""
+    return listOfNotNull(
+        config.pattern?.let { "Pattern" to it.name },
+        "Goal" to if (drill.endedEarly) "$goal, ended early" else goal,
+        "Sets" to "${drill.setsPlayed}$planned",
+        "Time between calls" to "${formatIntervalSeconds(config.intervalSeconds.toDouble())} s"
+    ) + if (drill.extras.sensorActive) {
+        listOf(
+            "Movements detected" to "${drill.extras.movementPulses}",
+            "Movement rate" to SessionMetrics.formatRate(drill.movesPerMinute)
         )
-    } else {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            SpeedStat(formatReaction(median), "Reaction time")
-            summary.bestMs?.let { SpeedStat(formatReaction(it), "Best") }
-        }
-        Text(
-            "Estimated from ${summary.valid} measured reactions (the middle one). " +
-                "Started too early: ${summary.anticipated}. Missed: ${summary.missed}. $PHONE_PLACEMENT_TIP",
-            style = note,
-            color = noteColor
-        )
-    }
-    fakeCueResult(summary)?.let { Text(it) }
+    } else emptyList()
 }
 
 @Composable
-private fun SpeedStat(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        MutedText(label, style = MaterialTheme.typography.labelSmall)
+private fun SummaryButtons(onDone: () -> Unit, onGoAgain: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        val size = Modifier.weight(1f).heightIn(min = 56.dp)
+        OutlinedButton(onClick = onDone, modifier = size, shape = RoundedCornerShape(16.dp)) { Text("Done") }
+        Button(onClick = onGoAgain, modifier = size, shape = RoundedCornerShape(16.dp)) {
+            Icon(Icons.Default.Replay, contentDescription = null)
+            Text("Go again", Modifier.padding(start = 8.dp))
+        }
     }
 }

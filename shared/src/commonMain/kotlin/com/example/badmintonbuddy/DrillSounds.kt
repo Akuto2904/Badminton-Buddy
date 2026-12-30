@@ -19,7 +19,7 @@ interface DrillSounds {
     /** Like [prepare], but also renders again if the phone's voice or language has changed. */
     suspend fun refresh(packs: Set<CuePack> = setOf(CuePack.CORE)): Boolean
 
-    /** Loads the split-step tick. */
+    /** Loads the tick of the split step and the countdown. */
     fun prepareTick()
 
     /** Length of a loaded clip, or null before it is loaded. */
@@ -63,7 +63,7 @@ class DrillCues internal constructor(
     /** Gets clips ready ahead of a drill, picking up a changed voice. */
     suspend fun preload() {
         if (!audioEnabled()) return
-        if (settings().splitStepEnabled) sounds.prepareTick()
+        sounds.prepareTick()
         if (settings().cueStyle.spoken && !sounds.refresh(CuePhrases.packsFor(settings()))) reportFailureOnce()
     }
 
@@ -71,7 +71,7 @@ class DrillCues internal constructor(
     suspend fun begin(): Boolean {
         spoken = false
         if (!audioEnabled()) return false
-        if (settings().splitStepEnabled) sounds.prepareTick()
+        sounds.prepareTick()
         if (!settings().cueStyle.spoken) return false
         spoken = withTimeoutOrNull(PREPARE_TIMEOUT_MILLIS) { sounds.prepare() } ?: false
         if (!spoken) reportFailureOnce()
@@ -110,6 +110,16 @@ class DrillCues internal constructor(
 
     fun tick() {
         if (audioEnabled()) sounds.tick()
+    }
+
+    /**
+     * One second of the countdown to the first call. Said aloud with corner names, and a tick otherwise: when
+     * corners are called by number, "Three, two, one" would sound like corners.
+     */
+    fun countDown(secondsLeft: Int) {
+        if (!audioEnabled() || secondsLeft > DrillTiming.COUNTED_ALOUD_SECONDS) return
+        val number = if (spoken && settings().cueStyle == CueStyle.CORNER_NAMES) CuePhrases.countdown(secondsLeft) else null
+        if (number == null || !sounds.play(number, 1f, 1f, settings().lowerMusic)) sounds.tick()
     }
 
     fun stop() = sounds.stop()

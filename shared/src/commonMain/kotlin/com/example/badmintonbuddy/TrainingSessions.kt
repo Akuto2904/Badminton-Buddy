@@ -87,6 +87,25 @@ data class SessionExtras(
     val reactions: ReactionSummary? = null
 )
 
+/** A drill that is over: what its summary shows and what goes into the history. */
+data class FinishedDrill(
+    val config: DrillConfig,
+    /** Sets that had at least one call; fewer than planned when the drill was ended early. */
+    val setsPlayed: Int,
+    val totalReps: Int,
+    /** When it finished, or when it was paused if it was ended from a pause. Also the time of its history row. */
+    val finishedAtMillis: Long,
+    /** Ended by hand before its goal. An Endless drill has no goal to miss. */
+    val endedEarly: Boolean,
+    val extras: SessionExtras,
+    /** Why there are no reaction times, when there is a reason to tell. */
+    val reactionExclusion: ReactionExclusion? = null
+) {
+    /** Null without a sensor or for very short drills. */
+    val movesPerMinute: Float?
+        get() = SessionMetrics.movesPerMinute(extras.movementPulses, extras.activeSeconds, extras.sensorActive)
+}
+
 /** A Training History row mapped for display. Fields that weren't recorded are null. */
 data class TrainingSessionDetail(
     val id: Long,
@@ -110,7 +129,9 @@ data class TrainingSessionDetail(
     val topSpeedMs: Float?,
     val perDirection: List<DirectionSpeed>,
     /** Null when reactions weren't measured. */
-    val reactions: ReactionSummary? = null
+    val reactions: ReactionSummary? = null,
+    /** Fewer reps or less time than the goal of the sets it played. */
+    val endedEarly: Boolean = false
 ) {
     /** What session details show per direction: every direction drilled if the sensor was on. */
     val directionFigures: List<DirectionSpeed>
@@ -130,7 +151,9 @@ data class TrainingSessionDetail(
                 zonesCount = row.zonesCount.toInt(),
                 hasDetails = detailed,
                 activeSeconds = row.activeSeconds.takeIf { detailed },
-                goalDescription = if (detailed) goalDescription(row) else null,
+                goalDescription = if (detailed) {
+                    goalText(row.goalMode, row.targetReps.toInt(), row.targetDurationSeconds.toInt())
+                } else null,
                 directions = CourtDirection.decode(row.directionsCsv),
                 fakeCuesEnabled = (row.fakeCuesEnabled != 0L).takeIf { detailed },
                 sensorActive = sensor.takeIf { detailed },
@@ -142,8 +165,15 @@ data class TrainingSessionDetail(
                 averageSpeedMs = SessionMetrics.measuredSpeed(row.averageSpeedMs),
                 topSpeedMs = SessionMetrics.measuredSpeed(row.topSpeedMs),
                 perDirection = SessionMetrics.decodeDirectionSpeeds(row.directionSpeeds),
-                reactions = reactions(row)
+                reactions = reactions(row),
+                endedEarly = detailed && endedEarly(row)
             )
+        }
+
+        private fun endedEarly(row: DrillHistory): Boolean = when (row.goalMode) {
+            DrillGoalMode.REPS.displayName -> row.totalReps < row.targetReps * row.totalSets
+            DrillGoalMode.TIME.displayName -> row.activeSeconds < row.targetDurationSeconds * row.totalSets
+            else -> false
         }
 
         private fun reactions(row: DrillHistory): ReactionSummary? {
@@ -160,11 +190,12 @@ data class TrainingSessionDetail(
                 fakesFooled = count(row.fakesFooled)
             )
         }
-
-        private fun goalDescription(row: DrillHistory): String = when (row.goalMode) {
-            DrillGoalMode.REPS.displayName -> "${row.targetReps} reps per set"
-            DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(row.targetDurationSeconds)} per set"
-            else -> "Endless (no limit)"
-        }
     }
+}
+
+/** What a drill was aiming for, such as "20 reps per set". [goalMode] is a [DrillGoalMode.displayName], as stored. */
+internal fun goalText(goalMode: String, targetReps: Int, targetSeconds: Int): String = when (goalMode) {
+    DrillGoalMode.REPS.displayName -> "$targetReps reps per set"
+    DrillGoalMode.TIME.displayName -> "${SessionMetrics.formatDuration(targetSeconds.toLong())} per set"
+    else -> "Endless (no limit)"
 }

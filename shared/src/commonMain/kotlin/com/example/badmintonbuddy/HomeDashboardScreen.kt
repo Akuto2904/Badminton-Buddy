@@ -6,27 +6,21 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Scoreboard
+import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.material.icons.filled.SportsTennis
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -34,27 +28,32 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.produceState
+import com.example.badmintonbuddy.db.DrillHistory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val WEEK_MILLIS = 7L * LocalDays.DAY_MILLIS
+private const val RECENT_ROWS = 3
 
-/** The Home tab: Quick Start, progress, today's recommendation, links and recent activity. */
+/** The Home tab: today's session, this week, the rest of the app as tiles, and the latest drills and matches. */
 @Composable
 fun HomeDashboardScreen(
     playerName: String,
-    onOpenFootwork: () -> Unit,
     onQuickStartDrill: () -> Unit,
-    onOpenTechnique: () -> Unit,
+    /** Starts a focus drill on the corner at the given pace (seconds per move). */
+    onTrainCorner: (CourtDirection, Float) -> Unit,
     onOpenScorekeeping: () -> Unit,
     onOpenMatchHistory: () -> Unit,
     onOpenRules: () -> Unit,
@@ -67,324 +66,206 @@ fun HomeDashboardScreen(
     onOpenSession: (Long) -> Unit,
     onOpenMatch: (Long) -> Unit
 ) {
-    val history by rememberStored(emptyList()) { observeAllDrills() }
-    val matches by rememberStored(emptyList()) { this.matches.observeAll() }
-    val recentActivity = remember(history, matches) { RecentActivity.merge(history, matches) }
-    var progressExpanded by rememberSaveable { mutableStateOf(false) }
-    // Worked out when the history changes, not on every redraw.
-    val weeklyHistory = remember(history) {
-        val weekAgo = currentTimeMillis() - WEEK_MILLIS
-        history.filter { it.completedAtMillis >= weekAgo }
-    }
-    val skillLevel by SettingsRepository.skillLevel.collectAsState()
-    val today = remember { DailyTraining.today() }
-    // Progress card: the 4-week speed headline if there is one, otherwise the current streak.
-    val progressGlance by produceState<Pair<Headline?, Int>>(null to 0, history, matches) {
-        value = withContext(Dispatchers.Default) {
-            val tz = UtcOffsetAt.device
-            val todayDay = LocalDays.epochDay(currentTimeMillis(), tz)
-            val activeDays = (history.map { it.completedAtMillis } +
-                matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) })
-                .map { LocalDays.epochDay(it, tz) }.toSet()
-            ProgressStats.headline(history.map(TrainingSessionDetail::from), todayDay, tz) to
-                ProgressStats.currentStreak(activeDays, todayDay)
-        }
+    // Null until loaded, so the main button can't change under the player's finger.
+    val history by rememberStored<List<DrillHistory>?>(null, whenClosed = emptyList()) { observeAllDrills() }
+    val matches by rememberStored<List<SavedMatch>?>(null, whenClosed = emptyList()) { this.matches.observeAll() }
+    val recentActivity = remember(history, matches) { RecentActivity.merge(history.orEmpty(), matches.orEmpty(), RECENT_ROWS) }
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
+    // Worked out when the history changes, not on every redraw. Null until then.
+    val figures by produceState<HomeFigures?>(null, history, matches, goalDays) {
+        val drills = history ?: return@produceState
+        val played = matches ?: return@produceState
+        value = withContext(Dispatchers.Default) { HomeFigures.of(drills.map(TrainingSessionDetail::from), played, goalDays) }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        SectionLabel("✦  BADMINTON BUDDY", color = MaterialTheme.colorScheme.primary)
-                        Text("YOUR TRAINING HOME", style = MaterialTheme.typography.labelSmall)
-                    }
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Default.Settings, contentDescription = "Settings")
-                    }
-                }
-                Text(
-                    "Ready for your next session, $playerName?",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                MutedText(
-                    "Build consistency one rally at a time.",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            }
-        }
-
-        item {
-            // One tap straight into a default footwork drill; no setup needed.
-            Button(
-                onClick = onQuickStartDrill,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp)
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Quick Start Drill",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        item {
-            ProgressHomeCard(
-                headline = progressGlance.first,
-                currentStreakDays = progressGlance.second,
-                onOpen = onOpenProgress
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("TODAY’S TRAINING")
-                TodaysTrainingCard(
-                    training = today,
-                    skillLevel = skillLevel,
-                    onClick = when (today) {
-                        DailyTraining.FOOTWORK -> onOpenFootwork
-                        DailyTraining.MATCH -> onOpenScorekeeping
-                        DailyTraining.TECHNIQUE -> onOpenTechnique
-                    }
-                )
-            }
-        }
-
-        item { DashboardLinkCard("BADMINTON RULES", "Lines, serves, net calls & common faults", onOpenRules) }
-        item { DashboardLinkCard("START MATCH", "Live scoreboard with sets & BWF scoring", onOpenScorekeeping) }
-        item { DashboardLinkCard("MATCH HISTORY", "Past matches & head-to-head records", onOpenMatchHistory) }
-        item { DashboardLinkCard("WARM-UP & STRETCHES", "Dynamic warm-up, cool-down & guided timers", onOpenWarmUp) }
-        item { DashboardLinkCard("MY FORM VIDEOS", "Record & review private practice clips", onOpenPracticeClips) }
-        item { DashboardLinkCard("EQUIPMENT GUIDE", "Racquets, strings, shoes & shuttles for your level", onOpenEquipment) }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("RECENT ACTIVITY")
-                if (recentActivity.isEmpty()) {
-                    MutedText(
-                        "Finish a drill or score a match and it will appear here."
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SectionLabel("✦  BADMINTON BUDDY", color = MaterialTheme.colorScheme.primary)
+                    Text(
+                        "Ready to train, $playerName?",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
                     )
                 }
-                recentActivity.forEach { entry ->
-                    when (entry) {
-                        is RecentActivity.Drill -> ActivityRow(
-                            kind = "FOOTWORK",
-                            timestampMillis = entry.timestampMillis,
-                            title = RecentActivity.drillSummary(entry.session),
-                            detail = RecentActivity.drillStats(entry.session),
-                            onClick = { onOpenSession(entry.session.id) }
-                        )
-                        is RecentActivity.Match -> ActivityRow(
-                            kind = if (entry.match.completed) "MATCH" else "MATCH • IN PROGRESS",
-                            timestampMillis = entry.timestampMillis,
-                            title = "${entry.match.label(Side.A)} vs ${entry.match.label(Side.B)}",
-                            detail = RecentActivity.matchSummary(entry.match),
-                            onClick = { onOpenMatch(entry.match.id) }
-                        )
-                    }
+                // Moved out by the button's own margin, so the gear lines up with the cards' edge.
+                IconButton(onClick = onOpenSettings, modifier = Modifier.offset(x = 12.dp)) {
+                    Icon(Icons.Default.Settings, contentDescription = "Settings")
                 }
             }
         }
-
+        item { TodayCards(figures?.session, onQuickStartDrill, onTrainCorner, onOpenScorekeeping) }
+        item { WeekCard(figures?.week, onOpenProgress) }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionLabel("YOUR WEEKLY PROGRESS")
-                Card(
-                    onClick = { progressExpanded = !progressExpanded },
-                    modifier = Modifier.fillMaxWidth().semantics {
-                        stateDescription = if (progressExpanded) "Expanded" else "Collapsed"
-                    }
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 8.dp, top = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                ProgressMetric(weeklyHistory.size.toString(), "Sessions")
-                                ProgressMetric(
-                                    weeklyHistory.sumOf { it.totalReps }.toString(),
-                                    "Footwork reps"
-                                )
-                            }
-                            Icon(
-                                if (progressExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = if (progressExpanded) "Hide previous sessions" else "Show previous sessions",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        if (weeklyHistory.isEmpty() && !progressExpanded) {
-                            MutedText(
-                                "Finish a drill to start building your weekly history.",
-                                modifier = Modifier.padding(horizontal = 18.dp)
-                            )
-                        }
-                        if (progressExpanded) {
-                            PreviousSessions(
-                                sessions = history.take(PREVIOUS_SESSION_LIMIT).map(TrainingSessionDetail::from),
-                                totalSessions = history.size,
-                                onOpenSession = onOpenSession,
-                                onOpenTrainingHistory = onOpenTrainingHistory
-                            )
-                        } else {
-                            Text(
-                                "Tap to see previous footwork sessions",
-                                modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 18.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+            TileGrid(
+                listOf(
+                    TileItem("Start match", Icons.Default.Scoreboard, onOpenScorekeeping),
+                    TileItem("Match history", Icons.Default.History, onOpenMatchHistory),
+                    TileItem("Warm-up & stretches", Icons.Default.SelfImprovement, onOpenWarmUp),
+                    TileItem("My form videos", Icons.Default.Videocam, onOpenPracticeClips),
+                    TileItem("Badminton rules", Icons.AutoMirrored.Filled.MenuBook, onOpenRules),
+                    TileItem("Equipment guide", Icons.Default.SportsTennis, onOpenEquipment)
+                )
+            )
+        }
+        item {
+            RecentActivitySection(recentActivity, history.orEmpty().size, onOpenTrainingHistory, onOpenSession, onOpenMatch)
+        }
+    }
+}
+
+/** What Home works out from the history. */
+private class HomeFigures(val week: WeekGlance, val session: TodaysSession) {
+    companion object {
+        fun of(sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, goalDays: Int): HomeFigures {
+            val now = currentTimeMillis()
+            val tz = UtcOffsetAt.device
+            return HomeFigures(
+                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays),
+                session = TodaysSession.of(sessions, matches, LocalDays.epochDay(now, tz), tz)
+            )
+        }
+    }
+}
+
+/**
+ * [session] as Home's one main button. When it isn't Quick start itself, Quick start follows as a row.
+ * Null, while the history loads, is the empty card.
+ */
+@Composable
+private fun TodayCards(
+    session: TodaysSession?,
+    onQuickStartDrill: () -> Unit,
+    onTrainCorner: (CourtDirection, Float) -> Unit,
+    onOpenScorekeeping: () -> Unit
+) {
+    val quickStart = "${QUICK_START_DRILL.targetReps} reps • All ${QUICK_START_DRILL.selectedDirections.size} corners • " +
+        "${formatIntervalSeconds(QUICK_START_DRILL.intervalSeconds.toDouble())} s apart"
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        when (session) {
+            null -> MainCard("", "", Icons.Default.PlayArrow, onClick = null)
+            TodaysSession.QuickStart -> MainCard(QUICK_START, quickStart, Icons.Default.PlayArrow, onClick = onQuickStartDrill)
+            is TodaysSession.SlowestCorner -> MainCard(
+                title = "Train ${cornerNaming().name(session.corner)}",
+                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
+                icon = Icons.Default.PlayArrow,
+                overline = TODAYS_SESSION
+            ) { onTrainCorner(session.corner, session.paceSeconds) }
+            is TodaysSession.Match -> MainCard(
+                title = "Play a match",
+                detail = if (session.everPlayed) "You haven't scored one for two weeks." else "Score your first one here.",
+                icon = Icons.Default.Scoreboard,
+                overline = TODAYS_SESSION,
+                onClick = onOpenScorekeeping
+            )
+        }
+        if (session != null && session != TodaysSession.QuickStart) {
+            RowsCard(listOf(QUICK_START)) { LinkRow(it, Icons.Default.PlayArrow, detail = quickStart, onClick = onQuickStartDrill) }
+        }
+    }
+}
+
+private const val QUICK_START = "Quick start drill"
+private const val TODAYS_SESSION = "TODAY'S SESSION"
+
+/** The strongest thing on Home: one tap and it starts. */
+@Composable
+private fun MainCard(title: String, detail: String, icon: ImageVector, overline: String? = null, onClick: (() -> Unit)?) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(
+            containerColor = colors.primary, contentColor = colors.onPrimary,
+            disabledContainerColor = colors.primary, disabledContentColor = colors.onPrimary
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Surface(shape = CircleShape, color = colors.onPrimary, contentColor = colors.primary) {
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(32.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                overline?.let { SectionLabel(it, color = colors.onPrimary) }
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(detail, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** This week's figures, the weekly goal and the speed headline; opens Progress. */
+@Composable
+private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
+    FiguresCard("THIS WEEK", onOpen) {
+        if (week != null && !week.hasHistory) {
+            Text(
+                "Finish a drill or score a match to see your week, speed and streak here.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        } else {
+            // Dashes for the moment it takes to load, so nothing jumps.
+            fun figure(count: Int?) = count?.toString() ?: "–"
+            StatRow(
+                listOf(
+                    figure(week?.drills) to if (week?.drills == 1) "Drill" else "Drills",
+                    figure(week?.reps) to if (week?.reps == 1) "Rep" else "Reps",
+                    figure(week?.matches) to if (week?.matches == 1) "Match" else "Matches",
+                    figure(week?.streakDays) to "Day streak"
+                )
+            )
+            week?.let { WeeklyGoalRow(it.weeklyGoal) }
+            week?.headline?.let { Text(it.text, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+}
+
+/** The latest drills and matches in one card. Each row opens its breakdown. */
+@Composable
+private fun RecentActivitySection(
+    entries: List<RecentActivity>,
+    drillCount: Int,
+    onOpenTrainingHistory: () -> Unit,
+    onOpenSession: (Long) -> Unit,
+    onOpenMatch: (Long) -> Unit
+) {
+    val today = LocalDays.epochDay(currentTimeMillis(), UtcOffsetAt.device)
+    fun day(entry: RecentActivity) = LocalDays.friendlyDay(LocalDays.epochDay(entry.timestampMillis, UtcOffsetAt.device), today)
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("RECENT ACTIVITY", Modifier.weight(1f).semantics { heading() })
+            if (drillCount > 0) TextButton(onClick = onOpenTrainingHistory) { Text("All drills") }
+        }
+        if (entries.isEmpty()) {
+            MutedText("Finish a drill or score a match and it will appear here.")
+        } else {
+            RowsCard(entries) { entry ->
+                when (entry) {
+                    is RecentActivity.Drill -> LinkRow(
+                        title = RecentActivity.drillTitle(entry.session),
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        detail = "${day(entry)} • ${RecentActivity.drillDetail(entry.session)}",
+                        onClick = { onOpenSession(entry.session.id) }
+                    )
+                    is RecentActivity.Match -> LinkRow(
+                        title = RecentActivity.matchTitle(entry.match),
+                        icon = Icons.Default.Scoreboard,
+                        detail = "${day(entry)} • ${RecentActivity.matchDetail(entry.match)}",
+                        onClick = { onOpenMatch(entry.match.id) }
+                    )
                 }
             }
         }
-    }
-}
-
-private const val PREVIOUS_SESSION_LIMIT = 5
-
-/** Recent Activity entry; the whole row opens the session or match detail. */
-@Composable
-private fun ActivityRow(kind: String, timestampMillis: Long, title: String, detail: String, onClick: () -> Unit) {
-    OutlinedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "$kind • ${formatDateTime(timestampMillis)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                MutedText(detail, style = MaterialTheme.typography.bodySmall)
-            }
-            Chevron()
-        }
-    }
-}
-
-/** Expanded part of the progress card: previous footwork sessions plus a link to the full history. */
-@Composable
-private fun PreviousSessions(
-    sessions: List<TrainingSessionDetail>,
-    totalSessions: Int,
-    onOpenSession: (Long) -> Unit,
-    onOpenTrainingHistory: () -> Unit
-) {
-    Column(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        HorizontalDivider()
-        Text(
-            "Previous footwork sessions",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold
-        )
-        if (sessions.isEmpty()) {
-            MutedText(
-                "No footwork sessions yet. Finish a drill to see it here."
-            )
-        }
-        sessions.forEach { session ->
-            ActivityRow(
-                kind = "FOOTWORK",
-                timestampMillis = session.completedAtMillis,
-                title = RecentActivity.drillSummary(session),
-                detail = RecentActivity.drillStats(session),
-                onClick = { onOpenSession(session.id) }
-            )
-        }
-        TextButton(onClick = onOpenTrainingHistory) {
-            Text(if (totalSessions > sessions.size) "View all $totalSessions sessions in Training History" else "Open Training History")
-        }
-    }
-}
-
-/** The whole card is the tap target; the pill at the bottom is a visual cue, not a separate button. */
-@Composable
-private fun TodaysTrainingCard(training: DailyTraining, skillLevel: String, onClick: () -> Unit) {
-    val subtitle = if (training == DailyTraining.FOOTWORK) {
-        "Shadow movement • $skillLevel • Set your own pace"
-    } else {
-        training.subtitle
-    }
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                "RECOMMENDED",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f)
-            )
-            Text(
-                training.title,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary
-            )
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary)
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.onPrimary,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                Text(
-                    "${training.action}  ›",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DashboardLinkCard(eyebrow: String, description: String, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                SectionLabel(eyebrow)
-                Text(description, style = MaterialTheme.typography.bodyLarge)
-            }
-            Chevron(MaterialTheme.typography.headlineMedium)
-        }
-    }
-}
-
-@Composable
-private fun ProgressMetric(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        MutedText(label, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -1,5 +1,6 @@
 package com.example.badmintonbuddy
 
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 /**
@@ -54,6 +55,10 @@ internal object DrillRules {
     fun hasMoreSets(config: DrillConfig, session: DrillSessionState): Boolean =
         session.currentSet < config.totalSets.coerceAtLeast(1)
 
+    /** Sets with at least one call so far. A set that is still being counted in isn't one of them. */
+    fun setsPlayed(session: DrillSessionState): Int =
+        (if (session.currentSetReps > 0) session.currentSet else session.currentSet - 1).coerceAtLeast(1)
+
     fun beginRest(session: DrillSessionState, restSeconds: Int): DrillSessionState =
         session.copy(
             isResting = true,
@@ -81,8 +86,17 @@ internal object DrillTiming {
 
     /** The time after a true cue that follows a fake never drops below this, so it stays playable. */
     const val MIN_CUE_DELAY_MILLIS = 350L
-    /** Pause before the first cue of a set, and after resuming. */
+    /** Pause before the first cue of a set that starts by itself after a rest. */
     const val GET_READY_MILLIS = 800L
+
+    /** From Start to the first call, in seconds: time to pocket the phone and reach base. */
+    const val MIN_COUNTDOWN_SECONDS = 3
+    const val MAX_COUNTDOWN_SECONDS = 10
+    const val DEFAULT_COUNTDOWN_SECONDS = 5
+    /** The countdown after a pause or a skipped rest, unless the player's own is shorter. */
+    const val RESUME_COUNTDOWN_SECONDS = 3
+    /** Longer countdowns are silent until this many seconds are left. */
+    const val COUNTED_ALOUD_SECONDS = 5
 
     const val MIN_SPLIT_STEP_LEAD_MILLIS = 150L
     const val MAX_SPLIT_STEP_LEAD_MILLIS = 400L
@@ -153,6 +167,17 @@ internal object DrillTiming {
 
     fun clampFakeVarianceMillis(millis: Long): Long =
         millis.coerceIn(MIN_FAKE_VARIANCE_MILLIS, MAX_FAKE_VARIANCE_MILLIS)
+
+    /** How long a drill takes with its rests, leaving out random timing; null when it never ends by itself. */
+    fun plannedSeconds(config: DrillConfig): Long? {
+        val set = when (config.goalMode) {
+            DrillGoalMode.REPS -> config.targetReps * config.intervalSeconds
+            DrillGoalMode.TIME -> config.targetDurationSeconds.toFloat()
+            DrillGoalMode.CONTINUOUS -> return null
+        }
+        val sets = config.totalSets.coerceAtLeast(1)
+        return (set * sets).roundToLong() + DrillRules.REST_SECONDS * (sets - 1L)
+    }
 
     fun movementIntervalMillis(
         baseIntervalSeconds: Float,

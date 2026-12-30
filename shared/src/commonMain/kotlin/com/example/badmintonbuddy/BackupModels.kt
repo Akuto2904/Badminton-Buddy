@@ -190,6 +190,7 @@ data class BackupSettings(
     @SerialName("equipmentBudget") val equipmentBudget: String? = null,
     @SerialName("audioCues") val audioEnabled: Boolean? = null,
     @SerialName("reminders") val remindersEnabled: Boolean? = null,
+    /** Still written for older versions of the app; [theme] says more. */
     @SerialName("darkMode") val darkModeEnabled: Boolean? = null,
     @SerialName("highContrast") val highContrastMode: Boolean? = null,
     @SerialName("textScale") val textScale: Float? = null,
@@ -207,7 +208,12 @@ data class BackupSettings(
     /** Added in auto-backup format 4. The last two are [Handedness] and [CornerLabels] names. */
     @SerialName("drillCallShots") val drillCallShots: Boolean? = null,
     @SerialName("drillHandedness") val drillHandedness: String? = null,
-    @SerialName("drillCornerLabels") val drillCornerLabels: String? = null
+    @SerialName("drillCornerLabels") val drillCornerLabels: String? = null,
+    /** Added in auto-backup format 6. [theme] is a [ThemeMode] name. */
+    @SerialName("theme") val theme: String? = null,
+    @SerialName("drillMarkFakes") val drillMarkFakes: Boolean? = null,
+    @SerialName("drillCountdownSeconds") val drillCountdownSeconds: Int? = null,
+    @SerialName("weeklyGoalDays") val weeklyGoalDays: Int? = null
 )
 
 /** Form-video metadata in `clips/index.json`. [source] is "RECORDED" or "UPLOADED". */

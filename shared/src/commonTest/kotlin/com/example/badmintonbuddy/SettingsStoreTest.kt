@@ -35,7 +35,7 @@ class SettingsStoreTest {
         assertEquals("Value", settings.equipmentBudget.value)
         assertTrue(settings.audioEnabled.value)
         assertFalse(settings.onboardingComplete.value)
-        assertFalse(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.SYSTEM, settings.themeMode.value)
         assertEquals(1.0f, settings.textScale.value)
     }
 
@@ -88,7 +88,7 @@ class SettingsStoreTest {
         settings.setEquipmentBudget("Premium")
         settings.setAudioEnabled(false)
         settings.setOnboardingComplete(true)
-        settings.setDarkModeEnabled(true)
+        settings.setThemeMode(ThemeMode.DARK)
         settings.setHighContrastMode(true)
         settings.setTextScale(9f)
 
@@ -98,10 +98,50 @@ class SettingsStoreTest {
         assertEquals("Premium", restarted.equipmentBudget.value)
         assertFalse(restarted.audioEnabled.value)
         assertTrue(restarted.onboardingComplete.value, "later launches skip onboarding")
-        assertTrue(restarted.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, restarted.themeMode.value)
         assertTrue(restarted.highContrastMode.value)
         assertEquals(2.0f, restarted.textScale.value, "text size is clamped")
         assertTrue(map.keys.none { it.startsWith("account.") })
+    }
+
+    @Test
+    fun theThemeFollowsThePhoneUntilLightOrDarkIsChosen() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertFalse(settings.themeMode.value.isDark(phoneIsDark = false))
+        assertTrue(settings.themeMode.value.isDark(phoneIsDark = true))
+
+        settings.setThemeMode(ThemeMode.LIGHT)
+        assertFalse(loaded(map).themeMode.value.isDark(phoneIsDark = true))
+        settings.setThemeMode(ThemeMode.DARK)
+        assertTrue(loaded(map).themeMode.value.isDark(phoneIsDark = false))
+        settings.setThemeMode(ThemeMode.SYSTEM)
+        assertEquals(ThemeMode.SYSTEM, loaded(map).themeMode.value, "going back to System is remembered too")
+    }
+
+    @Test
+    fun theOldDarkModeSwitchCarriesOver() {
+        assertEquals(ThemeMode.DARK, loaded(MapStore(mutableMapOf("dark_mode" to true))).themeMode.value)
+        assertEquals(ThemeMode.LIGHT, loaded(MapStore(mutableMapOf("dark_mode" to false))).themeMode.value, "switched off by hand")
+    }
+
+    @Test
+    fun theThemeTravelsInBackupsOldOnesIncluded() {
+        ThemeMode.entries.forEach { mode ->
+            val backup = loaded().apply { setThemeMode(mode) }.backupSettings()
+            assertEquals(mode == ThemeMode.DARK, backup.darkModeEnabled, "older versions of the app read this")
+            val restored = loaded().apply { setThemeMode(ThemeMode.DARK) }
+            restored.restoreBackupSettings(backup)
+            assertEquals(mode, restored.themeMode.value)
+        }
+        // Older backups say "off" both for "never touched" and for "switched off", so off means System.
+        val fromOld = loaded()
+        fromOld.restoreBackupSettings(BackupSettings(darkModeEnabled = true))
+        assertEquals(ThemeMode.DARK, fromOld.themeMode.value)
+        fromOld.restoreBackupSettings(BackupSettings(darkModeEnabled = false))
+        assertEquals(ThemeMode.SYSTEM, fromOld.themeMode.value)
+        fromOld.restoreBackupSettings(BackupSettings(playerName = "Ana", theme = "SEPIA"))
+        assertEquals(ThemeMode.SYSTEM, fromOld.themeMode.value, "a theme this version doesn't know changes nothing")
     }
 
     @Test
@@ -187,7 +227,7 @@ class SettingsStoreTest {
         assertEquals("Premium", settings.equipmentBudget.value)
         assertTrue(settings.onboardingComplete.value, "no onboarding or sign-in after upgrading")
         assertFalse(settings.audioEnabled.value)
-        assertTrue(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, settings.themeMode.value)
         assertEquals(1.3f, settings.textScale.value)
         assertTrue(settings.remindersEnabled.value)
         assertTrue(map.keys.none { it.startsWith("account.") }, "per-account keys removed")
@@ -252,7 +292,7 @@ class SettingsStoreTest {
         assertEquals("Balanced", settings.equipmentBudget.value)
         assertFalse(settings.audioEnabled.value)
         assertTrue(settings.onboardingComplete.value, "old builds treated a saved skill level as onboarded")
-        assertTrue(settings.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, settings.themeMode.value)
         assertEquals(1.2f, settings.textScale.value, "oldest key name still migrates")
         assertTrue(settings.highContrastMode.value)
         assertTrue(settings.remindersEnabled.value)
@@ -279,16 +319,52 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun newPlayersStartWithSpokenCorners() {
+        val map = MapStore()
+        val settings = loaded(map)
+        settings.completeOnboarding(" Ana ", "Intermediate", spokenCalls = true)
+        val restarted = loaded(map)
+        assertEquals("Ana", restarted.playerName.value)
+        assertEquals("Intermediate", restarted.skillLevel.value)
+        assertTrue(restarted.onboardingComplete.value)
+        assertEquals(CueStyle.CORNER_NAMES, restarted.drillCues.value.cueStyle)
+
+        val silentPhone = loaded().apply { completeOnboarding("", "Beginner", spokenCalls = false) }
+        assertEquals(CueStyle.BEEP, silentPhone.drillCues.value.cueStyle, "no spoken calls on this phone")
+    }
+
+    @Test
+    fun playersFromBeforeKeepTheirCueStyle() {
+        // Used the app before cue styles were stored: beeps, as always.
+        val upgraded = loaded(MapStore(mutableMapOf("skill_level" to "Advanced", "onboarding_complete" to true)))
+        assertEquals(CueStyle.BEEP, upgraded.drillCues.value.cueStyle)
+        // A restored or earlier choice outlives another run through onboarding; a reset starts again.
+        val chosen = loaded().apply { setDrillCues(DrillCueSettings(cueStyle = CueStyle.NUMBERS)) }
+        chosen.completeOnboarding("Ana", "Beginner", spokenCalls = true)
+        assertEquals(CueStyle.NUMBERS, chosen.drillCues.value.cueStyle)
+        chosen.resetAll()
+        chosen.completeOnboarding("Ana", "Beginner", spokenCalls = true)
+        assertEquals(CueStyle.CORNER_NAMES, chosen.drillCues.value.cueStyle)
+    }
+
+    @Test
     fun drillCueSettingsPersistClampAndReset() {
         val map = MapStore()
         val settings = loaded(map)
         assertEquals(DrillCueSettings(), settings.drillCues.value)
         assertEquals(CueStyle.BEEP, settings.drillCues.value.cueStyle, "drills sound as before until changed")
-        val chosen = DrillCueSettings(CueStyle.NUMBERS, true, true, 300, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND)
+        val chosen = DrillCueSettings(
+            CueStyle.NUMBERS, true, true, 300, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND,
+            markFakes = true, countdownSeconds = 8
+        )
         settings.setDrillCues(chosen)
         assertEquals(chosen, loaded(map).drillCues.value)
-        settings.setDrillCues(chosen.copy(splitStepLeadMillis = 5_000))
+        settings.setDrillCues(chosen.copy(splitStepLeadMillis = 5_000, countdownSeconds = 60))
         assertEquals(400, loaded(map).drillCues.value.splitStepLeadMillis)
+        assertEquals(10, loaded(map).drillCues.value.countdownSeconds)
+        settings.setDrillCues(chosen.copy(countdownSeconds = 0))
+        assertEquals(3, loaded(map).drillCues.value.countdownSeconds)
+        assertEquals(3, chosen.resumeCountdownSeconds, "shorter after a pause")
         map.values["drill_cue_style"] = "BOGUS"
         assertEquals(CueStyle.BEEP, loaded(map).drillCues.value.cueStyle)
         settings.resetAll()
@@ -297,7 +373,10 @@ class SettingsStoreTest {
 
     @Test
     fun drillCueSettingsTravelInBackupsAndOlderOnesLeaveThemAlone() {
-        val chosen = DrillCueSettings(CueStyle.CORNER_NAMES, true, true, 350, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND)
+        val chosen = DrillCueSettings(
+            CueStyle.CORNER_NAMES, true, true, 350, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND,
+            markFakes = true, countdownSeconds = 8
+        )
         val settings = loaded().also { it.setDrillCues(chosen) }
         // Through the real settings.json text, not just the object.
         val json = AutoBackupFormat.encode(settings.backupSettings())
@@ -309,5 +388,24 @@ class SettingsStoreTest {
         other.restoreBackupSettings(old)
         assertEquals("Ana", other.playerName.value)
         assertEquals(chosen, other.drillCues.value, "a format-2 snapshot has no drill call settings")
+    }
+
+    @Test
+    fun theWeeklyGoalPersistsStaysInAWeekAndTravelsInBackups() {
+        val map = MapStore()
+        val settings = loaded(map)
+        assertEquals(3, settings.weeklyGoalDays.value)
+        settings.setWeeklyGoalDays(5)
+        assertEquals(5, loaded(map).weeklyGoalDays.value)
+        val other = loaded().also { it.restoreBackupSettings(settings.backupSettings()) }
+        assertEquals(5, other.weeklyGoalDays.value)
+        other.restoreBackupSettings(BackupSettings(playerName = "Ana"))
+        assertEquals(5, other.weeklyGoalDays.value, "older backups have no goal")
+        settings.setWeeklyGoalDays(9)
+        assertEquals(7, loaded(map).weeklyGoalDays.value)
+        map.values["weekly_goal_days"] = "0"
+        assertEquals(1, loaded(map).weeklyGoalDays.value)
+        settings.resetAll()
+        assertEquals(3, settings.weeklyGoalDays.value)
     }
 }

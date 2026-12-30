@@ -70,7 +70,7 @@ class MatchHistoryTest {
         assertFalse(score.finished)
         assertNull(score.winner)
         assertEquals(3, score.setLimit)
-        assertEquals(Side.A, score.server, "last set winner serves first")
+        assertEquals(Side.A, score.server, "last game's winner serves first")
         score = win(score, Side.B) // extra set to B
         assertTrue(score.finished)
         assertEquals(3, score.finishedSets.size)
@@ -104,7 +104,7 @@ class MatchHistoryTest {
         assertTrue(restored.finished)
         assertEquals(Side.A, restored.winner)
 
-        // Status in progress but 2 sets already won (an "Add set" interrupted mid-set): resume as +1 set.
+        // Status in progress but 2 games already won (an "Add game" interrupted halfway): resume as one more game.
         val interrupted = completed.copy(completed = false).toMatchScore()
         assertFalse(interrupted.finished)
         assertEquals(3, interrupted.setLimit)

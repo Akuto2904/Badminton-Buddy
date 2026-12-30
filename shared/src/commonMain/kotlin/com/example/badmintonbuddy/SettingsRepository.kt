@@ -36,8 +36,8 @@ private class PlatformKeyValueStore(private val settings: Settings) : KeyValueSt
 
 /**
  * App settings for the single on-device profile (there are no accounts):
- * - Profile: player name, skill level, onboarding, equipment budget, footwork audio cues.
- * - Display: dark mode, high contrast, text size.
+ * - Profile: player name, skill level, weekly goal, onboarding, equipment budget, footwork audio cues.
+ * - Display: theme (system, light or dark), high contrast, text size.
  * - Daily practice reminders.
  *
  * Upgrades: builds with accounts stored settings under `account.<email>.<key>`, and older builds
@@ -72,8 +72,8 @@ open class SettingsStore internal constructor(
     private val _remindersEnabled = MutableStateFlow(false)
     val remindersEnabled: StateFlow<Boolean> = _remindersEnabled.asStateFlow()
 
-    private val _darkModeEnabled = MutableStateFlow(false)
-    val darkModeEnabled: StateFlow<Boolean> = _darkModeEnabled.asStateFlow()
+    private val _themeMode = MutableStateFlow(ThemeMode.SYSTEM)
+    val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
 
     private val _highContrastMode = MutableStateFlow(false)
     val highContrastMode: StateFlow<Boolean> = _highContrastMode.asStateFlow()
@@ -124,6 +124,16 @@ open class SettingsStore internal constructor(
         _matchPromptsEnabled.value = enabled
     }
 
+    /** Days a week the player means to train (see [WeeklyGoal]). Travels in backups. */
+    private val _weeklyGoalDays = MutableStateFlow(WeeklyGoal.DEFAULT_DAYS)
+    val weeklyGoalDays: StateFlow<Int> = _weeklyGoalDays.asStateFlow()
+
+    fun setWeeklyGoalDays(days: Int) {
+        val valid = days.coerceIn(WeeklyGoal.DAYS)
+        store.putString(KEY_WEEKLY_GOAL, valid.toString())
+        _weeklyGoalDays.value = valid
+    }
+
     /** Spoken calls, split-step tick, music ducking, screen and group mode for footwork drills. */
     private val _drillCues = MutableStateFlow(DrillCueSettings())
     val drillCues: StateFlow<DrillCueSettings> = _drillCues.asStateFlow()
@@ -140,6 +150,8 @@ open class SettingsStore internal constructor(
         store.putBoolean(KEY_CALL_SHOTS, valid.callShots)
         store.putString(KEY_HANDEDNESS, valid.handedness.name)
         store.putString(KEY_CORNER_LABELS, valid.cornerLabels.name)
+        store.putBoolean(KEY_MARK_FAKES, valid.markFakes)
+        store.putString(KEY_COUNTDOWN, valid.countdownSeconds.toString())
         _drillCues.value = valid
     }
 
@@ -155,7 +167,9 @@ open class SettingsStore internal constructor(
             groupMode = store.getBoolean(KEY_GROUP_MODE) ?: defaults.groupMode,
             callShots = store.getBoolean(KEY_CALL_SHOTS) ?: defaults.callShots,
             handedness = Handedness.fromName(store.getString(KEY_HANDEDNESS)),
-            cornerLabels = CornerLabels.fromName(store.getString(KEY_CORNER_LABELS))
+            cornerLabels = CornerLabels.fromName(store.getString(KEY_CORNER_LABELS)),
+            markFakes = store.getBoolean(KEY_MARK_FAKES) ?: defaults.markFakes,
+            countdownSeconds = store.getString(KEY_COUNTDOWN)?.toIntOrNull() ?: defaults.countdownSeconds
         ).validated()
     }
 
@@ -175,12 +189,14 @@ open class SettingsStore internal constructor(
         equipmentBudget = equipmentBudget.value,
         audioEnabled = audioEnabled.value,
         remindersEnabled = remindersEnabled.value,
-        darkModeEnabled = darkModeEnabled.value,
+        darkModeEnabled = themeMode.value == ThemeMode.DARK,
+        theme = themeMode.value.name,
         highContrastMode = highContrastMode.value,
         textScale = textScale.value,
         voiceConfirmationsSpoken = voiceConfirmationsSpoken.value,
         progressRange = progressRange.value.name,
         matchPrompts = matchPromptsEnabled.value,
+        weeklyGoalDays = weeklyGoalDays.value,
         drillCueStyle = drillCues.value.cueStyle.name,
         drillEarPanning = drillCues.value.earPanning,
         drillSplitStep = drillCues.value.splitStepEnabled,
@@ -190,15 +206,17 @@ open class SettingsStore internal constructor(
         drillGroupMode = drillCues.value.groupMode,
         drillCallShots = drillCues.value.callShots,
         drillHandedness = drillCues.value.handedness.name,
-        drillCornerLabels = drillCues.value.cornerLabels.name
+        drillCornerLabels = drillCues.value.cornerLabels.name,
+        drillMarkFakes = drillCues.value.markFakes,
+        drillCountdownSeconds = drillCues.value.countdownSeconds
     )
 
     /** Emits after any setting that travels in a backup (or onboarding) changes; not on collection. */
     fun backedUpChanges(): Flow<Unit> = merge(
         playerName.drop(1), skillLevel.drop(1), equipmentBudget.drop(1), audioEnabled.drop(1),
-        remindersEnabled.drop(1), darkModeEnabled.drop(1), highContrastMode.drop(1), textScale.drop(1),
+        remindersEnabled.drop(1), themeMode.drop(1), highContrastMode.drop(1), textScale.drop(1),
         voiceConfirmationsSpoken.drop(1), onboardingComplete.drop(1), progressRange.drop(1),
-        matchPromptsEnabled.drop(1), drillCues.drop(1)
+        matchPromptsEnabled.drop(1), drillCues.drop(1), weeklyGoalDays.drop(1)
     ).map { }
 
     /** Applies restored settings through the normal setters (so they are validated); null fields are left alone. */
@@ -207,12 +225,16 @@ open class SettingsStore internal constructor(
         settings.skillLevel?.let(::setSkillLevel)
         settings.equipmentBudget?.let(::setEquipmentBudget)
         settings.audioEnabled?.let(::setAudioEnabled)
-        settings.darkModeEnabled?.let(::setDarkModeEnabled)
+        // Backups from before the System choice only say whether the dark mode switch was on.
+        val theme = ThemeMode.fromName(settings.theme)
+            ?: settings.darkModeEnabled?.let { if (it) ThemeMode.DARK else ThemeMode.SYSTEM }
+        theme?.let(::setThemeMode)
         settings.highContrastMode?.let(::setHighContrastMode)
         settings.textScale?.let(::setTextScale)
         settings.voiceConfirmationsSpoken?.let(::setVoiceConfirmationsSpoken)
         settings.progressRange?.let { setProgressRange(ProgressRange.fromName(it)) }
         settings.matchPrompts?.let(::setMatchPromptsEnabled)
+        settings.weeklyGoalDays?.let(::setWeeklyGoalDays)
         val cues = drillCues.value
         val restoredCues = DrillCueSettings(
             cueStyle = settings.drillCueStyle?.let(CueStyle::fromName) ?: cues.cueStyle,
@@ -224,7 +246,9 @@ open class SettingsStore internal constructor(
             groupMode = settings.drillGroupMode ?: cues.groupMode,
             callShots = settings.drillCallShots ?: cues.callShots,
             handedness = settings.drillHandedness?.let(Handedness::fromName) ?: cues.handedness,
-            cornerLabels = settings.drillCornerLabels?.let(CornerLabels::fromName) ?: cues.cornerLabels
+            cornerLabels = settings.drillCornerLabels?.let(CornerLabels::fromName) ?: cues.cornerLabels,
+            markFakes = settings.drillMarkFakes ?: cues.markFakes,
+            countdownSeconds = settings.drillCountdownSeconds ?: cues.countdownSeconds
         )
         if (restoredCues != cues) setDrillCues(restoredCues)
         settings.remindersEnabled?.let { if (it != remindersEnabled.value) setRemindersEnabled(it) }
@@ -241,12 +265,17 @@ open class SettingsStore internal constructor(
         _onboardingComplete.value = store.getBoolean(KEY_ONBOARDING_COMPLETE) ?: false
         _equipmentBudget.value = store.getString(KEY_EQUIPMENT_BUDGET)?.takeIf { it in BUDGETS } ?: DEFAULT_BUDGET
         _audioEnabled.value = store.getBoolean(KEY_AUDIO_ENABLED) ?: true
-        _darkModeEnabled.value = store.getBoolean(KEY_DARK_MODE) ?: false
+        _themeMode.value = when (store.getBoolean(KEY_DARK_MODE)) {
+            true -> ThemeMode.DARK
+            false -> ThemeMode.LIGHT
+            null -> ThemeMode.SYSTEM
+        }
         _highContrastMode.value = store.getBoolean(KEY_HIGH_CONTRAST) ?: false
         _textScale.value = (store.getFloat(KEY_TEXT_SCALE) ?: DEFAULT_TEXT_SCALE).coerceIn(MIN_TEXT_SCALE, MAX_TEXT_SCALE)
         _voiceConfirmationsSpoken.value = store.getBoolean(KEY_VOICE_CONFIRMATIONS) ?: true
         _progressRange.value = ProgressRange.fromName(store.getString(KEY_PROGRESS_RANGE))
         _matchPromptsEnabled.value = store.getBoolean(KEY_MATCH_PROMPTS) ?: true
+        _weeklyGoalDays.value = store.getString(KEY_WEEKLY_GOAL)?.toIntOrNull()?.coerceIn(WeeklyGoal.DAYS) ?: WeeklyGoal.DEFAULT_DAYS
         _drillCues.value = loadDrillCues()
         _lastBackupMillis.value = store.getString(KEY_LAST_BACKUP)?.toLongOrNull()
         val reminders = store.getBoolean(KEY_REMINDERS_ENABLED) ?: false
@@ -267,6 +296,18 @@ open class SettingsStore internal constructor(
         val safeName = name.trim().take(40)
         store.putString(KEY_PLAYER_NAME, safeName)
         _playerName.value = safeName
+    }
+
+    /**
+     * Ends the first launch with what the player entered. New players start on spoken corner names where
+     * [spokenCalls] exist, because the phone belongs in a pocket, where the arrow can't be seen. A cue style
+     * that is already stored is kept, so nothing changes for anyone who has used the app before.
+     */
+    fun completeOnboarding(name: String, skillLevel: String, spokenCalls: Boolean) {
+        setPlayerName(name)
+        setSkillLevel(skillLevel)
+        if (spokenCalls && !store.hasKey(KEY_CUE_STYLE)) setDrillCues(drillCues.value.copy(cueStyle = CueStyle.CORNER_NAMES))
+        setOnboardingComplete(true)
     }
 
     fun setOnboardingComplete(complete: Boolean) {
@@ -298,9 +339,10 @@ open class SettingsStore internal constructor(
         applyReminderSchedule(enabled)
     }
 
-    fun setDarkModeEnabled(enabled: Boolean) {
-        store.putBoolean(KEY_DARK_MODE, enabled)
-        _darkModeEnabled.value = enabled
+    /** Stored where the old dark mode switch was, so an earlier choice carries over. Nothing stored is System. */
+    fun setThemeMode(mode: ThemeMode) {
+        if (mode == ThemeMode.SYSTEM) store.remove(KEY_DARK_MODE) else store.putBoolean(KEY_DARK_MODE, mode == ThemeMode.DARK)
+        _themeMode.value = mode
     }
 
     fun setHighContrastMode(enabled: Boolean) {
@@ -424,6 +466,7 @@ open class SettingsStore internal constructor(
         private const val KEY_SCORE_CONFIG = "score_config"
         private const val KEY_FORMAT_TIP_PENDING = "scoring_format_tip_pending"
         private const val KEY_MATCH_PROMPTS = "match_prompts_enabled"
+        private const val KEY_WEEKLY_GOAL = "weekly_goal_days"
         private const val KEY_CUE_STYLE = "drill_cue_style"
         private const val KEY_EAR_PANNING = "drill_ear_panning"
         private const val KEY_SPLIT_STEP = "drill_split_step"
@@ -434,6 +477,8 @@ open class SettingsStore internal constructor(
         private const val KEY_CALL_SHOTS = "drill_call_shots"
         private const val KEY_HANDEDNESS = "handedness"
         private const val KEY_CORNER_LABELS = "corner_labels"
+        private const val KEY_MARK_FAKES = "drill_mark_fakes"
+        private const val KEY_COUNTDOWN = "drill_countdown_seconds"
 
         private val STRING_KEYS = listOf(KEY_PLAYER_NAME, KEY_SKILL_LEVEL, KEY_EQUIPMENT_BUDGET)
         private val BOOLEAN_KEYS = listOf(KEY_AUDIO_ENABLED, KEY_DARK_MODE, KEY_HIGH_CONTRAST, KEY_REMINDERS_ENABLED)

@@ -27,6 +27,36 @@ class FormattingTest {
     }
 
     @Test
+    fun countsUseTheRightWord() {
+        assertEquals("1 match", counted(1, "match", "matches"))
+        assertEquals("0 drills", counted(0L, "drill"))
+        assertEquals("12 matches", counted(12, "match", "matches"))
+    }
+
+    @Test
+    fun savedItemsAreCountedOnProfile() {
+        assertEquals("Nothing saved yet", savedItemsSummary(0, 0))
+        assertEquals("1 drill setup", savedItemsSummary(1, 0))
+        assertEquals("2 drill setups, 1 favourite", savedItemsSummary(2, 1))
+    }
+
+    @Test
+    fun displaySettingsAreSummedUpInOneLine() {
+        assertEquals("Follows the phone, standard text", displaySummary(ThemeMode.SYSTEM, highContrast = false, textScale = 1f))
+        assertEquals("Light, standard text", displaySummary(ThemeMode.LIGHT, highContrast = false, textScale = 1f))
+        assertEquals("Dark, high contrast, largest text", displaySummary(ThemeMode.DARK, highContrast = true, textScale = 2f))
+    }
+
+    @Test
+    fun recentDaysAreNamedAndOldOnesCarryTheYear() {
+        val today = ProgressFixtures.epochDay(2026, 1, 2)
+        assertEquals("Today", LocalDays.friendlyDay(today, today))
+        assertEquals("Yesterday", LocalDays.friendlyDay(today - 1, today))
+        assertEquals("31 Dec 2025", LocalDays.friendlyDay(today - 2, today))
+        assertEquals("3 Nov", LocalDays.friendlyDay(ProgressFixtures.epochDay(2026, 11, 3), ProgressFixtures.epochDay(2026, 11, 30)))
+    }
+
+    @Test
     fun cornersSurviveBeingStored() {
         val corners = listOf(CourtDirection.BACK_RIGHT, CourtDirection.FRONT_LEFT)
         assertEquals("BACK_RIGHT,FRONT_LEFT", CourtDirection.encode(corners))

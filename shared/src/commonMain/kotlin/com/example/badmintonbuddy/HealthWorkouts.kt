@@ -45,7 +45,7 @@ object HealthWorkouts {
 
     fun drillRecordId(completedAtMillis: Long) = "drill-$completedAtMillis"
 
-    /** [sitting] 0 is the match itself; a set added on another day is 1, 2… */
+    /** [sitting] 0 is the match itself; a game added on another day is 1, 2… */
     fun matchRecordId(createdAtMillis: Long, sitting: Int = 0) =
         if (sitting == 0) "match-$createdAtMillis" else "match-$createdAtMillis-${sitting + 1}"
 

@@ -156,12 +156,12 @@ data class VoiceOutcome(
 
 object VoiceScoring {
     const val MATCH_OVER =
-        "The match is over, so no point was changed. Tap Continue match or New match to keep scoring — " +
-            "voice scoring is still listening."
+        "The match is over, so no point was changed. Tap New match or Add a game to keep scoring. " +
+            "Voice scoring is still listening."
 
     /**
      * Applies [command] through the scoreboard's normal actions (the same calls the buttons make), so
-     * deuce, the cap, set and match completion, doubles rotation, undo history and saving are unchanged.
+     * deuce, the cap, game and match completion, doubles rotation, undo history and saving are unchanged.
      */
     fun apply(scoreboard: ScorekeepingViewModel, command: VoiceCommand): VoiceOutcome {
         val before = scoreboard.score
@@ -175,25 +175,24 @@ object VoiceScoring {
                 scoreboard.addPoint(command.side)
                 val after = scoreboard.score
                 val who = label(command.side)
-                val newSet = after.finishedSets.size > before.finishedSets.size
-                if (newSet) {
-                    val set = after.finishedSets.last()
-                    val winner = set.winner
-                    val result = pointsFirst(set.pointsA, set.pointsB, winner)
+                if (after.finishedSets.size > before.finishedSets.size) {
+                    val game = after.finishedSets.last()
+                    val winner = game.winner
+                    val result = pointsFirst(game.pointsA, game.pointsB, winner)
                     if (after.finished) {
                         val matchWinner = after.winner
                         val summary = if (matchWinner != null) {
                             "${label(matchWinner)} wins the match ${after.sets(matchWinner)}–${after.sets(matchWinner.other)}"
                         } else "Series level at ${after.setsA}–${after.setsB}"
                         VoiceOutcome(
-                            "Point to $who — ${label(winner)} wins the set $result. $summary.",
-                            "Point to $who. ${label(winner)} wins the set, ${spoken(result)}. $summary.",
+                            "Point to $who — ${label(winner)} wins the game $result. $summary.",
+                            "Point to $who. ${label(winner)} wins the game, ${spoken(result)}. $summary.",
                             undoable = true
                         )
                     } else {
                         VoiceOutcome(
-                            "Point to $who — ${label(winner)} wins set ${after.finishedSets.size}, $result",
-                            "Point to $who. ${label(winner)} wins set ${after.finishedSets.size}, ${spoken(result)}.",
+                            "Point to $who — ${label(winner)} wins game ${after.finishedSets.size}, $result",
+                            "Point to $who. ${label(winner)} wins game ${after.finishedSets.size}, ${spoken(result)}.",
                             undoable = true
                         )
                     }
@@ -209,7 +208,7 @@ object VoiceScoring {
                 if (before.finished) return VoiceOutcome(MATCH_OVER, null, undoable = false)
                 val who = label(command.side)
                 if (before.points(command.side) == 0) {
-                    return VoiceOutcome("$who has no points to remove in this set.", null, undoable = false)
+                    return VoiceOutcome("$who has no points to remove in this game.", null, undoable = false)
                 }
                 scoreboard.removePoint(command.side)
                 val after = scoreboard.score
@@ -246,16 +245,16 @@ object VoiceScoring {
         return if (x == y) "$x all" else "$x $y"
     }
 
-    /** "Dillon 12 – Priya 10 • Set 2 • Sets 1–0" (or the match result once finished). */
+    /** "Dillon 12 – Priya 10 • Game 2 • Games 1–0" (or the match result once finished). */
     fun writtenScore(score: MatchScore, names: PlayerNames): String {
         val type = score.config.matchType
         val a = names.short(Side.A, type)
         val b = names.short(Side.B, type)
         if (score.finished) {
-            val winner = score.winner ?: return "Series level at ${score.setsA}–${score.setsB} sets"
+            val winner = score.winner ?: return "Series level at ${score.setsA}–${score.setsB} games"
             return "${names.short(winner, type)} won the match ${score.sets(winner)}–${score.sets(winner.other)}"
         }
-        return "$a ${score.pointsA} – ${score.pointsB} $b • Set ${score.currentSetNumber} • Sets ${score.setsA}–${score.setsB}"
+        return "$a ${score.pointsA} – ${score.pointsB} $b • Game ${score.currentSetNumber} • Games ${score.setsA}–${score.setsB}"
     }
 
     /** "Dillon 12, Priya 10. Dillon to serve." — tied scores the badminton way ("10 all"). */
@@ -265,8 +264,8 @@ object VoiceScoring {
         val a = names.short(Side.A, type)
         val b = names.short(Side.B, type)
         val points = if (score.pointsA == score.pointsB) "${score.pointsA} all" else "$a ${score.pointsA}, $b ${score.pointsB}"
-        val sets = if (score.finishedSets.isEmpty()) "" else " Sets ${score.setsA} ${score.setsB}."
-        return "$points.$sets ${names.short(score.server, type)} to serve."
+        val games = if (score.finishedSets.isEmpty()) "" else " Games ${score.setsA} ${score.setsB}."
+        return "$points.$games ${names.short(score.server, type)} to serve."
     }
 
     /** Example phrases for the help sheet, using the current names. */
@@ -304,7 +303,7 @@ data class VoiceFeedback(val id: Int, val message: String, val undoable: Boolean
  *
  * - The Voice scoring switch ([enabled]) is stored in [ScorekeepingViewModel.voiceScoringOn], so it
  *   survives rotation and leaving and returning to the screen. While it's on and the screen is in the
- *   foreground, listening never stops on its own: not after silence, nor when a set or match ends.
+ *   foreground, listening never stops on its own: not after silence, nor when a game or match ends.
  * - [onBackground] stops the microphone (the app never listens in the background); [onForeground]
  *   resumes it if the switch is still on.
  * - Spoken confirmations don't close the microphone. Instead, results that arrive while the app is

@@ -16,13 +16,14 @@ class TrainingSessionsTest {
         averageSpeedMs: Double? = 2.4,
         topSpeedMs: Double? = 3.1,
         directionSpeeds: String = "FRONT_LEFT:3:24:31;BACK_RIGHT:2:18:20",
-        goalMode: String = DrillGoalMode.REPS.displayName
+        goalMode: String = DrillGoalMode.REPS.displayName,
+        totalReps: Long = 40
     ) = DrillHistory(
         id = 7,
         completedAtMillis = 1_700_000_000_000,
         goalMode = goalMode,
         totalSets = 2,
-        totalReps = 40,
+        totalReps = totalReps,
         paceSeconds = 1.5,
         zonesCount = 2,
         detailVersion = detailVersion,
@@ -96,6 +97,18 @@ class TrainingSessionsTest {
     }
 
     @Test
+    fun aRowSaysWhetherTheDrillWasEndedEarly() {
+        fun early(row: DrillHistory) = TrainingSessionDetail.from(row).endedEarly
+        // Two sets of 20 reps, or of 90 seconds.
+        assertFalse(early(row()))
+        assertTrue(early(row(totalReps = 39)))
+        assertFalse(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 180, totalReps = 3)))
+        assertTrue(early(row(goalMode = DrillGoalMode.TIME.displayName, activeSeconds = 179)))
+        assertFalse(early(row(goalMode = DrillGoalMode.CONTINUOUS.displayName, totalReps = 1, activeSeconds = 2)))
+        assertFalse(early(row(detailVersion = 0, totalReps = 1)), "older rows don't know their goal")
+    }
+
+    @Test
     fun legacyRowShowsSummaryOnly() {
         val detail = TrainingSessionDetail.from(
             row(detailVersion = 0, activeSeconds = 0, sensorActive = 0, movementPulses = 0,
@@ -124,7 +137,7 @@ class TrainingSessionsTest {
             val detail = TrainingSessionDetail.from(row(averageSpeedMs = stored, topSpeedMs = stored, directionSpeeds = ""))
             assertNull(detail.averageSpeedMs, "stored $stored")
             assertNull(detail.topSpeedMs, "stored $stored")
-            assertFalse(RecentActivity.drillStats(detail).contains("avg"), "stored $stored")
+            assertFalse(RecentActivity.drillDetail(detail).contains("average"), "stored $stored")
         }
         assertEquals(0.3f, SessionMetrics.measuredSpeed(0.3))
         assertNull(SessionMetrics.measuredSpeed(null))

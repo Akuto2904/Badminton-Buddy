@@ -31,14 +31,14 @@ object ShareCards {
     fun drill(session: TrainingSessionDetail, streakDays: Int, playerName: String?, tz: UtcOffsetAt): ShareCard = ShareCard(
         title = "Footwork drill",
         date = date(session.completedAtMillis, tz),
-        headline = count(session.totalReps, "rep"),
-        subhead = count(session.totalSets, "set"),
+        headline = counted(session.totalReps, "rep"),
+        subhead = counted(session.totalSets, "set"),
         rows = listOfNotNull(
             playerName?.trim()?.takeIf { it.isNotEmpty() }?.let { ShareRow("Player", it) },
             ShareRow("Corners", corners(session)),
             session.topSpeedMs?.let { ShareRow("Top speed", "${formatSpeed(it)} (est.)") },
             session.reactions?.medianMs?.let { ShareRow("Reaction time", "${formatReaction(it)} (est.)") },
-            streakDays.takeIf { it > 0 }?.let { ShareRow("Streak", count(it, "day")) }
+            streakDays.takeIf { it > 0 }?.let { ShareRow("Streak", counted(it, "day")) }
         )
     )
 
@@ -97,5 +97,4 @@ object ShareCards {
         return LocalDays.fullDate(day)
     }
 
-    private fun count(n: Int, noun: String) = "$n $noun${if (n == 1) "" else "s"}"
 }

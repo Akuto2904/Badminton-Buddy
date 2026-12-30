@@ -107,7 +107,7 @@ class BackupMergeTest {
         val source = SettingsStore(MapStore()).also { it.load() }
         source.setPlayerName("Ana")
         source.setSkillLevel("Advanced")
-        source.setDarkModeEnabled(true)
+        source.setThemeMode(ThemeMode.DARK)
         source.setTextScale(1.2f)
         source.setVoiceConfirmationsSpoken(false)
         source.setLastBackupMillis(123)
@@ -117,7 +117,7 @@ class BackupMergeTest {
         target.restoreBackupSettings(source.backupSettings())
         assertEquals("Ana", target.playerName.value)
         assertEquals("Advanced", target.skillLevel.value)
-        assertTrue(target.darkModeEnabled.value)
+        assertEquals(ThemeMode.DARK, target.themeMode.value)
         assertEquals(1.2f, target.textScale.value)
         assertFalse(target.voiceConfirmationsSpoken.value)
         assertTrue(target.onboardingComplete.value, "onboarding stays with the phone")

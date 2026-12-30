@@ -9,8 +9,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.tooling.preview.Preview
 
 /**
@@ -37,15 +35,14 @@ class MainActivity : ComponentActivity() {
         SharedCardFiles.clearAtStart(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
         setContent {
-            val darkMode by SettingsRepository.darkModeEnabled.collectAsState()
-            val highContrast by SettingsRepository.highContrastMode.collectAsState()
-            LaunchedEffect(darkMode, highContrast) { matchSystemBarsTo(darkTheme = darkMode || highContrast) }
+            val dark = appIsDark()
+            LaunchedEffect(dark) { matchSystemBarsTo(dark) }
             App(youtubeApiKey = BuildConfig.YOUTUBE_API_KEY)
         }
     }
 
     /**
-     * The app draws behind the system bars and has its own dark mode, so the bar icons must follow the
+     * The app draws behind the system bars and can be set to light or dark, so the bar icons must follow the
      * app's theme. By default they follow the phone's, which leaves them unreadable when the two differ.
      */
     private fun matchSystemBarsTo(darkTheme: Boolean) {

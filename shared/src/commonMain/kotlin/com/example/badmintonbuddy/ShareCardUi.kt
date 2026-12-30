@@ -10,8 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -43,12 +47,15 @@ interface CardSharer {
 @Composable
 expect fun rememberCardSharer(): CardSharer?
 
-/** "Share" for a drill in Training History. */
+/** "Share" for a drill in Training History, or another [button] that opens the same card. */
 @Composable
-fun ShareDrillButton(session: TrainingSessionDetail) {
+fun ShareDrillButton(
+    session: TrainingSessionDetail,
+    button: @Composable (onClick: () -> Unit) -> Unit = { OutlinedButton(onClick = it) { Text("Share") } }
+) {
     val sharer = rememberCardSharer() ?: return
     var open by rememberSaveable { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }) { Text("Share") }
+    button { open = true }
     if (!open) return
 
     val tz = UtcOffsetAt.device
@@ -67,17 +74,14 @@ fun ShareDrillButton(session: TrainingSessionDetail) {
     )
 }
 
-/**
- * "Share" for the drill that just finished, shown once its history row is saved. The row is recognised by
- * its reps and active time, so the previous drill is never offered instead.
- */
+/** Share icon for the drill that just finished, shown once its history row is saved. */
 @Composable
-fun ShareFinishedDrillButton(totalReps: Int, activeSeconds: Long) {
-    val repository = DatabaseProvider.repository ?: return
-    val drills by remember(repository) { repository.observeAllDrills() }.collectAsState(initial = emptyList())
-    val latest = drills.firstOrNull()?.let(TrainingSessionDetail::from)
-        ?.takeIf { it.totalReps == totalReps && it.activeSeconds == activeSeconds } ?: return
-    ShareDrillButton(latest)
+fun ShareFinishedDrillButton(drill: FinishedDrill) {
+    val drills by rememberStored(emptyList()) { observeAllDrills() }
+    val row = drills.firstOrNull { it.completedAtMillis == drill.finishedAtMillis } ?: return
+    ShareDrillButton(TrainingSessionDetail.from(row)) { onClick ->
+        IconButton(onClick) { Icon(Icons.Default.Share, contentDescription = "Share") }
+    }
 }
 
 /** "Share" for a finished match, on the scoreboard and in Match history. */

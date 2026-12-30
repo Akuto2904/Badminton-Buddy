@@ -176,7 +176,9 @@ your name, history or anything else, and nothing is shared unless you choose to.
 - **Daily practice reminder (optional):** a local notification scheduled on your phone when you turn
   reminders on in Settings. No server is involved.
 - **Running drill:** while a footwork drill runs with the screen off, Android shows an ongoing notification
-  with Pause and End controls, so the drill can keep timing and calling.
+  with Pause and End controls, so the drill can keep timing and calling. Recent
+  versions of Android can also show its progress in the status bar and on the lock screen. It never leaves
+  the phone.
 
 On Android 13 and newer the app asks for permission before showing notifications; you can change this at
 any time in your phone's settings.
@@ -188,7 +190,7 @@ any time in your phone's settings.
 | Internet, network state | YouTube searches and playback; showing "You're offline" when there is no connection. |
 | Microphone | Voice scoring only, when you turn it on. |
 | Health Connect: write exercise | Saves finished drills and matches as workouts, only if you turn it on. |
-| Notifications | Daily reminder and the running-drill notification. |
+| Notifications, live updates | Daily reminder and the running-drill notification. |
 | Run at startup | Re-schedules your daily reminder after the phone restarts. |
 | Foreground service (media playback), keep awake | Keeps a footwork drill timing and calling while the screen is off or the phone is in your pocket. |
 

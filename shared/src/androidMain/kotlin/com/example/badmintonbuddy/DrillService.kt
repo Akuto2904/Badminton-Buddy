@@ -200,6 +200,7 @@ class DrillService : Service() {
 
     private fun buildNotification(state: FootworkUiState): Notification {
         val text = drillNotificationText(state)
+        val progress = DrillLiveProgress.of(state)
         val paused = state.session.isPaused
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(if (paused) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
@@ -215,6 +216,18 @@ class DrillService : Service() {
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, if (paused) "Resume" else "Pause", action(ACTION_TOGGLE_PAUSE, 1))
             .addAction(0, "End", action(ACTION_END, 2))
+            .apply {
+                if (progress == null) return@apply
+                // A Live Update on Android 16 and later: a chip in the status bar, and pinned to the lock screen.
+                // Only for drills with an end, as Google asks. Earlier versions show a plain progress bar.
+                setStyle(
+                    NotificationCompat.ProgressStyle()
+                        .setProgressSegments(List(progress.sets) { NotificationCompat.ProgressStyle.Segment(progress.perSet) })
+                        .setProgress(progress.done)
+                )
+                setShortCriticalText(progress.chip)
+                setRequestPromotedOngoing(true)
+            }
             .apply {
                 packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                     setContentIntent(

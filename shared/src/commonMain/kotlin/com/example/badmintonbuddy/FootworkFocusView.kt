@@ -33,13 +33,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /**
  * Full-screen cue shown while a drill runs, sized to read from across the court: a huge rotating arrow
@@ -65,11 +73,13 @@ internal fun ActiveDrillFullScreen(
     // Shown only while a drill is running or paused, so the screen stays awake for exactly that long.
     if (cues.keepScreenOn) KeepScreenOn()
     val group = cues.groupMode
+    // Otherwise a fake has to look exactly like a real call, or players learn to spot it instead of recovering.
+    val markedFake = session.isFakeActive && cues.markFakes
     val colors = MaterialTheme.colorScheme
     val accent = when {
         session.isPaused -> colors.outline
         session.isResting -> colors.tertiary
-        session.isFakeActive -> colors.error
+        markedFake -> colors.error
         else -> colors.primary
     }
     val rotation by animateFloatAsState(
@@ -84,7 +94,7 @@ internal fun ActiveDrillFullScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                statusLabel(session, config),
+                drillStatus(session, config, cues.markFakes),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = accent,
@@ -96,7 +106,7 @@ internal fun ActiveDrillFullScreen(
             if (config.goalMode != DrillGoalMode.CONTINUOUS) {
                 Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
-                    progress = { drillProgress(session, config) },
+                    progress = { drillProgress(session, config, cues.markFakes) },
                     modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                 )
             }
@@ -124,6 +134,17 @@ internal fun ActiveDrillFullScreen(
                         modifier = Modifier.size(cueSize * 0.5f),
                         tint = accent
                     )
+                    session.countdownSeconds != null -> Text(
+                        "${session.countdownSeconds}",
+                        // Sized by the space it has: it stands in for the arrow, so text size doesn't apply.
+                        modifier = Modifier.clearAndSetSemantics {
+                            contentDescription = "First call in ${counted(session.countdownSeconds, "second")}"
+                        },
+                        fontSize = with(LocalDensity.current) { (cueSize * 0.7f).toSp() },
+                        lineHeight = with(LocalDensity.current) { (cueSize * 0.8f).toSp() },
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent
+                    )
                     direction != null -> Icon(
                         Icons.Default.ArrowUpward,
                         // Spoken calls already say the corner; a changing label would make TalkBack repeat it.
@@ -143,7 +164,7 @@ internal fun ActiveDrillFullScreen(
                     session.isResting -> "Rest • ${session.restTimeRemaining}s"
                     direction != null -> {
                         val number = if (cues.cueStyle == CueStyle.NUMBERS) CuePhrases.number(direction).toString() + (if (group) "\n" else " • ") else ""
-                        number + cues.naming.name(direction) + if (session.isFakeActive) "?" else ""
+                        number + cues.naming.name(direction) + if (markedFake) "?" else ""
                     }
                     else -> "Get ready…"
                 },
@@ -165,10 +186,10 @@ internal fun ActiveDrillFullScreen(
                 color = if (session.isPaused) colors.onBackground else accent
             )
 
-            // Kept as an empty line during fakes and rests, so the arrow doesn't jump.
+            // Kept as an empty line during rests and marked fakes, so the arrow doesn't jump.
             if (cues.callShots) {
                 Text(
-                    text = session.currentShot?.label.orEmpty(),
+                    text = session.currentShot?.label.takeUnless { markedFake }.orEmpty(),
                     modifier = Modifier.fillMaxWidth().then(
                         if (session.spokenCalls) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     ),
@@ -224,20 +245,85 @@ internal fun ActiveDrillFullScreen(
     }
 }
 
-private fun statusLabel(session: DrillSessionState, config: DrillConfig): String = when {
-    session.isPaused -> "PAUSED • SET ${session.currentSet}/${config.totalSets}"
-    session.isResting -> "REST • NEXT: SET ${session.currentSet + 1}/${config.totalSets}"
-    session.isFakeActive -> "FEINT / FAKE CUE!"
-    else -> when (config.goalMode) {
-        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${session.currentSetReps}/${config.targetReps}"
-        DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
-        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${session.currentSetReps}"
+/**
+ * Live readout of the accelerometer: estimated current movement speed plus a pulse dot that briefly
+ * swells on each detected movement burst.
+ */
+@Composable
+private fun MovementPulseIndicator(pulses: Int, isResting: Boolean, currentSpeedMs: Float) {
+    var flash by remember { mutableStateOf(false) }
+    LaunchedEffect(pulses) {
+        if (pulses > 0) {
+            flash = true
+            delay(150L)
+            flash = false
+        }
+    }
+    val dotScale by animateFloatAsState(
+        targetValue = if (flash) 1.6f else 1f,
+        animationSpec = tween(durationMillis = 120)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clearAndSetSemantics {
+                val moves = counted(pulses, "movement")
+                contentDescription = if (isResting) "Movement sensor paused during rest, $moves detected"
+                else "Current speed ${formatSpeed(currentSpeedMs)}, $moves detected"
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .scale(dotScale)
+                .clip(CircleShape)
+                .background(
+                    if (isResting) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                )
+        )
+        MutedText(
+            text = (if (isResting) "Movement sensor paused during rest" else "Movement sensor") + " • ${counted(pulses, "move")}",
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium
+        )
+        if (!isResting) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    formatSpeed(currentSpeedMs),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                MutedText(
+                    "Speed now (est.)",
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
     }
 }
 
-private fun drillProgress(session: DrillSessionState, config: DrillConfig): Float = when (config.goalMode) {
+/** The line above the arrow. An unmarked fake reads like the real call that follows it. */
+internal fun drillStatus(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): String = when {
+    session.isPaused -> "PAUSED • SET ${session.currentSet}/${config.totalSets}"
+    session.isResting -> "REST • NEXT: SET ${session.currentSet + 1}/${config.totalSets}"
+    session.isFakeActive && markFakes -> "FAKE CUE"
+    else -> when (config.goalMode) {
+        DrillGoalMode.REPS -> "SET ${session.currentSet}/${config.totalSets} • REP ${shownReps(session, markFakes)}/${config.targetReps}"
+        DrillGoalMode.TIME -> "SET ${session.currentSet}/${config.totalSets} • ${formatDuration(session.timeRemainingSeconds)}"
+        DrillGoalMode.CONTINUOUS -> "SET ${session.currentSet} • REP #${shownReps(session, markFakes)}"
+    }
+}
+
+/** A real call counts its rep at once, so an unmarked fake has to show that rep as well. */
+private fun shownReps(session: DrillSessionState, markFakes: Boolean): Int =
+    session.currentSetReps + if (session.isFakeActive && !markFakes) 1 else 0
+
+internal fun drillProgress(session: DrillSessionState, config: DrillConfig, markFakes: Boolean): Float = when (config.goalMode) {
     DrillGoalMode.REPS -> if (config.targetReps > 0) {
-        (session.currentSetReps.toFloat() / config.targetReps).coerceIn(0f, 1f)
+        (shownReps(session, markFakes).toFloat() / config.targetReps).coerceIn(0f, 1f)
     } else 0f
     DrillGoalMode.TIME -> if (config.targetDurationSeconds > 0) {
         ((config.targetDurationSeconds - session.timeRemainingSeconds).toFloat() / config.targetDurationSeconds)

@@ -13,7 +13,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 ```
 
 - **History, presets, patterns, bookmarks:** `val presets by rememberStored(emptyList()) { observeDrillPresets() }` (`StoredState.kt`). The screen redraws when the data changes. Pass whatever the query depends on as a key: `rememberStored(null, id) { matches.observe(id) }`.
-- **Settings:** `val dark by SettingsRepository.darkModeEnabled.collectAsState()`.
+- **Settings:** `val theme by SettingsRepository.themeMode.collectAsState()`.
 - **A running drill:** `FootworkViewModel`, a thin layer over `DrillSessionController`, which owns the drill and outlives the screen.
 - **Rules and maths** are plain functions with no UI (`ScoreRules`, `DrillTiming`, `ProgressStats`, `SmartWeights`, `FrameTiming`), so tests can call them directly. Put new logic in one of these, not in a composable.
 
@@ -25,16 +25,29 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Back button and title of a sub-screen | `ScreenHeader(title, onBack)` | `SharedUi.kt` |
 | Small capitals label above a group | `SectionLabel("RECENT ACTIVITY")` | `SharedUi.kt` |
 | Card with a heading, with or without an icon | `TitledCard(title, icon) { … }` | `SharedUi.kt` |
+| Card title with a button beside it (under it at large text) | `CardHeader(title, detail) { … }` | `SharedUi.kt` |
+| Card of facts, name on the left and value on the right | `FactsCard(title, facts, note)` | `SharedUi.kt` |
+| Group that opens when tapped and shows its value while closed | `ExpandableCard(title, summary, icon) { … }` | `SharedUi.kt` |
+| Rows that open something, together on one card | `RowsCard(rows) { LinkRow(…) }` | `SharedUi.kt` |
+| Row that picks something, with less common actions behind "⋮" | `PickRow(…)` | `SharedUi.kt` |
+| Removing a row with Undo | `rememberRemovals { … }`, `RemovedRow` | `SharedUi.kt` |
+| Equal tiles, as on Home | `TileGrid(listOf(TileItem(…)))` | `SharedUi.kt` |
+| Figures that open the screen behind them | `FiguresCard(label, onOpen) { StatRow(…) }` | `SharedUi.kt` |
+| Week against the goal, as seven circles | `WeeklyGoalRow(goal)` | `WeeklyGoal.kt` |
+| Drop-down menu, or sheet from the bottom | `AppMenu`, `AppSheet` (plain Material ones lose the app's text size) | `SharedUi.kt` |
 | Hint, caption or empty state | `MutedText(text)` | `SharedUi.kt` |
+| Line of a bulleted list | `BulletText(text)` | `SharedUi.kt` |
 | Figure over its caption | `StatColumn("42", "Sessions")` | `SharedUi.kt` |
 | "›" on a row that opens something | `Chevron()` | `SharedUi.kt` |
-| Label and switch as one touch target | `Modifier.switchRow(…)` | `SwitchRow.kt` |
-| Slider with −/+ buttons | `SliderStepper(…)` | `Steppers.kt` |
-| Whole number with −/+ buttons | `NumberStepper(…)` | `Steppers.kt` |
-| Row of common values to pick from | `QuickPickRow(…)` | `Steppers.kt` |
+| Label and switch as one touch target | `LabelledSwitch(…)`, or `Modifier.switchRow(…)` for your own layout | `SwitchRow.kt` |
+| Number with −/+ buttons and a menu of common values | `ValueStepper(…)` | `Steppers.kt` |
+| One choice out of two to four | `ChoiceRow(…)` (becomes chips where it doesn't fit) | `Steppers.kt` |
+| One choice out of more | `ChoiceChips(…)` (ticks the choice; a plain `FilterChip` shows it by colour alone) | `Steppers.kt` |
+| The court, seen from above | `CourtGrid { corner, modifier -> … }` | `FootworkCourtCards.kt` |
 | Large buttons for the video tools | `ControlButton`, `ChoiceButton`, `ToggleRow` | `ClipReviewControls.kt` |
 | Line and bar charts with a table for TalkBack | `TrendLineChart`, `CornerBarChart`, `ChartTable` | `ProgressCharts.kt` |
 | Read a page aloud | `rememberReadAloudController`, `ReadAloudButton` | `ReadAloud.kt` |
+| "1 match", "4 matches" | `counted(count, "match", "matches")` | `Formatting.kt` |
 | "2:00" | `formatDuration(seconds)` | `Formatting.kt` |
 | "2.4" from tenths, "1.2" from seconds | `formatTenths`, `formatIntervalSeconds` | `Formatting.kt` |
 | "2.4 m/s", "240 ms" | `formatSpeed`, `formatReaction` | `MovementSpeed.kt`, `ReactionTime.kt` |
@@ -50,14 +63,14 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Area | Files |
 |---|---|
 | Start-up, tabs, Back and opening sub-screens | `App.kt`; `backDestinationFor` in `PracticeClips.kt` |
-| Home, Profile, Settings | `HomeDashboardScreen.kt`, `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
-| Footwork setup | `FootworkScreen.kt` puts the cards in order. The cards: `FootworkPaceAndGoalCards.kt`, `FootworkCourtCards.kt`, `FootworkCueCards.kt` (Smart and fake cues), `FootworkPresets.kt`, `DrillCueSettingsUi.kt`, `DrillPatternsUi.kt` |
-| Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt` |
+| Home, Profile, Settings | `HomeDashboardScreen.kt` (its main button is chosen by `TodaysSession.kt`), `ProfileScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
+| Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |
+| Running drill and its summary | `FootworkFocusView.kt`, `FootworkSummary.kt`; the summary's one result is chosen by `DrillHeadline.kt` |
 | Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |
 | Speed and reactions | `MovementSensor.kt`, `MovementSpeed.kt`, `ReactionTime.kt` |
 | Patterns and sharing drills | `DrillPatterns.kt`, `PatternBuilderScreen.kt`, `DrillShare.kt`, `DrillShareScreens.kt` |
-| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
-| Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
+| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `SessionFigures.kt` (the cards it shares with the summary), `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
+| Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `FullScoreboard.kt` (sideways and full screen), `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
 | Form videos | `PracticeClips*.kt`, `ClipReview*.kt`, `ClipCompareScreen.kt`, `PairedPlayback.kt` |
 | Backup | `AutoBackup.kt`, `BackupModels.kt`, `BackupRows.kt`, `BackupRestore.kt` |
 
@@ -72,6 +85,10 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 2. Add the field, with a default, to the `Backup…` class in `BackupModels.kt`, and to both functions for that table in `BackupRows.kt`. A field missed there is silently lost when a player changes phone.
 3. Raise the backup format version, as the last few migrations did.
 4. Add a host test that migrates the old schema (see `ReactionTimeHostTest`).
+
+**Keep a screen short.** Show what people change every time, and put the rest behind an `ExpandableCard`, a sheet or a "More" menu that says what it is set to. Set each thing in one place: corners are only chosen on the court.
+
+**Say it once to TalkBack.** A row with a full `contentDescription` of its own needs `clearAndSetSemantics`; with `semantics(mergeDescendants = true)` its text is read out again after it. Put `liveRegion` on the text that changes, not on the row around it, or the change isn't announced.
 
 **Long lists.** Give each row its own `items` entry in a `LazyColumn`. One `item` that loops over everything builds every row at once. `TrainingHistoryScreen` shows how to keep the look of a single card.
 

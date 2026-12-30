@@ -15,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,15 +60,16 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
     ) {
         item { ScreenHeader(MATCH_HISTORY_DESTINATION, onBack) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !showHeadToHead, onClick = { showHeadToHead = false }, label = { Text("Matches (${matches.size})") })
-                FilterChip(selected = showHeadToHead, onClick = { showHeadToHead = true }, label = { Text("Head-to-head (${headToHead.size})") })
-            }
+            ChoiceRow(
+                options = listOf(false to "Matches (${matches.size})", true to "Head-to-head (${headToHead.size})"),
+                selected = showHeadToHead,
+                onPick = { showHeadToHead = it }
+            )
         }
         if (matches.isEmpty()) {
             item {
                 MutedText(
-                    "No matches yet. Matches are saved automatically in Start Match after each completed set."
+                    "No matches yet. Matches are saved automatically in Start Match after each completed game."
                 )
             }
         } else if (!showHeadToHead) {
@@ -94,7 +94,7 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
     }
 }
 
-/** One match: its sets, sharing, corrections, more sets, and delete. */
+/** One match: its games, sharing, corrections, more games, and delete. */
 @Composable
 fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () -> Unit) {
     val repository = DatabaseProvider.repository?.matches
@@ -120,7 +120,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
             }
             else -> {
                 item { MatchCard(match, onClick = null) }
-                item { SetBreakdown(match) }
+                item { GameBreakdown(match) }
                 val record = HeadToHead.summarize(allMatches).firstOrNull { match.id in it.matchIds }
                 if (record != null && record.matchesPlayed > 1) {
                     item { HeadToHeadCard(record, expanded = false, onClick = null) }
@@ -130,7 +130,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                         Button(onClick = {
                             scoreboard.loadMatch(match, addSet = match.completed)
                             onOpenScoreboard()
-                        }) { Text(if (match.completed) "Continue match / Add set" else "Resume match") }
+                        }) { Text(if (match.completed) "Continue match / Add game" else "Resume match") }
                         if (match.completed) {
                             OutlinedButton(onClick = { editing = true }) { Text("Edit scores") }
                             ShareMatchButton(match.config, match.sets, match.winner, match.names, match.updatedAtMillis)
@@ -143,7 +143,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                 item {
                     MutedText(
                         if (match.completed) {
-                            "Adding a set reopens this match on the scoreboard. The new set is added to this record, and the head-to-head updates when it finishes."
+                            "Adding a game reopens this match on the scoreboard. The new game is added to this record, and the head-to-head updates when it finishes."
                         } else {
                             "Resume to keep scoring this match where it stopped."
                         },
@@ -177,7 +177,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete match?") },
-            text = { Text("This removes the match and its sets from your history and head-to-head records.") },
+            text = { Text("This removes the match and its games from your history and head-to-head records.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -291,10 +291,11 @@ private fun ScoreField(value: String, description: String, onValueChange: (Strin
     )
 }
 
-private fun statusLabel(match: SavedMatch): String = when {
+/** Null for a finished match: the card already says who won. */
+private fun statusLabel(match: SavedMatch): String? = when {
     !match.completed -> "IN PROGRESS"
     match.winner == null -> "LEVEL"
-    else -> "COMPLETED"
+    else -> null
 }
 
 @Composable
@@ -309,7 +310,7 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (match.edited) StatusPill("EDITED", highlighted = false)
-                StatusPill(statusLabel(match), highlighted = !match.completed)
+                statusLabel(match)?.let { StatusPill(it, highlighted = !match.completed) }
             }
             Text(
                 "${match.label(Side.A)}  ${match.setsA} – ${match.setsB}  ${match.label(Side.B)}",
@@ -350,43 +351,43 @@ private fun StatusPill(text: String, highlighted: Boolean) {
 }
 
 @Composable
-private fun SetBreakdown(match: SavedMatch) {
+private fun GameBreakdown(match: SavedMatch) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Set-by-set",
+                "Game by game",
                 modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Row(Modifier.fillMaxWidth()) {
-                Text("Set", Modifier.weight(0.6f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Game", Modifier.weight(0.6f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(match.label(Side.A), Modifier.weight(1.2f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(match.label(Side.B), Modifier.weight(1.2f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             }
-            match.sets.forEachIndexed { index, set ->
+            match.sets.forEachIndexed { index, game ->
                 HorizontalDivider()
                 Row(Modifier.fillMaxWidth()) {
                     Text("${index + 1}", Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "${set.pointsA}",
+                        "${game.pointsA}",
                         Modifier.weight(1.2f),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (set.winner == Side.A) FontWeight.ExtraBold else FontWeight.Normal,
+                        fontWeight = if (game.winner == Side.A) FontWeight.ExtraBold else FontWeight.Normal,
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        "${set.pointsB}",
+                        "${game.pointsB}",
                         Modifier.weight(1.2f),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (set.winner == Side.B) FontWeight.ExtraBold else FontWeight.Normal,
+                        fontWeight = if (game.winner == Side.B) FontWeight.ExtraBold else FontWeight.Normal,
                         textAlign = TextAlign.Center
                     )
                 }
             }
             HorizontalDivider()
             Text(
-                "Sets ${match.setsA}–${match.setsB} • Points ${match.sets.sumOf { it.pointsA }}–${match.sets.sumOf { it.pointsB }}",
+                "Games ${match.setsA}–${match.setsB} • Points ${match.sets.sumOf { it.pointsA }}–${match.sets.sumOf { it.pointsB }}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -410,12 +411,12 @@ private fun HeadToHeadCard(record: HeadToHeadRecord, expanded: Boolean, onClick:
                 style = MaterialTheme.typography.bodyMedium
             )
             MutedText(
-                "Sets ${record.setsWonX}–${record.setsWonY} • Points ${record.pointsX}–${record.pointsY}",
+                "Games ${record.setsWonX}–${record.setsWonY} • Points ${record.pointsX}–${record.pointsY}",
                 style = MaterialTheme.typography.bodySmall
             )
             Text(
                 "Last played ${formatDateTime(record.lastPlayedMillis)}" +
-                    if (onClick != null) (if (expanded) " • Hide matches" else " • Show ${record.matchesPlayed} match(es)") else "",
+                    if (onClick != null) (if (expanded) " • Hide matches" else " • Show ${counted(record.matchesPlayed, "match", "matches")}") else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )

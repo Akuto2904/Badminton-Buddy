@@ -1,8 +1,5 @@
 package com.example.badmintonbuddy
 
-/** The device's current UTC offset in milliseconds (includes daylight saving). */
-expect fun localUtcOffsetMillis(): Long
-
 /** The device time zone's UTC offset in force at [utcMillis] (so past dates use their own daylight saving). */
 expect fun localUtcOffsetMillisAt(utcMillis: Long): Long
 
@@ -63,6 +60,14 @@ object LocalDays {
 
     /** "3 Nov 2026". */
     fun fullDate(epochDay: Long): String = "${dayMonth(epochDay)} ${civil(epochDay).year}"
+
+    /** "Today", "Yesterday", otherwise "3 Nov", with the year once it isn't this one. */
+    fun friendlyDay(epochDay: Long, todayEpochDay: Long): String = when {
+        epochDay == todayEpochDay -> "Today"
+        epochDay == todayEpochDay - 1 -> "Yesterday"
+        civil(epochDay).year == civil(todayEpochDay).year -> dayMonth(epochDay)
+        else -> fullDate(epochDay)
+    }
 
     /** "Nov 2026". */
     fun monthYear(year: Int, month: Int): String = "${MONTHS[month - 1]} $year"

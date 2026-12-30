@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Android 16: a running drill may show as a Live Update (granted at install, can be turned off in the phone's settings). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Voice scoring only: requested at runtime when the user turns it on. Audio is used to recognise
          score commands and is never recorded or saved. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -46,7 +48,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.BadmintonBuddy">
         <!-- Play services downloads its QR scanner (Import drill) when the app is installed from Play. -->
         <meta-data
             android:name="com.google.mlkit.vision.DEPENDENCIES"
@@ -77,13 +79,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/clip_capture_paths" />
         </provider>
-        <!-- configChanges: rotation and window resizes are handled by Compose instead of recreating
-             the activity, so Read Aloud, warm-up timers and video playback keep running. Leaving a
-             screen or backgrounding the app still stops them. -->
+        <!-- configChanges: rotation, window resizes and the phone turning dark (uiMode) are handled by
+             Compose instead of recreating the activity, so Read Aloud, warm-up timers and video playback
+             keep running. Leaving a screen or backgrounding the app still stops them. -->
         <activity
             android:name=".MainActivity"
             android:hardwareAccelerated="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>

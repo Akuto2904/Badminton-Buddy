@@ -1,22 +1,13 @@
 package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 const val RULES_DESTINATION = "Badminton Rules"
@@ -107,14 +98,14 @@ val badmintonRuleSections = listOf(
     )
 )
 
-/** Badminton Rules: short answers on lines, serves and faults, which can be read aloud. */
+/** Badminton Rules: every heading on one screen, each opening to its short answers. Can be read aloud. */
 @Composable
 fun RulesScreen(onBack: () -> Unit) {
     val readAloud = rememberReadAloudController()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
             ScreenHeader(RULES_DESTINATION, onBack)
@@ -130,27 +121,13 @@ fun RulesScreen(onBack: () -> Unit) {
             ) { badmintonRuleSections.joinToString("\n") { it.spokenText() } }
         }
         items(badmintonRuleSections, key = { it.title }) { section ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        section.title,
-                        modifier = Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    section.points.forEach { point ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("•", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-                            Text(point, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                    ReadAloudButton(
-                        controller = readAloud,
-                        key = "rules:${section.title}",
-                        subject = "the ${section.title.lowercase()} rules"
-                    ) { section.spokenText() }
-                }
+            ExpandableCard(section.title) {
+                section.points.forEach { BulletText(it) }
+                ReadAloudButton(
+                    controller = readAloud,
+                    key = "rules:${section.title}",
+                    subject = "the ${section.title.lowercase()} rules"
+                ) { section.spokenText() }
             }
         }
     }

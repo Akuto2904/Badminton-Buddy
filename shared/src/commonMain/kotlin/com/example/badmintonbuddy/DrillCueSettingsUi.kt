@@ -3,18 +3,13 @@ package com.example.badmintonbuddy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +20,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -49,74 +40,77 @@ internal fun DrillCueSettingsSection() {
         CueStyleChips(cues.cueStyle)
         if (cues.cueStyle == CueStyle.NUMBERS) CornerNumbersDiagram(cues.naming)
         if (cues.cueStyle.spoken) {
-            CueSwitch("Left/right ear", "With headphones, left-side corners play in the left ear and right-side corners in the right. Not used in group mode.", cues.earPanning) { on ->
+            LabelledSwitch("Left/right ear", "With headphones, left-side corners play in the left ear and right-side corners in the right. Not used in group mode.", cues.earPanning) { on ->
                 change { it.copy(earPanning = on) }
             }
-            CueSwitch("Lower music during calls", "Music from other apps dips while a call is spoken.", cues.lowerMusic) { on ->
+            LabelledSwitch("Lower music during calls", "Music from other apps dips while a call is spoken.", cues.lowerMusic) { on ->
                 change { it.copy(lowerMusic = on) }
             }
         }
         SplitStepOptions(cues)
     }
+    CountdownStepper(cues)
     CallShotsSwitch(cues)
     CornerLabelOptions(cues)
     GroupModeSwitch(cues)
-    CueSwitch(
+    LabelledSwitch(
         "Keep screen on during drills",
         if (supported) "For watching the arrow. Turn it off to let the screen sleep; the drill keeps running." else "For watching the arrow.",
         cues.keepScreenOn
     ) { on -> change { it.copy(keepScreenOn = on) } }
 }
 
-/** The call options people change from drill to drill, with a warning when calls don't fit the pace. */
+/** The call options people change from drill to drill. Opens from the Calls row of Footwork setup. */
 @Composable
-internal fun DrillCallsCard(config: DrillConfig, notice: String?, onDismissNotice: () -> Unit) {
+internal fun DrillCallsSheet(config: DrillConfig, onDismiss: () -> Unit) {
+    val cues by SettingsRepository.drillCues.collectAsState()
+    val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
+    val supported = PlatformDrillSounds.spokenSupported
+    AppSheet("Calls", onDismiss) {
+        item {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PlatformDrillBackground.unavailableMessage?.let { Hint(it) }
+                LabelledSwitch(
+                    "Sound", if (audioEnabled) null else "Drills are silent: watch the arrow.",
+                    audioEnabled, SettingsRepository::setAudioEnabled
+                )
+                if (supported && audioEnabled) {
+                    CueStyleChips(cues.cueStyle)
+                    paceWarning(config)?.let { WarningText(it) }
+                    SplitStepOptions(cues)
+                }
+                CountdownStepper(cues)
+                CallShotsSwitch(cues)
+                GroupModeSwitch(cues)
+                if (supported) {
+                    NotificationHint()
+                    Hint("The drill keeps running with the screen off. Corner numbers and labels, ear and music options are in Settings.")
+                }
+            }
+        }
+    }
+}
+
+/** Set when spoken calls would be cut off at the chosen pace. */
+@Composable
+internal fun paceWarning(config: DrillConfig): String? {
     val cues by SettingsRepository.drillCues.collectAsState()
     val audioEnabled by SettingsRepository.audioEnabled.collectAsState()
     val clipsVersion by PlatformDrillSounds.clipsVersion.collectAsState()
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Calls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            PlatformDrillBackground.unavailableMessage?.let { Hint(it) }
-            if (!audioEnabled) Hint("Footwork audio cues are off in Settings, so drills are silent.")
-            if (PlatformDrillSounds.spokenSupported) {
-                CueStyleChips(cues.cueStyle)
-                notice?.let {
-                    Warning(it)
-                    TextButton(onClick = onDismissNotice) { Text("OK") }
-                }
-                val warning = remember(config, cues, clipsVersion) {
-                    callPaceWarning(config, cues, PlatformDrillSounds::clipMillis)
-                }
-                if (audioEnabled) warning?.let { Warning(it) }
-                SplitStepOptions(cues)
-            }
-            CallShotsSwitch(cues)
-            GroupModeSwitch(cues)
-            if (PlatformDrillSounds.spokenSupported) {
-                NotificationHint()
-                Hint("The drill keeps running with the screen off. Corner numbers and labels, ear and music options are in Settings.")
-            }
-        }
+    return remember(config, cues, clipsVersion, audioEnabled) {
+        if (!audioEnabled || !PlatformDrillSounds.spokenSupported) null
+        else callPaceWarning(config, cues, PlatformDrillSounds::clipMillis)
     }
 }
 
 @Composable
 private fun CueStyleChips(selected: CueStyle) {
     Text("Cue style", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CueStyle.entries.forEach { style ->
-            FilterChip(
-                selected = selected == style,
-                onClick = { change { it.copy(cueStyle = style) } },
-                label = { Text(style.label) }
-            )
-        }
-    }
+    ChoiceChips(CueStyle.entries.map { it to it.label }, selected) { style -> change { it.copy(cueStyle = style) } }
     Hint(
         when (selected) {
             CueStyle.BEEP -> "The same beep for every corner; watch the arrow."
-            CueStyle.CORNER_NAMES -> "Says “Front left”, “Rear right” and so on, and announces sets and rests."
+            CueStyle.CORNER_NAMES -> "Says “Front left”, “Back right” and so on, and announces sets and rests."
             CueStyle.NUMBERS -> "Says 1 to 6, the shortest calls, and announces sets and rests."
         }
     )
@@ -124,34 +118,42 @@ private fun CueStyleChips(selected: CueStyle) {
 
 @Composable
 private fun SplitStepOptions(cues: DrillCueSettings) {
-    CueSwitch("Split-step tick", "A short tick before each call, so you land your split step as it comes.", cues.splitStepEnabled) { on ->
+    LabelledSwitch("Split-step tick", "A short tick before each call, so you land your split step as it comes.", cues.splitStepEnabled) { on ->
         change { it.copy(splitStepEnabled = on) }
     }
     if (cues.splitStepEnabled) {
-        val label = "${cues.splitStepLeadMillis} ms before the call"
-        Text("Tick: $label", style = MaterialTheme.typography.bodyMedium)
-        Slider(
-            value = cues.splitStepLeadMillis.toFloat(),
-            onValueChange = { value ->
-                // Whole 25 ms steps.
-                val lead = ((value + 12.5f) / 25f).toLong() * 25L
-                if (lead != SettingsRepository.drillCues.value.splitStepLeadMillis) change { it.copy(splitStepLeadMillis = lead) }
-            },
-            valueRange = DrillTiming.MIN_SPLIT_STEP_LEAD_MILLIS.toFloat()..DrillTiming.MAX_SPLIT_STEP_LEAD_MILLIS.toFloat(),
-            steps = 9,
-            modifier = Modifier.semantics {
-                contentDescription = "Split-step tick lead time"
-                stateDescription = label
-            }
+        ValueStepper(
+            label = "Tick before the call",
+            value = cues.splitStepLeadMillis.toInt(),
+            range = DrillTiming.MIN_SPLIT_STEP_LEAD_MILLIS.toInt()..DrillTiming.MAX_SPLIT_STEP_LEAD_MILLIS.toInt(),
+            step = 25,
+            common = listOf(150, 200, 250, 300, 400),
+            text = { "$it ms" },
+            onChange = { lead -> change { it.copy(splitStepLeadMillis = lead.toLong()) } }
         )
     }
 }
 
+/** From Start to the first call. */
+@Composable
+private fun CountdownStepper(cues: DrillCueSettings) {
+    ValueStepper(
+        label = "Countdown",
+        value = cues.countdownSeconds,
+        range = DrillTiming.MIN_COUNTDOWN_SECONDS..DrillTiming.MAX_COUNTDOWN_SECONDS,
+        step = 1,
+        common = listOf(3, 5, 7, 10),
+        text = { "$it s" },
+        onChange = { seconds -> change { it.copy(countdownSeconds = seconds) } }
+    )
+    Hint("From Start to the first call, to put the phone away and get to base. After a pause it is ${DrillTiming.RESUME_COUNTDOWN_SECONDS} s.")
+}
+
 @Composable
 private fun CallShotsSwitch(cues: DrillCueSettings) {
-    CueSwitch(
+    LabelledSwitch(
         "Call shots",
-        "Adds a shot to each corner, such as “Rear left, smash”. Patterns use the shot set on each step; random drills pick one that suits the corner.",
+        "Adds a shot to each corner, such as “Back left, smash”. Patterns use the shot set on each step; random drills pick one that suits the corner.",
         cues.callShots
     ) { on -> change { it.copy(callShots = on) } }
 }
@@ -160,25 +162,9 @@ private fun CallShotsSwitch(cues: DrillCueSettings) {
 @Composable
 private fun CornerLabelOptions(cues: DrillCueSettings) {
     Text("Playing hand", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Handedness.entries.forEach { hand ->
-            FilterChip(
-                selected = cues.handedness == hand,
-                onClick = { change { it.copy(handedness = hand) } },
-                label = { Text(hand.label) }
-            )
-        }
-    }
+    ChoiceChips(Handedness.entries.map { it to it.label }, cues.handedness) { hand -> change { it.copy(handedness = hand) } }
     Text("Corner labels", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CornerLabels.entries.forEach { labels ->
-            FilterChip(
-                selected = cues.cornerLabels == labels,
-                onClick = { change { it.copy(cornerLabels = labels) } },
-                label = { Text(labels.label) }
-            )
-        }
-    }
+    ChoiceChips(CornerLabels.entries.map { it to it.label }, cues.cornerLabels) { labels -> change { it.copy(cornerLabels = labels) } }
     if (cues.cornerLabels == CornerLabels.FOREHAND_BACKHAND) {
         Hint(
             "Your forehand side is the ${if (cues.handedness == Handedness.RIGHT) "right" else "left"} of the court. " +
@@ -194,9 +180,12 @@ internal fun cornerNaming(): CornerNaming {
     return cues.naming
 }
 
+/** Lets a corner's name wrap after its hyphen: in a narrow place "Front-Right" would otherwise split mid-word. */
+internal fun wrappable(name: String) = name.replace("-", "-\u200B")
+
 @Composable
 private fun GroupModeSwitch(cues: DrillCueSettings) {
-    CueSwitch("Group mode", "For a phone on a stand or a speaker: a bigger arrow and call, with the movement sensor and speed figures off.", cues.groupMode) { on ->
+    LabelledSwitch("Group mode", "For a phone on a stand or a speaker: a bigger arrow and call, with the movement sensor and speed figures off.", cues.groupMode) { on ->
         change { it.copy(groupMode = on) }
     }
     if (cues.groupMode) Hint("Bluetooth speakers add a short delay, so calls are heard slightly after the arrow changes.")
@@ -254,23 +243,4 @@ private fun NotificationHint() {
 }
 
 @Composable
-private fun CueSwitch(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.switchRow(value = checked, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Hint(detail)
-        }
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
 private fun Hint(text: String) = MutedText(text, style = MaterialTheme.typography.bodySmall)
-
-@Composable
-private fun Warning(text: String) = Text(
-    text,
-    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    style = MaterialTheme.typography.bodyMedium,
-    color = MaterialTheme.colorScheme.error
-)

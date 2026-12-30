@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -47,34 +46,27 @@ fun ProgressScreen(
 ) {
     val range by SettingsRepository.progressRange.collectAsState()
     val playerName by SettingsRepository.playerName.collectAsState()
+    val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     val tz = UtcOffsetAt.device
     val fromMillis = remember(range) { ProgressStats.loadFromMillis(range, currentTimeMillis(), tz) }
     val data by rememberStored(null, fromMillis, whenClosed = ProgressData(emptyList(), emptyList(), emptyList(), null)) { observeProgressData(fromMillis) }
-    val report by produceState<ProgressReport?>(null, data, range, playerName) {
+    val report by produceState<ProgressReport?>(null, data, range, playerName, goalDays) {
         val loaded = data
         value = if (loaded == null) null else withContext(Dispatchers.Default) {
-            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis)
+            ProgressStats.report(loaded.sessions, loaded.matches, range, currentTimeMillis(), tz, playerName, loaded.activityMillis, goalDays)
         }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+        contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             ScreenHeader("Your progress", onBack)
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ProgressRange.entries.forEach { option ->
-                    FilterChip(
-                        selected = option == range,
-                        onClick = { SettingsRepository.setProgressRange(option) },
-                        label = { Text(option.label) }
-                    )
-                }
-            }
+            ChoiceRow(ProgressRange.entries.map { it to it.label }, range, SettingsRepository::setProgressRange)
         }
         val current = report
         if (current == null || current.range != range) {
@@ -90,17 +82,23 @@ fun ProgressScreen(
             }
             return@LazyColumn
         }
+        // What to do next comes first, then the figures behind it.
         item { HeadlineCard(current.headline) }
-        item { ConsistencyTiles(current.consistency, current.range) }
-        item { SpeedSection(current) }
-        item { RateSection(current) }
-        item { ReactionSection(current) }
         item {
             CornerSection(current) { corner ->
                 onTrainCorner(corner, data?.latestPaceSeconds ?: QUICK_START_DRILL.intervalSeconds)
             }
         }
+        item { ConsistencyTiles(current.consistency, current.range) }
+        item { SpeedSection(current) }
         item { MatchSection(current.matches, current.range, playerName) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("More trends")
+                RateSection(current)
+                ReactionSection(current)
+            }
+        }
     }
 }
 
@@ -144,15 +142,16 @@ private fun HeadlineCard(headline: Headline?) {
 private fun ConsistencyTiles(c: Consistency, range: ProgressRange) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionTitle("Consistency")
+        WeeklyGoalCard(c.weeklyGoal)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("This week", "${c.drillsThisWeek} drills", "${c.matchesThisWeek} matches", Modifier.weight(1f))
-            Tile("Current streak", days(c.currentStreakDays), "drill or match each day", Modifier.weight(1f))
+            Tile("This week", counted(c.drillsThisWeek, "drill"), counted(c.matchesThisWeek, "match", "matches"), Modifier.weight(1f))
+            Tile("Current streak", counted(c.currentStreakDays, "day"), "drill or match each day", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tile("Longest streak", days(c.longestStreakDays), "all time", Modifier.weight(1f))
+            Tile("Longest streak", counted(c.longestStreakDays, "day"), "all time", Modifier.weight(1f))
             Tile(
                 "Totals, ${range.phrase}",
-                "${c.totalSessions} drills",
+                counted(c.totalSessions, "drill"),
                 "${c.totalReps} reps · ${c.activeMinutes} active min",
                 Modifier.weight(1f)
             )
@@ -160,7 +159,19 @@ private fun ConsistencyTiles(c: Consistency, range: ProgressRange) {
     }
 }
 
-private fun days(n: Int) = if (n == 1) "1 day" else "$n days"
+@Composable
+private fun WeeklyGoalCard(goal: WeeklyGoal) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MutedText("Weekly goal", style = MaterialTheme.typography.labelMedium)
+            WeeklyGoalRow(goal)
+            Text(
+                "${counted(goal.weeksInARow, "week")} in a row on goal. Change the goal in Settings, under Player.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
 
 @Composable
 private fun Tile(title: String, value: String, detail: String, modifier: Modifier) {
@@ -204,11 +215,14 @@ private fun speedText(value: Float) = "${ProgressStats.oneDecimal(value)} m/s"
 
 @Composable
 private fun RateSection(report: ProgressReport) {
-    SectionCard("Moves per minute") {
+    val latest = report.rate.asReversed().firstNotNullOfOrNull { week ->
+        week.movesPerMinute?.let { "${ProgressStats.oneDecimal(it)}, week of ${week.label}" }
+    }
+    ExpandableCard("Moves per minute", latest) {
         val points = report.rate.count { it.movesPerMinute != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
             MutedText(ProgressText.emptyTrend(points, "moves-per-minute trend"))
-            return@SectionCard
+            return@ExpandableCard
         }
         TrendLineChart(
             xLabels = report.rate.map { it.label },
@@ -226,7 +240,10 @@ private fun RateSection(report: ProgressReport) {
 
 @Composable
 private fun ReactionSection(report: ProgressReport) {
-    SectionCard("Reaction time (est.)") {
+    val latest = report.reaction.asReversed().firstNotNullOfOrNull { week ->
+        week.medianMs?.let { "${formatReaction(it.roundToInt())}, week of ${week.label}" }
+    }
+    ExpandableCard("Reaction time (est.)", latest) {
         val points = report.reaction.count { it.medianMs != null }
         if (points < ProgressStats.MIN_CHART_POINTS) {
             MutedText(ProgressText.emptyTrend(points, "reaction-time trend"))
@@ -294,7 +311,7 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
         if (trends.countedMatches == 0) {
             MutedText(
                 if (name.isEmpty()) {
-                    "Add your name in Profile & settings, then enter it as a player on the scoreboard to see your win rate."
+                    "Add your name in Settings, then enter it as a player on the scoreboard to see your win rate."
                 } else {
                     "No finished matches with \"$name\" as a player in this range. Enter your profile name on the scoreboard to track your win rate."
                 }
@@ -332,23 +349,5 @@ private fun MatchSection(trends: MatchTrends, range: ProgressRange, playerName: 
             }
         }
         MutedText(note, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-/** Small Home card: the headline if there is one, otherwise the current streak. */
-@Composable
-fun ProgressHomeCard(headline: Headline?, currentStreakDays: Int, onOpen: () -> Unit) {
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SectionLabel("YOUR PROGRESS", color = MaterialTheme.colorScheme.primary)
-            Text(
-                when {
-                    headline != null -> headline.text
-                    currentStreakDays > 0 -> "Current streak: ${days(currentStreakDays)}"
-                    else -> "See your speed, consistency and match trends"
-                },
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
     }
 }

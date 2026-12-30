@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -26,7 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -67,13 +64,13 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
                         }
                     }
                 }
-                item { SessionSection("Drill", drillRows(detail)) }
-                item { SessionSection("Movement", movementRows(detail)) }
+                item { FactsCard("Drill", drillRows(detail, cornerNaming())) }
+                item { FactsCard("Movement", movementRows(detail)) }
                 item {
-                    SessionSection("Reactions (est.)", reactionRows(detail))
+                    FactsCard(REACTIONS_TITLE, detail.reactions?.let(::reactionFacts) ?: listOf("Reaction time" to "Not measured"))
                 }
-                if (detail.directionFigures.isNotEmpty() || detail.reactions?.perCorner?.isNotEmpty() == true) {
-                    item { DirectionTable(detail) }
+                if (detail.directionFigures.isNotEmpty()) {
+                    item { DirectionCard(detail.directionFigures, detail.reactions) }
                 }
                 if (!detail.hasDetails) {
                     item {
@@ -128,7 +125,7 @@ private fun SummaryCard(detail: TrainingSessionDetail) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "${detail.goalMode} • ${detail.totalSets} set(s) • ${detail.totalReps} reps",
+                RecentActivity.drillTitle(detail),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -142,14 +139,18 @@ private fun SummaryCard(detail: TrainingSessionDetail) {
     }
 }
 
-private fun drillRows(d: TrainingSessionDetail): List<Pair<String, String>> = listOf(
+private fun drillRows(d: TrainingSessionDetail, naming: CornerNaming): List<Pair<String, String>> = listOf(
     "Mode" to d.goalMode,
-    "Goal" to (d.goalDescription ?: NOT_RECORDED),
-    "Sets completed" to "${d.totalSets}",
-    "Reps completed" to "${d.totalReps}",
+    "Goal" to (d.goalDescription?.let { if (d.endedEarly) "$it, ended early" else it } ?: NOT_RECORDED),
+    "Sets" to "${d.totalSets}",
+    "Reps" to "${d.totalReps}",
     "Active time" to (d.activeSeconds?.let(SessionMetrics::formatDuration) ?: NOT_RECORDED),
-    "Cue interval" to "${formatIntervalSeconds(d.paceSeconds.toDouble())} s",
-    "Zones" to if (d.directions.isNotEmpty()) d.directions.joinToString { it.shortLabel } + " (${d.zonesCount})" else "${d.zonesCount}",
+    "Time between calls" to "${formatIntervalSeconds(d.paceSeconds.toDouble())} s",
+    "Corners" to when (d.directions.size) {
+        0 -> "${d.zonesCount}"
+        CourtDirection.entries.size -> "All ${d.directions.size}"
+        else -> d.directions.joinToString { naming.name(it) }
+    },
     "Fake cues" to when (d.fakeCuesEnabled) {
         null -> NOT_RECORDED
         true -> "On"
@@ -166,53 +167,5 @@ private fun movementRows(d: TrainingSessionDetail): List<Pair<String, String>> =
         "Measured moves" to "${d.measuredMoves}",
         "Average speed (est.)" to (d.averageSpeedMs?.let(::formatSpeed) ?: "No movement measured"),
         "Top speed (est.)" to (d.topSpeedMs?.let(::formatSpeed) ?: "No movement measured")
-    )
-}
-
-private fun reactionRows(d: TrainingSessionDetail): List<Pair<String, String>> {
-    val r = d.reactions ?: return listOf("Reaction time" to "Not measured")
-    return listOfNotNull(
-        "Reaction time (median)" to (r.medianMs?.let(::formatReaction) ?: "No reaction measured"),
-        r.bestMs?.let { "Best reaction" to formatReaction(it) },
-        "Measured reactions" to "${r.valid}",
-        "Started too early" to "${r.anticipated}",
-        "Missed" to "${r.missed}",
-        if (r.fakesShown > 0) "Fooled by fake cues" to "${r.fakesFooled} of ${r.fakesShown}" else null
-    )
-}
-
-@Composable
-private fun SessionSection(title: String, rows: List<Pair<String, String>>) {
-    TitledCard(title, spacing = 8.dp) {
-        rows.forEachIndexed { index, (label, value) ->
-            if (index > 0) HorizontalDivider()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MutedText(
-                    label,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    value,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.End
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DirectionTable(detail: TrainingSessionDetail) {
-    val naming = cornerNaming()
-    SessionSection(
-        "By direction (est.)",
-        CourtDirection.entries.mapNotNull { direction ->
-            val speed = detail.directionFigures.firstOrNull { it.direction == direction }
-                ?.let { "${it.moves} moves • avg ${formatSpeed(it.averageMs)} • top ${formatSpeed(it.topMs)}" }
-            val reaction = detail.reactions?.medianFor(direction)?.let { "reaction ${formatReaction(it)}" }
-            listOfNotNull(speed, reaction).takeIf { it.isNotEmpty() }?.let { naming.name(direction) to it.joinToString(" • ") }
-        }
     )
 }

@@ -10,7 +10,7 @@ import androidx.compose.ui.draw.rotate
  * @property shortLabel Compact 2-letter abbreviation for space-constrained UI.
  * @property rotationDegrees Degree to rotate a North-pointing arrow (North = 0°)
  *                           towards this court zone from center base.
- * @property row Court depth row: 0 = Front (Net), 1 = Mid-court, 2 = Rear (Baseline).
+ * @property row Court depth row: 0 = Front (Net), 1 = Mid-court, 2 = Back (Baseline).
  * @property col Court side: 0 = Left side, 1 = Right side.
  */
 enum class CourtDirection(
@@ -43,7 +43,7 @@ enum class CourtDirection(
         /** Mid-court flat drive / defense zones only. */
         val MIDDLE_ONLY: Set<CourtDirection> = setOf(MIDDLE_LEFT, MIDDLE_RIGHT)
 
-        /** Rear court overhead zones only. */
+        /** Back court overhead zones only. */
         val BACK_ONLY: Set<CourtDirection> = setOf(BACK_LEFT, BACK_RIGHT)
 
         /** The traditional 4 corners (excluding middle sides). */

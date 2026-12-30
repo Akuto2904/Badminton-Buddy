@@ -13,7 +13,7 @@ enum class ShotType(val label: String, val row: Int) {
     BLOCK("Block", 1);
 
     companion object {
-        /** The shots that make sense from [corner]: overheads at the rear, net shots at the front, drives and blocks between. */
+        /** The shots that make sense from [corner]: overheads at the back, net shots at the front, drives and blocks between. */
         fun forCorner(corner: CourtDirection): List<ShotType> = entries.filter { it.row == corner.row }
     }
 }

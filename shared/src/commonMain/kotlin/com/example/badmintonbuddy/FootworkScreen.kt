@@ -2,30 +2,23 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,42 +27,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.launch
+
+/** What slides up over Footwork setup. */
+private enum class SetupSheet { SAVED, PATTERNS, CALLS }
 
 /**
- * Interactive shadow footwork drill helper screen.
+ * The Footwork tab: set up a drill, follow the one that is running, or read how the last one went. Backed by [FootworkViewModel], a
+ * thin adapter over the app-wide [DrillSessionController].
  *
- * Backed by [FootworkViewModel], a thin adapter over the app-wide [DrillSessionController].
- *
- * Features:
- *  - Real-time visual directional arrow pointing towards the target zone.
- *  - 6-zone interactive badminton court display with live active highlight.
- *  - Cadence control: adjustable time between changes (stepper, slider, presets)
- *    functioning both before and live during active drills.
- *  - Training goal & sets system: set a target rep count (e.g. 20 reps),
- *    a target time limit (e.g. 2 minutes), or endless mode, across multiple sets.
- *  - Rest period countdown between sets with a skip option.
- *  - Deceptive fake cues (briefly flashing a false direction to train recovery).
- *  - Set patterns to play in order instead ([DrillPatternsCard]), built in, made by the player or imported.
- *  - Complete customization of active directions (any subset of the 6 zones).
- *  - Beeps or spoken calls on direction changes via [DrillCues], with an optional split-step tick.
- *  - Summary completion dialog upon finishing all sets.
+ * Setup reads top to bottom as the drill does: where to go ([CornerPickerCard] or [PatternCard]), how
+ * fast and how much ([DrillPlanCard]), then the extras ([DrillExtrasCard]). Saved setups, the list of
+ * patterns and the call options slide up when asked for.
  */
 @Composable
 fun FootworkScreen(
-    onBack: (() -> Unit)? = null,
     viewModel: FootworkViewModel = viewModel(key = "footwork") { FootworkViewModel() },
     /** Opens the pattern builder, share or import screen by destination name. */
     onOpen: (destination: String) -> Unit = {}
@@ -77,13 +60,6 @@ fun FootworkScreen(
     val uiState = viewModel.uiState
     val config = uiState.config
     val session = uiState.session
-    val savedPresets by rememberStored(emptyList()) { observeDrillPresets() }
-    val ownPatterns by rememberStored(emptyList()) { patterns.observeAll() }
-    val naming = cornerNaming()
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var showSavePresetDialog by rememberSaveable { mutableStateOf(false) }
-    var presetName by rememberSaveable { mutableStateOf("") }
     val hapticFeedback = LocalHapticFeedback.current
     val cueNotice by viewModel.cueNotice.collectAsState()
 
@@ -100,8 +76,9 @@ fun FootworkScreen(
         }
     }
 
-    if (session.isDrillActive) {
-        ActiveDrillFullScreen(
+    val finished = session.finished
+    when {
+        session.isDrillActive -> ActiveDrillFullScreen(
             session = session,
             config = config,
             cueNotice = cueNotice,
@@ -109,243 +86,165 @@ fun FootworkScreen(
             onEnd = viewModel::endDrill,
             onSkipRest = viewModel::skipRest
         )
-    } else Scaffold(
-        bottomBar = {
-            Button(
-                onClick = viewModel::toggleDrill,
-                enabled = session.isDrillActive || config.activeDirections.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (session.isDrillActive) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    }
-                ),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Icon(
-                    imageVector = if (session.isDrillActive) Icons.Default.Stop else Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(if (session.isDrillActive) "Stop drill" else "Start drill preview")
-            }
-        }
-    ) { innerPadding ->
+        finished != null -> DrillSummaryScreen(finished, onDone = viewModel::closeSummary, onGoAgain = viewModel::goAgain)
+        else -> FootworkSetup(viewModel, config, cueNotice, onOpen)
+    }
+}
+
+@Composable
+private fun FootworkSetup(
+    viewModel: FootworkViewModel,
+    config: DrillConfig,
+    cueNotice: String?,
+    onOpen: (destination: String) -> Unit
+) {
+    val savedPresets by rememberStored(emptyList()) { observeDrillPresets() }
+    val ownPatterns by rememberStored(emptyList()) { patterns.observeAll() }
+    var sheet by rememberSaveable { mutableStateOf<SetupSheet?>(null) }
+    // Where "Pattern" goes back to after a while on random corners.
+    var lastPatternId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun leaveFor(destination: String) {
+        sheet = null
+        onOpen(destination)
+    }
+
+    Scaffold(bottomBar = { StartDrillBar(config, viewModel::toggleDrill) }) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            state = listState,
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                // Wraps to two lines when large text needs it.
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (onBack != null) {
-                        AppBackButton(onClick = onBack)
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).padding(start = if (onBack != null) 12.dp else 0.dp)
-                    ) {
-                        SectionLabel("FOOTWORK HELPER", color = MaterialTheme.colorScheme.primary)
-                        Text(
-                            if (session.isDrillActive) "Footwork session" else "Footwork setup",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Text(
+                        "Footwork",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FilledTonalButton(onClick = { sheet = SetupSheet.SAVED }) {
+                        Icon(Icons.Default.Bookmarks, contentDescription = null)
+                        Text("Saved setups", Modifier.padding(start = 8.dp))
                     }
                 }
-                MutedText(
-                    if (session.isDrillActive) {
-                        "React quickly and move to the target zone."
-                    } else {
-                        "Your pace. Your corners. Your next rally."
-                    },
-                    modifier = Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodyLarge
-                )
             }
-
-            config.pattern?.let { pattern ->
-                item { SelectedPatternCard(pattern, onClear = { viewModel.selectPattern(null) }) }
-            }
-            config.focusDirection?.let { focus ->
+            cueNotice?.let { notice ->
                 item {
-                    // Set by "Train this corner" on Progress; changing corners or loading a preset clears it.
-                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "Focus corner: ${naming.name(focus)} (about 40% of cues)",
-                                modifier = Modifier.weight(1f),
-                                style = MaterialTheme.typography.bodyMedium
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        WarningText(notice, Modifier.weight(1f))
+                        TextButton(onClick = viewModel::dismissCueNotice) { Text("OK") }
+                    }
+                }
+            }
+            item {
+                ChoiceRow(
+                    options = listOf(false to "Random corners", true to "Pattern"),
+                    selected = config.pattern != null,
+                    onPick = { usePattern ->
+                        when {
+                            !usePattern -> {
+                                lastPatternId = config.pattern?.id
+                                viewModel.selectPattern(null)
+                            }
+                            config.pattern == null -> viewModel.selectPattern(
+                                (ownPatterns + BuiltInPatterns.ALL).firstOrNull { it.id == lastPatternId } ?: BuiltInPatterns.ALL.first()
                             )
-                            TextButton(onClick = viewModel::clearFocusDirection) { Text("Clear focus") }
                         }
                     }
+                )
+            }
+            item(key = "where") {
+                val pattern = config.pattern
+                if (pattern == null) {
+                    CornerPickerCard(
+                        selected = config.selectedDirections,
+                        focus = config.focusDirection,
+                        onToggle = viewModel::toggleDirection,
+                        onPick = viewModel::setPresetDirections,
+                        onClearFocus = viewModel::clearFocusDirection
+                    )
+                } else {
+                    PatternCard(pattern, onChange = { sheet = SetupSheet.PATTERNS })
                 }
             }
-            item {
-                ChangeIntervalCard(
-                    intervalSeconds = config.intervalSeconds,
+            item(key = "plan") {
+                DrillPlanCard(
+                    config = config,
                     onIntervalChange = viewModel::setInterval,
-                    varianceEnabled = config.movementVarianceEnabled,
-                    onVarianceToggle = viewModel::setMovementVarianceEnabled,
-                    varianceSeconds = config.movementVarianceSeconds,
-                    onVarianceSecondsChange = viewModel::setMovementVarianceSeconds
-                )
-            }
-            item {
-                DrillCallsCard(
-                    config = config,
-                    notice = cueNotice,
-                    onDismissNotice = viewModel::dismissCueNotice
-                )
-            }
-            item {
-                TrainingGoalCard(
-                    isDrillActive = session.isDrillActive,
-                    config = config,
                     onGoalModeChange = viewModel::setGoalMode,
-                    onTargetRepsChange = viewModel::setTargetReps,
-                    onTargetDurationChange = viewModel::setTargetDuration,
-                    onTotalSetsChange = viewModel::setTotalSets
+                    onRepsChange = viewModel::setTargetReps,
+                    onDurationChange = viewModel::setTargetDuration,
+                    onSetsChange = viewModel::setTotalSets
                 )
             }
-            // Corner choices and fake cues only apply to random drills.
-            if (config.pattern == null) {
-                item {
-                    BadmintonCourtCard(
-                        isDrillActive = session.isDrillActive,
-                        currentDirection = session.currentDirection,
-                        isFakeActive = session.isFakeActive,
-                        selectedDirections = config.selectedDirections,
-                        onToggleDirection = viewModel::toggleDirection
-                    )
-                }
-                item {
-                    DirectionCustomizationCard(
-                        isDrillActive = session.isDrillActive,
-                        selectedDirections = config.selectedDirections,
-                        onSelectPreset = viewModel::setPresetDirections,
-                        onToggleDirection = viewModel::toggleDirection
-                    )
-                }
-                item {
-                    SmartModeCard(isDrillActive = session.isDrillActive, config = config, onToggle = viewModel::setSmart)
-                }
-                item {
-                    DeceptiveCuesCard(
-                        isDrillActive = session.isDrillActive,
-                        config = config,
-                        onFakeToggle = viewModel::setFakeCuesEnabled,
-                        onFakeDurationChange = viewModel::setFakeDuration,
-                        onFakeVarianceToggle = viewModel::setFakeVarianceEnabled,
-                        onFakeVarianceChange = viewModel::setFakeVarianceMs
-                    )
-                }
-            }
-            // Keyed, so an opened row stays open when choosing a pattern hides the cards above.
-            item(key = "drill-patterns") {
-                DrillPatternsCard(
-                    own = ownPatterns,
-                    selectedId = config.pattern?.id,
-                    onUse = { pattern ->
-                        viewModel.selectPattern(pattern)
-                        scope.launch { listState.scrollToItem(0) }
-                    },
-                    onDelete = { viewModel.deletePattern(it.id) },
-                    onOpen = onOpen
-                )
-            }
-            item {
-                SavedDrillPresetsCard(
-                    presets = savedPresets,
-                    isDrillActive = session.isDrillActive,
-                    onSaveClick = {
-                        presetName = ""
-                        showSavePresetDialog = true
-                    },
-                    onLoadPreset = viewModel::loadPreset,
-                    onDeletePreset = viewModel::deleteSavedPreset,
-                    onSharePreset = { onOpen(shareDestination(SharedDrill.Preset(it.name, it.toDrillConfig()))) },
-                    patternSelected = config.pattern != null
+            item(key = "extras") {
+                DrillExtrasCard(
+                    config = config,
+                    onSmart = viewModel::setSmart,
+                    onFakeCues = viewModel::setFakeCuesEnabled,
+                    onFakeDuration = viewModel::setFakeDuration,
+                    onFakeVariance = viewModel::setFakeVarianceEnabled,
+                    onFakeVarianceMs = viewModel::setFakeVarianceMs,
+                    onTimingVariance = viewModel::setMovementVarianceEnabled,
+                    onTimingVarianceSeconds = viewModel::setMovementVarianceSeconds,
+                    onOpenCalls = { sheet = SetupSheet.CALLS }
                 )
             }
         }
     }
 
-    if (showSavePresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            title = { Text("Save drill preset") },
-            text = {
-                OutlinedTextField(
-                    value = presetName,
-                    onValueChange = { presetName = it },
-                    label = { Text("Preset name") },
-                    singleLine = true
-                )
+    when (sheet) {
+        SetupSheet.SAVED -> SavedSetupsSheet(
+            presets = savedPresets,
+            current = config,
+            onSave = viewModel::saveCurrentPreset,
+            onLoad = {
+                viewModel.loadPreset(it)
+                sheet = null
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.saveCurrentPreset(presetName)
-                        showSavePresetDialog = false
-                    }
-                ) { Text("Save") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel") }
-            }
+            onRemove = viewModel::deleteSavedPreset,
+            onShare = { leaveFor(shareDestination(it)) },
+            onImport = { leaveFor(IMPORT_DRILL_DESTINATION) },
+            onDismiss = { sheet = null }
         )
+        SetupSheet.PATTERNS -> PatternsSheet(
+            own = ownPatterns,
+            selectedId = config.pattern?.id,
+            onUse = {
+                viewModel.selectPattern(it)
+                sheet = null
+            },
+            onDelete = { viewModel.deletePattern(it.id) },
+            onOpen = ::leaveFor,
+            onDismiss = { sheet = null }
+        )
+        SetupSheet.CALLS -> DrillCallsSheet(config, onDismiss = { sheet = null })
+        null -> Unit
     }
+}
 
-    if (session.showCompletionDialog) {
-        AlertDialog(
-            onDismissRequest = viewModel::dismissCompletionDialog,
-            title = {
-                Text(
-                    text = "Workout Complete!",
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Excellent work completing your footwork session!")
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                    Text("Total sets: ${config.totalSets}")
-                    Text("Total reps completed: ${session.totalCompletedReps}")
-                    Text("Active time: ${SessionMetrics.formatDuration(session.activeSeconds)}")
-                    if (session.movementSensorActive) {
-                        Text("Movement pulses detected: ${session.movementPulses}")
-                        Text("Movement rate: ${SessionMetrics.formatRate(session.movesPerMinute)}")
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                        SpeedSummarySection(session.speedSummary, session.reactionSummary, config.activeDirections)
-                    }
-                    ReactionSummarySection(session.reactionSummary, session.reactionExclusion)
-                    Text("Average pace: ${formatIntervalSeconds(config.intervalSeconds.toDouble())} s per move")
-                    if (config.goalMode == DrillGoalMode.TIME) {
-                        Text("Time per set: ${formatDuration(config.targetDurationSeconds)}")
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = viewModel::dismissCompletionDialog) {
-                    Text("Finish")
-                }
-            },
-            dismissButton = { ShareFinishedDrillButton(session.totalCompletedReps, session.activeSeconds) }
-        )
+/** The start button, always in reach, with how long the drill will take. */
+@Composable
+private fun StartDrillBar(config: DrillConfig, onStart: () -> Unit) {
+    val ready = config.activeDirections.isNotEmpty()
+    Button(
+        onClick = onStart,
+        enabled = ready,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 60.dp),
+        shape = RoundedCornerShape(16.dp),
+        // Says what is missing, so it has to stay readable.
+        colors = ButtonDefaults.buttonColors(disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+    ) {
+        Icon(Icons.Default.PlayArrow, contentDescription = null)
+        Column(Modifier.padding(start = 10.dp)) {
+            Text("Start drill", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val detail = if (ready) drillLengthText(config) else "Tap a corner on the court first"
+            detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }

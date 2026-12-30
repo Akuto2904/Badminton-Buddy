@@ -13,10 +13,10 @@ import kotlin.test.assertTrue
 class ShotTypeTest {
     @Test
     fun eachCornerHasItsSensibleShots() {
-        val rear = setOf(ShotType.CLEAR, ShotType.DROP, ShotType.SMASH)
+        val back = setOf(ShotType.CLEAR, ShotType.DROP, ShotType.SMASH)
         val front = setOf(ShotType.NET_SHOT, ShotType.LIFT, ShotType.PUSH, ShotType.KILL)
         val mid = setOf(ShotType.DRIVE, ShotType.BLOCK)
-        listOf(BACK_LEFT, BACK_RIGHT).forEach { assertEquals(rear, ShotType.forCorner(it).toSet()) }
+        listOf(BACK_LEFT, BACK_RIGHT).forEach { assertEquals(back, ShotType.forCorner(it).toSet()) }
         listOf(FRONT_LEFT, FRONT_RIGHT).forEach { assertEquals(front, ShotType.forCorner(it).toSet()) }
         listOf(MIDDLE_LEFT, MIDDLE_RIGHT).forEach { assertEquals(mid, ShotType.forCorner(it).toSet()) }
     }
@@ -42,14 +42,24 @@ class ShotTypeTest {
     }
 
     @Test
+    fun theVoiceUsesTheNamesOnScreen() {
+        for (labels in CornerLabels.entries) for (hand in Handedness.entries) {
+            val naming = CornerNaming(labels, hand)
+            CourtDirection.entries.forEach { corner ->
+                assertEquals(naming.name(corner).lowercase().replace('-', ' '), CuePhrases.spokenName(corner, naming).lowercase())
+            }
+        }
+    }
+
+    @Test
     fun spokenCallsAddTheShotAndFallBackToThePlainCorner() {
         fun calls(settings: DrillCueSettings, shot: ShotType? = ShotType.SMASH) = CuePhrases.calls(BACK_LEFT, shot, settings).map { it.text }
         val names = DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)
-        assertEquals(listOf("Rear left, smash", "Rear left"), calls(names))
-        assertEquals(listOf("Rear left"), calls(names, shot = null))
+        assertEquals(listOf("Back left, smash", "Back left"), calls(names))
+        assertEquals(listOf("Back left"), calls(names, shot = null))
         val sides = names.copy(cornerLabels = CornerLabels.FOREHAND_BACKHAND)
-        assertEquals(listOf("Rear backhand, smash", "Rear backhand", "Rear left"), calls(sides))
-        assertEquals("Rear forehand, smash", calls(sides.copy(handedness = Handedness.LEFT)).first())
+        assertEquals(listOf("Back backhand, smash", "Back backhand", "Back left"), calls(sides))
+        assertEquals("Back forehand, smash", calls(sides.copy(handedness = Handedness.LEFT)).first())
         assertEquals(listOf("Five, smash", "Five"), calls(sides.copy(cueStyle = CueStyle.NUMBERS)))
         assertTrue(calls(DrillCueSettings()).isEmpty(), "beeps only")
     }
@@ -58,7 +68,7 @@ class ShotTypeTest {
     fun onlyTheClipsInUseAreRendered() {
         assertEquals(setOf(CuePack.CORE), CuePhrases.packsFor(DrillCueSettings()))
         assertEquals(setOf(CuePack.CORE), CuePhrases.packsFor(DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES)))
-        assertEquals(28, CuePack.CORE.phrases.size, "the same clips as before, so cached ones stay valid")
+        assertEquals(28, CuePack.CORE.phrases.size, "every new voice renders these before its first drill, so keep them few")
         val all = CuePack.entries.flatMap { it.phrases }
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertTrue(all.all { Regex("[a-z0-9_]+").matches(it.id) })
