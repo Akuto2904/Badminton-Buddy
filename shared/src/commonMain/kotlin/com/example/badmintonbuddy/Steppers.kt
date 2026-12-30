@@ -106,15 +106,14 @@ private fun ValueMenu(label: String, value: Int, common: List<Int>, text: (Int) 
             Modifier
                 .heightIn(min = 48.dp).widthIn(min = 84.dp)
                 .clickable(role = Role.DropdownList, onClickLabel = "choose a common value") { open = true }
-                .semantics(mergeDescendants = true) {
-                    contentDescription = label
-                    liveRegion = LiveRegionMode.Polite
-                },
+                .semantics { contentDescription = label },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Text(
                 text(value),
+                // On the figure itself, or TalkBack stays silent when − and + change it.
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 maxLines = 1,
                 softWrap = false,
                 style = MaterialTheme.typography.titleMedium,

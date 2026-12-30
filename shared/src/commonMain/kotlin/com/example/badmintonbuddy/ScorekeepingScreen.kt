@@ -60,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -483,20 +484,27 @@ private fun ScorePanel(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(
-                if (serving) "● SERVING" else " ",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold
-            )
-            // No set is in play once the match is over, so the big figure becomes the result.
-            Text(
-                "${if (finished) score.sets(side) else points}",
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Text(if (finished) "Sets won" else "Sets: ${score.sets(side)}", style = MaterialTheme.typography.titleMedium)
+            // The card's own description says all of this, so TalkBack would otherwise read it twice.
+            Column(
+                Modifier.clearAndSetSemantics { },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(
+                    if (serving) "● SERVING" else " ",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                // No set is in play once the match is over, so the big figure becomes the result.
+                Text(
+                    "${if (finished) score.sets(side) else points}",
+                    style = MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(if (finished) "Sets won" else "Sets: ${score.sets(side)}", style = MaterialTheme.typography.titleMedium)
+            }
             if (!finished) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedIconButton(onClick = onRemove, enabled = points > 0) {
@@ -551,7 +559,7 @@ private fun CourtPositionsDiagram(score: MatchScore, names: PlayerNames) {
                 .background(container)
                 .border(1.dp, colors.outline)
                 .padding(6.dp)
-                .semantics(mergeDescendants = true) {
+                .clearAndSetSemantics {
                     contentDescription = "${names.short(side, type)} ${box.label.lowercase()} service court: " +
                         (occupant ?: "empty") + (role?.let { ", ${it.lowercase()}" } ?: "")
                 },

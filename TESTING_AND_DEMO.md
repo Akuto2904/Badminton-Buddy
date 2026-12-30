@@ -379,6 +379,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 - [ ] Footwork: tap corners on and off, use **Quick picks**, and switch between Random corners and Pattern. Start drill stays at the bottom and says how long the drill takes; with no corner chosen it asks for one.
 - [ ] Footwork: open Saved setups, the pattern list and Calls. Each slides up over the setup, scrolls to its end, and closes with a swipe down and with Back.
 - [ ] TalkBack on Footwork: each corner is read as a tick box with its name, each −/+ button says what it changes, and the new value is announced.
+- [ ] TalkBack on Start Match: each score panel is read once (name, points, sets), and the new score is announced after a tap.
 - [ ] Settings: open and close each group. With Display open, drag the text size slider from end to end: it follows your finger without letting go.
 - [ ] Start Match: score a few points, then More → New match. A line says Undo brings the old score back, and it does. Leave the phone alone for two minutes mid-match: the screen stays on.
 - [ ] Start Match: turn on **Keep listening** and score by voice. The Voice scoring card stays open while it listens.
