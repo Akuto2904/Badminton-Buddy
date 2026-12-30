@@ -205,7 +205,8 @@ fun CornerBarChart(
             val isWeakest = corner.direction == weakest
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    naming.name(corner.direction),
+                    // Here rather than after the value, where it would shorten the bar it is about.
+                    naming.name(corner.direction) + if (isWeakest) " (weakest)" else "",
                     Modifier.width(104.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)),
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
@@ -237,7 +238,7 @@ fun CornerBarChart(
                         }
                     }
                     Text(
-                        (if (byReaction) formatReaction(value.toInt()) else "${ProgressStats.oneDecimal(value)} m/s") + if (isWeakest) " (weakest)" else "",
+                        if (byReaction) formatReaction(value.toInt()) else "${ProgressStats.oneDecimal(value)} m/s",
                         Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = if (isWeakest) FontWeight.Bold else FontWeight.Normal
