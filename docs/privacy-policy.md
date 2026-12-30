@@ -117,9 +117,9 @@ an internet connection and send nothing.
 ## Microphone (voice scoring)
 
 Voice scoring lets you keep score hands-free ("Point to Sam", "Undo"). It is **off until you use it** on
-the Scorekeeping screen, and Android asks for microphone permission the first time.
+the Match screen, and Android asks for microphone permission the first time.
 
-- The microphone is used **only on the Scorekeeping screen**, while voice scoring is switched on or after
+- The microphone is used **only on the Match screen**, while voice scoring is switched on or after
   you tap the mic button to say one command. It stops when you switch voice scoring off, leave the screen
   or leave the app.
 - **Nothing is recorded or saved.** The audio only passes through the phone's memory on its way to your
@@ -135,7 +135,7 @@ the Scorekeeping screen, and Android asks for microphone permission the first ti
 Drill calls ("Front left!"), Read Aloud and spoken scores use your phone's text-to-speech engine (usually
 Google's). The app gives it only the text to be spoken: drill calls, rules and guide text, and, when voice
 scoring speaks the score, the score and the player names you typed. You can turn spoken scores off on the
-Scorekeeping screen. Whether the engine works offline depends on the engine and voice set on your phone.
+Match screen. Whether the engine works offline depends on the engine and voice set on your phone.
 
 ## Camera and form videos
 
