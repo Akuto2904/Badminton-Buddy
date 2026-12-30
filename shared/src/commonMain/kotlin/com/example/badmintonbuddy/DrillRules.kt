@@ -1,5 +1,6 @@
 package com.example.badmintonbuddy
 
+import kotlin.math.roundToLong
 import kotlin.random.Random
 
 /**
@@ -153,6 +154,17 @@ internal object DrillTiming {
 
     fun clampFakeVarianceMillis(millis: Long): Long =
         millis.coerceIn(MIN_FAKE_VARIANCE_MILLIS, MAX_FAKE_VARIANCE_MILLIS)
+
+    /** How long a drill takes with its rests, leaving out random timing; null when it never ends by itself. */
+    fun plannedSeconds(config: DrillConfig): Long? {
+        val set = when (config.goalMode) {
+            DrillGoalMode.REPS -> config.targetReps * config.intervalSeconds
+            DrillGoalMode.TIME -> config.targetDurationSeconds.toFloat()
+            DrillGoalMode.CONTINUOUS -> return null
+        }
+        val sets = config.totalSets.coerceAtLeast(1)
+        return (set * sets).roundToLong() + DrillRules.REST_SECONDS * (sets - 1L)
+    }
 
     fun movementIntervalMillis(
         baseIntervalSeconds: Float,

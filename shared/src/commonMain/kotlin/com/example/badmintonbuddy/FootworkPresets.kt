@@ -2,26 +2,24 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.badmintonbuddy.db.SavedDrillPreset
 
 /**
- * Plain-language preset summary, e.g. "20 reps × 2 sets • 1.5 s between changes • 4 corners: Front-Left, …".
+ * Plain-language preset summary, e.g. "20 reps × 2 sets • 1.5 s between calls • 4 corners: Front-Left, …".
  * Unknown goal or direction names (from older data) are skipped rather than shown raw.
  */
 internal fun drillPresetSummary(
@@ -46,64 +44,99 @@ internal fun drillPresetSummary(
         directions.size == 1 -> naming.name(directions.single())
         else -> "${directions.size} corners: " + directions.joinToString(", ") { naming.name(it) }
     }
-    return "$goal • ${formatIntervalSeconds(intervalSeconds)} s between changes • $corners"
+    return "$goal • ${formatIntervalSeconds(intervalSeconds)} s between calls • $corners"
 }
 
-/** The player's saved setups: load, share or remove one, or save the current setup. */
+internal fun SavedDrillPreset.summary(naming: CornerNaming): String =
+    drillPresetSummary(goalMode, targetReps, targetDurationSeconds, totalSets, intervalSeconds, directionsCsv, naming)
+
+private fun DrillConfig.summary(naming: CornerNaming): String = drillPresetSummary(
+    goalMode.name, targetReps.toLong(), targetDurationSeconds.toLong(), totalSets.toLong(), intervalSeconds.toDouble(),
+    CourtDirection.encode(selectedDirections), naming
+)
+
+/** A saved setup in a list: tap to load it, with Share and Remove behind "⋮", or Undo just after removing it. */
 @Composable
-internal fun SavedDrillPresetsCard(
+internal fun SavedSetupRow(
+    preset: SavedDrillPreset,
+    naming: CornerNaming,
+    removals: Removals,
+    onLoad: () -> Unit,
+    onShare: () -> Unit
+) {
+    if (preset.id in removals.ids) {
+        RemovedRow(preset.name, onUndo = { removals.undo(preset.id) })
+    } else {
+        PickRow(
+            title = preset.name,
+            detail = preset.summary(naming),
+            pickLabel = "load this setup",
+            actions = listOf("Share" to onShare, "Remove" to { removals.remove(preset.id) }),
+            onPick = onLoad
+        )
+    }
+}
+
+internal fun shareDestination(preset: SavedDrillPreset): String =
+    shareDestination(SharedDrill.Preset(preset.name, preset.toDrillConfig()))
+
+/** The player's saved setups, and saving the one on screen. Opens from the top of Footwork. */
+@Composable
+internal fun SavedSetupsSheet(
     presets: List<SavedDrillPreset>,
-    isDrillActive: Boolean,
-    onSaveClick: () -> Unit,
-    onLoadPreset: (SavedDrillPreset) -> Unit,
-    onDeletePreset: (Long) -> Unit,
-    onSharePreset: (SavedDrillPreset) -> Unit,
-    patternSelected: Boolean
+    current: DrillConfig,
+    onSave: (name: String) -> Unit,
+    onLoad: (SavedDrillPreset) -> Unit,
+    onRemove: (Long) -> Unit,
+    onShare: (SavedDrillPreset) -> Unit,
+    onImport: () -> Unit,
+    onDismiss: () -> Unit
 ) {
     val naming = cornerNaming()
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Title and button on separate lines, so neither gets squeezed at large text sizes.
-            Text("Saved drill presets", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = onSaveClick, enabled = !isDrillActive) {
-                Text("Save current setup as a preset")
-            }
-            if (patternSelected) {
-                MutedText(
-                    "A preset saves the pace, goal, sets and corners, not the selected pattern. Loading one goes back to random corners.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            if (presets.isEmpty()) {
-                MutedText(
-                    "Save your setup to load it again later."
-                )
-            } else {
-                presets.forEach { preset ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(preset.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        MutedText(
-                            drillPresetSummary(
-                                preset.goalMode, preset.targetReps, preset.targetDurationSeconds,
-                                preset.totalSets, preset.intervalSeconds, preset.directionsCsv, naming
-                            ),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { onLoadPreset(preset) },
-                                enabled = !isDrillActive
-                            ) { Text("Load setup") }
-                            TextButton(onClick = { onSharePreset(preset) }) { Text("Share") }
-                            TextButton(onClick = { onDeletePreset(preset.id) }) { Text("Remove") }
-                        }
-                    }
-                    if (preset != presets.last()) HorizontalDivider()
+    val removals = rememberRemovals(onRemove)
+    var askingName by rememberSaveable { mutableStateOf(false) }
+    AppSheet("Saved setups", onDismiss) {
+        if (presets.isEmpty()) {
+            item { MutedText("Nothing saved yet. Save the setup you have now to load it again in two taps.") }
+        } else {
+            item {
+                RowsCard(presets) { preset ->
+                    SavedSetupRow(preset, naming, removals, onLoad = { onLoad(preset) }, onShare = { onShare(preset) })
                 }
             }
         }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(onClick = { askingName = true }, modifier = Modifier.fillMaxWidth()) { Text("Save this setup") }
+                MutedText(
+                    current.summary(naming) + if (current.pattern == null) "" else ". The pattern isn't saved with it.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        item { TextButton(onClick = onImport) { Text("Import a shared drill") } }
     }
+    if (askingName) {
+        SaveSetupDialog(
+            onSave = {
+                askingName = false
+                onSave(it)
+            },
+            onDismiss = { askingName = false }
+        )
+    }
+}
+
+@Composable
+private fun SaveSetupDialog(onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save this setup") },
+        text = {
+            OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+        },
+        confirmButton = { TextButton(onClick = { onSave(name) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }

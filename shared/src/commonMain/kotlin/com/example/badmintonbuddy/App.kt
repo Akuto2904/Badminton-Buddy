@@ -198,11 +198,10 @@ fun App(youtubeApiKey: String = "") {
                             }
 
                             // Legacy route (e.g. restored saved state): Footwork now lives on its own tab.
-                            currentDestination == "Footwork Setup" -> FootworkScreen(
-                                onBack = { destination = null },
-                                viewModel = footworkViewModel,
-                                onOpen = { destination = it }
-                            )
+                            currentDestination == "Footwork Setup" -> LaunchedEffect(currentDestination) {
+                                selectedTabIndex = FOOTWORK_TAB
+                                destination = null
+                            }
                             // Pattern and sharing screens all open from Footwork and go back to it.
                             currentDestination.startsWith(PATTERN_BUILDER_PREFIX) -> PatternBuilderScreen(
                                 target = PatternBuilderTarget.from(currentDestination),
