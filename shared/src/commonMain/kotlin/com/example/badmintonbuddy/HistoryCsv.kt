@@ -3,14 +3,15 @@ package com.example.badmintonbuddy
 import kotlin.math.roundToLong
 
 /**
- * Spreadsheet export of training and match history: `drills.csv` and `matches.csv`, packed in one ZIP
- * (one file picker instead of two). RFC 4180 quoting, CRLF line ends, a UTF-8 BOM so spreadsheet apps
+ * Spreadsheet export of training and match history: `drills.csv`, `plan-sessions.csv` and `matches.csv`,
+ * packed in one ZIP (one file picker instead of three). RFC 4180 quoting, CRLF line ends, a UTF-8 BOM so spreadsheet apps
  * read accented names correctly. Free-text cells that a spreadsheet would treat as a formula
  * (starting with `=`, `+`, `-`, `@`, tab or carriage return) are prefixed with `'`.
  * No passwords or videos are ever included.
  */
 object HistoryCsv {
     const val DRILLS_FILE = "drills.csv"
+    const val PLAN_SESSIONS_FILE = "plan-sessions.csv"
     const val MATCHES_FILE = "matches.csv"
     const val MIME_TYPE = "application/zip"
     private const val BOM = "﻿"
@@ -20,7 +21,15 @@ object HistoryCsv {
         "Target reps", "Target duration (s)", "Directions", "Fake cues", "Movement sensor",
         "Measured moves", "Average speed (m/s)", "Top speed (m/s)", "Average speed by direction (m/s)",
         "Reaction time (ms)", "Best reaction (ms)", "Valid reactions", "Early starts", "Missed reactions",
-        "Reaction time by direction (ms)", "Fake cues shown", "Fake cues fooled"
+        "Reaction time by direction (ms)", "Fake cues shown", "Fake cues fooled",
+        "Plan session finished (local time)"
+    )
+
+    /** Everything the plans adapt by, so the rules can be tuned on real sessions. */
+    val planSessionHeader = listOf(
+        "Finished (local time)", "Plan", "Plan started (local time)", "Week", "Session", "Session name", "Result",
+        "Step (1 easiest to 4)", "Pace (s)", "Speed against usual (%)", "Judged calls", "How it felt",
+        "Drills", "Reps", "Active time (s)", "Average speed (m/s)"
     )
 
     val matchHeader = listOf(
@@ -41,7 +50,9 @@ object HistoryCsv {
     fun row(values: List<String>): String = values.joinToString(",", transform = ::cell) + "\r\n"
 
     /** [formatDateTime] gives an ISO local date-time such as "2026-11-30T18:05:00". */
-    fun drillsCsv(drills: List<BackupDrill>, formatDateTime: (Long) -> String): String = buildString {
+    fun drillsCsv(drills: List<BackupDrill>, plans: List<BackupPlan> = emptyList(), formatDateTime: (Long) -> String): String = buildString {
+        val planSessions = plans.flatMap { it.sessions }
+            .flatMap { session -> drillTimes(session).map { it to session.finishedAtMillis } }.toMap()
         append(BOM)
         append(row(drillHeader))
         drills.sortedBy { it.completedAtMillis }.forEach { d ->
@@ -76,12 +87,51 @@ object HistoryCsv {
                         d.reactionMissed?.toString().orEmpty(),
                         ReactionStats.decode(d.directionReactions).joinToString("; ") { "${it.direction.displayName} ${it.medianMs}" },
                         d.fakesShown?.toString().orEmpty(),
-                        d.fakesFooled?.toString().orEmpty()
+                        d.fakesFooled?.toString().orEmpty(),
+                        planSessions[d.completedAtMillis]?.let(formatDateTime).orEmpty()
                     )
                 )
             )
         }
     }
+
+    /** A row for each session of a training plan. Its drills are found by the time they finished, as in the app. */
+    fun planSessionsCsv(plans: List<BackupPlan>, drills: List<BackupDrill>, formatDateTime: (Long) -> String): String = buildString {
+        val byTime = drills.associateBy { it.completedAtMillis }
+        append(BOM)
+        append(row(planSessionHeader))
+        plans.flatMap { plan -> plan.sessions.map { plan to it } }.sortedBy { (_, session) -> session.finishedAtMillis }.forEach { (plan, s) ->
+            val known = TrainingPlans.byId(plan.planId)
+            val played = drillTimes(s).mapNotNull(byTime::get)
+            val measured = played.filter { it.averageSpeedMs != null && it.measuredMoves > 0 }
+            val average = measured.takeIf { it.isNotEmpty() }
+                ?.let { list -> list.sumOf { it.averageSpeedMs!! * it.measuredMoves } / list.sumOf { it.measuredMoves } }
+            append(
+                row(
+                    listOf(
+                        formatDateTime(s.finishedAtMillis),
+                        known?.title ?: plan.planId,
+                        formatDateTime(plan.startedAtMillis),
+                        (s.week + 1).toString(),
+                        (s.session + 1).toString(),
+                        known?.weeks?.getOrNull(s.week.toInt())?.sessions?.getOrNull(s.session.toInt())?.title.orEmpty(),
+                        if (s.completed) "Completed" else "Ended early",
+                        (s.step + 1).toString(),
+                        oneDecimal(s.paceTenths / 10.0),
+                        s.keepUp?.let { (it * 100).roundToLong().toString() }.orEmpty(),
+                        s.judgedCalls.toString(),
+                        SessionFeel.entries.firstOrNull { it.name == s.feel }?.label.orEmpty(),
+                        played.size.toString(),
+                        played.sumOf { it.totalReps }.toString(),
+                        played.sumOf { it.activeSeconds }.toString(),
+                        average?.let(::oneDecimal).orEmpty()
+                    )
+                )
+            )
+        }
+    }
+
+    private fun drillTimes(session: BackupPlanSession) = session.drillTimes.split(',').mapNotNull { it.toLongOrNull() }
 
     fun matchesCsv(matches: List<BackupMatch>, formatDateTime: (Long) -> String): String = buildString {
         append(BOM)
@@ -107,10 +157,11 @@ object HistoryCsv {
         }
     }
 
-    /** Both CSV files as one ZIP, written to [out]. */
+    /** The CSV files as one ZIP, written to [out]. */
     fun writeZip(out: BackupOutput, data: BackupData, formatDateTime: (Long) -> String) {
         val zip = ZipWriter(out)
-        zip.putEntry(DRILLS_FILE, drillsCsv(data.drills, formatDateTime).encodeToByteArray())
+        zip.putEntry(DRILLS_FILE, drillsCsv(data.drills, data.plans, formatDateTime).encodeToByteArray())
+        zip.putEntry(PLAN_SESSIONS_FILE, planSessionsCsv(data.plans, data.drills, formatDateTime).encodeToByteArray())
         zip.putEntry(MATCHES_FILE, matchesCsv(data.matches, formatDateTime).encodeToByteArray())
         zip.finish()
         out.close()

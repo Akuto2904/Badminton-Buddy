@@ -18,7 +18,8 @@ data class DrillHeadline(
         /**
          * Picks the headline, best news first. [history] and [activityMillis] (when every drill and match
          * was played) may or may not include [drill] itself: only what came before it is compared.
-         * Speeds are compared as they are shown, to 0.1 m/s. Reaction time is never judged.
+         * Speeds are compared as they are shown, to 0.1 m/s, and only with drills to the same corners (see
+         * [LikeForLike]). Reaction time is never judged.
          */
         fun of(
             drill: FinishedDrill,
@@ -32,7 +33,8 @@ data class DrillHeadline(
             val earlier = history.filter { it.completedAtMillis < drill.finishedAtMillis }
             if (earlier.isEmpty()) return DrillHeadline("First drill done", "$reps in $time", isBest = true)
 
-            speedRecord(drill, earlier, tz)?.let { return it }
+            val alike = earlier.filter { LikeForLike.corners(it) == drill.extras.directions }
+            speedRecord(drill, alike, tz)?.let { return it }
 
             val mostReps = earlier.maxOf { it.totalReps }
             if (earlier.size >= MIN_EARLIER_DRILLS && drill.totalReps > mostReps) {
@@ -51,14 +53,14 @@ data class DrillHeadline(
             val streak = ProgressStats.currentStreak(earlierDays + today, today)
             if (firstToday && streak > 1) return DrillHeadline("$streak days in a row", "$reps in $time today")
 
-            return DrillHeadline("$reps done", bestToBeat(drill, earlier, tz) ?: "Active for $time")
+            return DrillHeadline("$reps done", bestToBeat(drill, alike, tz) ?: "Active for $time")
         }
 
         private fun speedRecord(drill: FinishedDrill, earlier: List<TrainingSessionDetail>, tz: UtcOffsetAt): DrillHeadline? {
             val average = averageTenths(drill) ?: return null
             fun beats(averages: List<Int>, atLeast: Int, title: String): DrillHeadline? {
                 val best = averages.maxOrNull()?.takeIf { averages.size >= atLeast && average > it } ?: return null
-                return DrillHeadline(title, "${formatTenths(average)} m/s, up from ${formatTenths(best)}", isBest = true)
+                return DrillHeadline(title, "${formatTenths(average)} m/s, up from ${formatTenths(best)} with the same corners", isBest = true)
             }
             return beats(averages(earlier), MIN_EARLIER_DRILLS, "Fastest average yet")
                 ?: beats(averages(sameMonth(earlier, drill, tz)), MIN_EARLIER_THIS_MONTH, "Fastest average this month")
@@ -69,7 +71,7 @@ data class DrillHeadline(
             val average = averageTenths(drill) ?: return null
             val best = averages(sameMonth(earlier, drill, tz)).maxOrNull() ?: return null
             return "${formatTenths(average)} m/s on average. " +
-                if (average >= best) "That matches your best this month." else "Your best this month is ${formatTenths(best)}."
+                if (average >= best) "That matches your best this month." else "Your best this month with the same corners is ${formatTenths(best)}."
         }
 
         private fun sameMonth(drills: List<TrainingSessionDetail>, drill: FinishedDrill, tz: UtcOffsetAt): List<TrainingSessionDetail> {

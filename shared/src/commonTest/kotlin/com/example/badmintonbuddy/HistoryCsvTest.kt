@@ -41,13 +41,13 @@ class HistoryCsvTest {
                     reactionMissed = 2, directionReactions = "FRONT_LEFT:14:412", fakesShown = 12, fakesFooled = 3
                 )
             ),
-            iso
+            formatDateTime = iso
         )
         val lines = csv.removePrefix("﻿").split("\r\n")
         assertTrue(csv.startsWith("﻿"), "BOM so spreadsheet apps read UTF-8")
         assertEquals(HistoryCsv.drillHeader.joinToString(","), lines[0])
         assertEquals(
-            "2026-11-30T18:05:07,Rep Limit,2,24,2.3,6,95,12,0,Front-Left; Back-Right,No,Yes,20,2.3,4.0,Front-Left 2.3,412,300,14,1,2,Front-Left 412,12,3",
+            "2026-11-30T18:05:07,Rep Limit,2,24,2.3,6,95,12,0,Front-Left; Back-Right,No,Yes,20,2.3,4.0,Front-Left 2.3,412,300,14,1,2,Front-Left 412,12,3,",
             lines[1]
         )
         assertEquals("", lines.last(), "every row ends with CRLF")
@@ -76,10 +76,40 @@ class HistoryCsvTest {
     }
 
     @Test
-    fun zipHoldsBothFiles() {
+    fun planSessionsCsvHasWhatThePlansAdaptBy() {
+        fun drill(at: Long, reps: Long, moves: Long, speed: Double?) = BackupDrill(
+            completedAtMillis = at, goalMode = "Rep Limit", totalSets = 3, totalReps = reps, paceSeconds = 2.2, zonesCount = 6,
+            detailVersion = 1, activeSeconds = 90, sensorActive = true, measuredMoves = moves, averageSpeedMs = speed
+        )
+        val drills = listOf(drill(3, 48, 10, 2.0), drill(5, 48, 30, 3.0), drill(6, 20, 0, null))
+        val plan = BackupPlan(
+            id = "p", planId = "intermediate", startedAtMillis = 1,
+            sessions = listOf(
+                BackupPlanSession(8, week = 1, session = 0, completed = false, paceTenths = 21, drillTimes = "7"),
+                BackupPlanSession(
+                    5, week = 0, session = 1, completed = true, step = 1, paceTenths = 22, drillTimes = "3,5", keepUp = 0.957,
+                    judgedCalls = 88, feel = "TOO_EASY"
+                )
+            )
+        )
+        val lines = HistoryCsv.planSessionsCsv(listOf(plan), drills, iso).removePrefix("﻿").split("\r\n")
+        assertEquals(HistoryCsv.planSessionHeader.joinToString(","), lines[0])
+        assertEquals(
+            "2026-11-30T18:05:05,Intermediate footwork,2026-11-30T18:05:01,1,2,Round the court,Completed,2,2.2,96,88,Too easy,2,96,180,2.8",
+            lines[1]
+        )
+        // Not measured, not answered, and its drill was deleted.
+        assertEquals("2026-11-30T18:05:08,Intermediate footwork,2026-11-30T18:05:01,2,1,Front–back speed,Ended early,1,2.1,,0,,0,0,0,", lines[2])
+        // Each drill says which session it belongs to.
+        val sessions = HistoryCsv.drillsCsv(drills, listOf(plan), iso).split("\r\n").drop(1).dropLast(1).map { it.substringAfterLast(',') }
+        assertEquals(listOf("2026-11-30T18:05:05", "2026-11-30T18:05:05", ""), sessions)
+    }
+
+    @Test
+    fun zipHoldsEveryFile() {
         val out = ByteArrayBackupOutput()
         HistoryCsv.writeZip(out, BackupData(), iso)
         val text = out.toByteArray().decodeToString()
-        assertTrue("drills.csv" in text && "matches.csv" in text)
+        assertTrue("drills.csv" in text && "plan-sessions.csv" in text && "matches.csv" in text)
     }
 }

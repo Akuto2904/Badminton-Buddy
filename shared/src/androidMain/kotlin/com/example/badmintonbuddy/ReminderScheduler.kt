@@ -81,7 +81,7 @@ actual object NotificationPermissionHelper {
     private fun showRationale(activity: ComponentActivity) {
         AlertDialog.Builder(activity)
             .setTitle("Allow notifications")
-            .setMessage("Badminton Buddy uses notifications for daily practice reminders, and for the Pause and End buttons while a drill runs.")
+            .setMessage("Badminton Buddy uses notifications for practice reminders, and for the Pause and End buttons while a drill runs.")
             .setNegativeButton("Not now", null)
             .setPositiveButton("Continue") { _, _ -> launchPermissionRequest(activity) }
             .show()
@@ -133,6 +133,15 @@ actual object ReminderScheduler {
     private const val KEY_MINUTE = "minute"
     private const val REQUEST_CODE = 2001
     private const val NOTIFICATION_ID = 3001
+    private const val PLAN_REQUEST_CODE = 2002
+    private const val PLAN_NOTIFICATION_ID = 3002
+    /** The shortest window Android allows. */
+    private const val PLAN_WINDOW_MILLIS = 10L * 60L * 1000L
+    const val PLAN_ACTION = "com.example.badmintonbuddy.PLAN_REMINDER"
+    private const val KEY_PLAN_DAYS = "plan_weekdays"
+    private const val KEY_PLAN_MINUTE = "plan_minute_of_day"
+    private const val KEY_PLAN_TEXT = "plan_text"
+    private const val KEY_PLAN_LAST_DAY = "plan_last_session_day"
     private const val DELIVERY_WINDOW_MILLIS = 60L * 60L * 1000L
 
     actual fun setDailyReminderEnabled(
@@ -161,7 +170,57 @@ actual object ReminderScheduler {
         scheduleNext(context, safeHour, safeMinute)
     }
 
+    actual fun setPlanReminder(reminder: PlanReminder?) {
+        val context = AndroidAppContext.applicationContext ?: return
+        // Kept outside the database, so the alarm can be set again without opening it.
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().apply {
+            listOf(KEY_PLAN_DAYS, KEY_PLAN_MINUTE, KEY_PLAN_TEXT, KEY_PLAN_LAST_DAY).forEach(::remove)
+            if (reminder != null) {
+                putString(KEY_PLAN_DAYS, PlanSchedule.encodeWeekdays(reminder.weekdays))
+                putInt(KEY_PLAN_MINUTE, reminder.minuteOfDay)
+                putString(KEY_PLAN_TEXT, reminder.text)
+                reminder.lastSessionDay?.let { putLong(KEY_PLAN_LAST_DAY, it) }
+            }
+        }.apply()
+        schedulePlan(context, reminder)
+    }
+
+    private fun savedPlanReminder(context: Context): PlanReminder? {
+        val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return PlanReminder(
+            weekdays = PlanSchedule.decodeWeekdays(preferences.getString(KEY_PLAN_DAYS, null) ?: return null),
+            minuteOfDay = preferences.getInt(KEY_PLAN_MINUTE, 18 * 60),
+            text = preferences.getString(KEY_PLAN_TEXT, null).orEmpty(),
+            lastSessionDay = preferences.getLong(KEY_PLAN_LAST_DAY, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+        )
+    }
+
+    private fun schedulePlan(context: Context, reminder: PlanReminder?) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            PLAN_REQUEST_CODE,
+            Intent(context, DailyReminderReceiver::class.java).setAction(PLAN_ACTION),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val at = reminder?.let { PlanSchedule.nextReminderMillis(System.currentTimeMillis(), it, UtcOffsetAt.device) }
+        if (at == null) {
+            manager.cancel(pendingIntent)
+            return
+        }
+        createNotificationChannel(context)
+        manager.setWindow(AlarmManager.RTC_WAKEUP, at, PLAN_WINDOW_MILLIS, pendingIntent)
+    }
+
+    fun showPlanReminderAndScheduleNext(context: Context) {
+        val reminder = savedPlanReminder(context) ?: return
+        createNotificationChannel(context)
+        postReminder(context, PLAN_NOTIFICATION_ID, "Your training plan", reminder.text)
+        schedulePlan(context, reminder)
+    }
+
     fun rescheduleAfterBoot(context: Context) {
+        savedPlanReminder(context)?.let { schedulePlan(context, it) }
         val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_ENABLED, false)) return
         scheduleNext(
@@ -175,7 +234,7 @@ actual object ReminderScheduler {
         val preferences = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         if (!preferences.getBoolean(KEY_ENABLED, false)) return
         createNotificationChannel(context)
-        postReminder(context)
+        postReminder(context, NOTIFICATION_ID, "Badminton Buddy — Daily Training", "Time for your daily footwork or technique session.")
         scheduleNext(
             context,
             preferences.getInt(KEY_HOUR_OF_DAY, 18),
@@ -216,17 +275,17 @@ actual object ReminderScheduler {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Daily Training Reminders",
+                "Training reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Daily reminders to practise badminton."
+                description = "Reminders to practise, every day or for your training plan."
             }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(channel)
         }
     }
 
-    private fun postReminder(context: Context) {
+    private fun postReminder(context: Context, id: Int, title: String, text: String) {
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -240,14 +299,14 @@ actual object ReminderScheduler {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("Badminton Buddy — Daily Training")
-            .setContentText("Time for your daily footwork or technique session.")
+            .setContentTitle(title)
+            .setContentText(text)
             .setAutoCancel(true)
             .setContentIntent(TabIntents.opening(context, AppTab.TODAY, REQUEST_CODE + 1))
             .build()
 
         try {
-            manager.notify(NOTIFICATION_ID, notification)
+            manager.notify(id, notification)
         } catch (_: SecurityException) {
             // Permission may have been revoked after the check.
         }
@@ -256,7 +315,8 @@ actual object ReminderScheduler {
 
 class DailyReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        ReminderScheduler.showReminderAndScheduleNext(context)
+        if (intent.action == ReminderScheduler.PLAN_ACTION) ReminderScheduler.showPlanReminderAndScheduleNext(context)
+        else ReminderScheduler.showReminderAndScheduleNext(context)
     }
 }
 

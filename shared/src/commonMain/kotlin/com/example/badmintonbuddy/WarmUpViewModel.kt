@@ -10,8 +10,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The chosen routine and its exercise timer. */
-class WarmUpViewModel : ViewModel() {
-    var phase by mutableStateOf(RoutinePhase.WARM_UP)
+class WarmUpViewModel(
+    startPhase: RoutinePhase = RoutinePhase.WARM_UP,
+    private val cues: RoutineCues = RoutineCues()
+) : ViewModel() {
+    var phase by mutableStateOf(startPhase)
         private set
     var timer by mutableStateOf(ExerciseTimerState())
         private set
@@ -21,7 +24,14 @@ class WarmUpViewModel : ViewModel() {
 
     val routine: WarmUpRoutine get() = WarmUpRoutines.forPhase(phase)
 
+    /** The last exercise has been done. */
+    val isOver: Boolean get() = timer.isFinished && next == null
+
     private var tickJob: Job? = null
+
+    init {
+        viewModelScope.launch { cues.prepare() }
+    }
 
     fun selectPhase(newPhase: RoutinePhase) {
         if (newPhase == phase) return
@@ -39,6 +49,7 @@ class WarmUpViewModel : ViewModel() {
 
     fun start(exercise: WarmUpExercise) {
         timer = ExerciseTimerRules.start(exercise)
+        cues.exercise(exercise)
         runTicker()
     }
 
@@ -64,9 +75,13 @@ class WarmUpViewModel : ViewModel() {
             while (timer.isRunning) {
                 delay(1_000)
                 timer = ExerciseTimerRules.tick(timer)
+                cues.countDown(timer.remainingSeconds)
             }
-            if (autoAdvance) {
-                next?.let { start(it) }
+            val following = next
+            when {
+                following == null -> cues.routineDone(phase)
+                autoAdvance -> start(following)
+                else -> cues.exerciseDone()
             }
         }
     }

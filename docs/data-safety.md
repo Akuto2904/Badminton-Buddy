@@ -12,9 +12,9 @@ Declared in `androidApp/src/main/AndroidManifest.xml`:
 |---|---|---|
 | `INTERNET` | YouTube Data API search; YouTube embedded player (WebView) | No |
 | `ACCESS_NETWORK_STATE` | "You're offline" notice (`NetworkStatus.android.kt`) | No |
-| `POST_NOTIFICATIONS` | Daily practice reminder; running-drill notification | Yes (Android 13+) |
+| `POST_NOTIFICATIONS` | Daily and training plan reminders; running-drill notification | Yes (Android 13+) |
 | `POST_PROMOTED_NOTIFICATIONS` | Show a running drill as a Live Update on Android 16 | No |
-| `RECEIVE_BOOT_COMPLETED` | Re-schedule the daily reminder after a reboot (`ReminderBootReceiver`) | No |
+| `RECEIVE_BOOT_COMPLETED` | Re-schedule the reminders after a reboot (`ReminderBootReceiver`) | No |
 | `FOREGROUND_SERVICE` | `DrillService`: keep a drill running with the screen off (pocket mode) | No |
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Foreground service type for `DrillService` (it plays the spoken calls) | No |
 | `WAKE_LOCK` | Keep drill timers firing with the screen off (released on pause and at the end) | No |

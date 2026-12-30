@@ -44,7 +44,8 @@ fun YouScreen(onOpen: (String) -> Unit) {
     val matches by rememberStored(emptyList()) { this.matches.observeAll() }
     val setups by rememberStored(emptyList()) { observeDrillPresets() }
     val favourites by rememberStored(emptyList()) { observeSavedTrainingSections() }
-    val recent = remember(drills, matches) { RecentActivity.merge(drills, matches, RECENT_ROWS) }
+    val played by rememberStored(emptyList()) { plans.observePlayed() }
+    val recent = remember(drills, matches, played) { RecentActivity.merge(drills, matches, RECENT_ROWS, played) }
     val list = rememberLazyListState()
     ScrollToTopOnReselect(list)
 
@@ -69,7 +70,7 @@ fun YouScreen(onOpen: (String) -> Unit) {
             FiguresCard("YOUR PROGRESS", onOpen = { onOpen(PROGRESS_DESTINATION) }) {
                 StatRow(
                     listOf(
-                        "$sessions" to if (sessions == 1L) "Drill" else "Drills",
+                        "$sessions" to if (sessions == 1L) "Session" else "Sessions",
                         "$reps" to if (reps == 1L) "Rep" else "Reps",
                         "${matches.size}" to if (matches.size == 1) "Match" else "Matches"
                     )
@@ -109,6 +110,12 @@ private fun RecentActivitySection(entries: List<RecentActivity>, onOpen: (String
                         icon = Icons.AutoMirrored.Filled.DirectionsRun,
                         detail = "${day(entry)} • ${RecentActivity.drillDetail(entry.session)}",
                         onClick = { onOpen(trainingSessionDestination(entry.session.id)) }
+                    )
+                    is RecentActivity.Plan -> LinkRow(
+                        title = entry.workout.played.title,
+                        icon = Icons.AutoMirrored.Filled.DirectionsRun,
+                        detail = "${day(entry)} • ${RecentActivity.planDetail(entry.workout)}",
+                        onClick = { onOpen(planWorkoutDestination(entry.workout.played.log.id)) }
                     )
                     is RecentActivity.Match -> LinkRow(
                         title = RecentActivity.matchTitle(entry.match),

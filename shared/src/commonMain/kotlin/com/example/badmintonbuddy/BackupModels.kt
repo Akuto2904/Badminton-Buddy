@@ -9,7 +9,7 @@ import kotlinx.serialization.json.JsonElement
  * What a `.bbbackup` file holds once decrypted: a ZIP with
  * - `manifest.json`  — [BackupManifest]
  * - `settings.json`  — [BackupSettings]
- * - `data.json`      — [BackupData] (history, matches, presets, bookmarks, patterns)
+ * - `data.json`      — [BackupData] (history, matches, presets, bookmarks, patterns, training plans)
  * - `clips/index.json` + `clips/<id>.mp4` — only when form videos are included.
  *
  * Every field has an explicit JSON name and a default, so a backup written by an older format version
@@ -62,7 +62,8 @@ data class BackupCounts(
     @SerialName("presets") val presets: Int = 0,
     @SerialName("bookmarks") val bookmarks: Int = 0,
     @SerialName("videos") val videos: Int = 0,
-    @SerialName("patterns") val patterns: Int = 0
+    @SerialName("patterns") val patterns: Int = 0,
+    @SerialName("plans") val plans: Int = 0
 )
 
 @Serializable
@@ -167,6 +168,38 @@ data class BackupPattern(
     @SerialName("createdAtMillis") val createdAtMillis: Long = 0
 )
 
+/** A training plan the player started, with its sessions. Fields as in TrainingPlans.sq. */
+@Serializable
+data class BackupPlan(
+    @SerialName("id") val id: String,
+    @SerialName("planId") val planId: String = "",
+    @SerialName("planVersion") val planVersion: Long = 1,
+    @SerialName("startedAtMillis") val startedAtMillis: Long = 0,
+    /** A [PlanStatus] name. */
+    @SerialName("status") val status: String = PlanStatus.STOPPED.name,
+    @SerialName("weekdays") val weekdays: String = "",
+    @SerialName("reminderMinute") val reminderMinute: Long? = null,
+    @SerialName("week") val week: Long = 0,
+    @SerialName("session") val session: Long = 0,
+    @SerialName("paceTenths") val paceTenths: Long = 0,
+    @SerialName("steps") val steps: String = "",
+    @SerialName("sessions") val sessions: List<BackupPlanSession> = emptyList()
+)
+
+@Serializable
+data class BackupPlanSession(
+    @SerialName("finishedAtMillis") val finishedAtMillis: Long,
+    @SerialName("week") val week: Long = 0,
+    @SerialName("session") val session: Long = 0,
+    @SerialName("completed") val completed: Boolean = false,
+    @SerialName("step") val step: Long = 0,
+    @SerialName("paceTenths") val paceTenths: Long = 0,
+    @SerialName("drillTimes") val drillTimes: String = "",
+    @SerialName("keepUp") val keepUp: Double? = null,
+    @SerialName("judgedCalls") val judgedCalls: Long = 0,
+    @SerialName("feel") val feel: String? = null
+)
+
 @Serializable
 data class BackupData(
     @SerialName("drills") val drills: List<BackupDrill> = emptyList(),
@@ -174,9 +207,11 @@ data class BackupData(
     @SerialName("presets") val presets: List<BackupPreset> = emptyList(),
     @SerialName("bookmarks") val bookmarks: List<BackupBookmark> = emptyList(),
     /** Added in auto-backup format 4 / schema 11. */
-    @SerialName("patterns") val patterns: List<BackupPattern> = emptyList()
+    @SerialName("patterns") val patterns: List<BackupPattern> = emptyList(),
+    /** Added in auto-backup format 7 / schema 13. */
+    @SerialName("plans") val plans: List<BackupPlan> = emptyList()
 ) {
-    fun counts(videos: Int) = BackupCounts(drills.size, matches.size, presets.size, bookmarks.size, videos, patterns.size)
+    fun counts(videos: Int) = BackupCounts(drills.size, matches.size, presets.size, bookmarks.size, videos, patterns.size, plans.size)
 }
 
 /**

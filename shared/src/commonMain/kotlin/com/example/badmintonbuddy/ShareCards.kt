@@ -5,7 +5,7 @@ data class ShareRow(val label: String, val value: String)
 
 /** What a result card says. The image and the text that goes with it are both made from this. */
 data class ShareCard(
-    /** "Footwork drill" or "Badminton match". */
+    /** "Footwork drill", "Footwork session" or "Badminton match". */
     val title: String,
     val date: String,
     /** The biggest line: "40 reps" or "2–1". */
@@ -25,7 +25,7 @@ data class ShareCard(
 
 const val SHARE_APP_NAME = "Badminton Buddy"
 
-/** What a shared result card says, for a drill or a match. [ShareCardImage] draws it. */
+/** What a shared result card says, for a drill, a training plan session or a match. [ShareCardImage] draws it. */
 object ShareCards {
     /** [playerName] is only given when "Include my name" is ticked. */
     fun drill(session: TrainingSessionDetail, streakDays: Int, playerName: String?, tz: UtcOffsetAt): ShareCard = ShareCard(
@@ -34,13 +34,32 @@ object ShareCards {
         headline = counted(session.totalReps, "rep"),
         subhead = counted(session.totalSets, "set"),
         rows = listOfNotNull(
-            playerName?.trim()?.takeIf { it.isNotEmpty() }?.let { ShareRow("Player", it) },
+            player(playerName),
             ShareRow("Corners", corners(session)),
             session.topSpeedMs?.let { ShareRow("Top speed", "${formatSpeed(it)} (est.)") },
             session.reactions?.medianMs?.let { ShareRow("Reaction time", "${formatReaction(it)} (est.)") },
-            streakDays.takeIf { it > 0 }?.let { ShareRow("Streak", counted(it, "day")) }
+            streak(streakDays)
         )
     )
+
+    /** One card for a whole training plan session. */
+    fun planWorkout(workout: PlanWorkout, streakDays: Int, playerName: String?, tz: UtcOffsetAt): ShareCard = ShareCard(
+        title = "Footwork session",
+        date = date(workout.played.log.finishedAtMillis, tz),
+        headline = counted(workout.reps, "rep"),
+        subhead = counted(workout.drills.size, "drill"),
+        rows = listOfNotNull(
+            player(playerName),
+            ShareRow("Session", workout.played.title),
+            ShareRow("Plan", workout.played.plan.title),
+            workout.topSpeedMs?.let { ShareRow("Top speed", "${formatSpeed(it)} (est.)") },
+            streak(streakDays)
+        )
+    )
+
+    private fun player(name: String?) = name?.trim()?.takeIf { it.isNotEmpty() }?.let { ShareRow("Player", it) }
+
+    private fun streak(days: Int) = days.takeIf { it > 0 }?.let { ShareRow("Streak", counted(it, "day")) }
 
     /** Without [includeNames] the sides are "Player 1"/"Player 2", or "Team A"/"Team B" in doubles. */
     fun match(

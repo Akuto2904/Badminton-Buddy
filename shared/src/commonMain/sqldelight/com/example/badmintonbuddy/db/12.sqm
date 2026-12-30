@@ -1,0 +1,38 @@
+-- v12 -> v13: training plans the player has started, and the sessions they did (see TrainingPlans.sq).
+CREATE TABLE PlanEnrollment (
+    id TEXT NOT NULL PRIMARY KEY,
+    planId TEXT NOT NULL,
+    planVersion INTEGER NOT NULL,
+    startedAtMillis INTEGER NOT NULL,
+    -- ACTIVE (at most one), FINISHED or STOPPED.
+    status TEXT NOT NULL,
+    -- "0,2,4": the chosen days, 0 = Monday.
+    weekdays TEXT NOT NULL,
+    -- Minutes after midnight; NULL = no reminder.
+    reminderMinute INTEGER,
+    -- Where the player is and how hard the plan is for them now (see PlanState).
+    week INTEGER NOT NULL,
+    session INTEGER NOT NULL,
+    paceTenths INTEGER NOT NULL,
+    steps TEXT NOT NULL
+);
+
+CREATE TABLE PlanSessionLog (
+    id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    enrollmentId TEXT NOT NULL,
+    finishedAtMillis INTEGER NOT NULL,
+    week INTEGER NOT NULL,
+    session INTEGER NOT NULL,
+    completed INTEGER NOT NULL,
+    -- As it was played.
+    step INTEGER NOT NULL,
+    paceTenths INTEGER NOT NULL,
+    -- "1767124800000,…": when each of its drills finished. Row ids of DrillHistory change in a restore.
+    drillTimes TEXT NOT NULL,
+    -- Speed against the player's usual speed; NULL = not measured.
+    keepUp REAL,
+    judgedCalls INTEGER NOT NULL,
+    feel TEXT
+);
+
+CREATE INDEX PlanSessionLog_enrollment ON PlanSessionLog(enrollmentId, finishedAtMillis);

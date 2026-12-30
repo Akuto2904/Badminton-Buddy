@@ -38,6 +38,9 @@ class DrillHistoryRepository private constructor(
     /** The player's own footwork patterns. */
     val patterns = DrillPatternRepository(database)
 
+    /** The training plans the player has started. */
+    val plans = TrainingPlanRepository(database)
+
     /** Saves a finished drill. Without [extras] it is stored as a summary-only (legacy-style) row. */
     suspend fun logCompletedDrill(
         goalMode: String,
@@ -100,6 +103,14 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    /** The player's usual speed to each corner when they moved, from the latest drills finished before [beforeMillis]. */
+    suspend fun usualCornerSpeeds(beforeMillis: Long): Map<CourtDirection, CornerSpeed> = withContext(Dispatchers.Default) {
+        CornerSpeed.combine(
+            queries.selectSpeedDrillsBefore(beforeMillis, PlanRules.USUAL_DRILLS.toLong()).executeAsList()
+                .map { CornerSpeed.of(SessionMetrics.decodeDirectionSpeeds(it.directionSpeeds), emptyMap()) }
+        )
+    }
+
     fun observeAllDrills(): Flow<List<DrillHistory>> =
         queries.selectAllDrills().asFlow().mapToList(Dispatchers.Default)
 
@@ -108,8 +119,15 @@ class DrillHistoryRepository private constructor(
         queries.selectDrillById(id).asFlow().mapToOneOrNull(Dispatchers.Default)
             .map { row -> row?.let(TrainingSessionDetail::from) }
 
-    fun observeTotalSessions(): Flow<Long> =
-        queries.selectTotalSessions().asFlow().mapToOne(Dispatchers.Default)
+    /** All workouts with drills; the drills of a training plan session count as one. */
+    fun observeTotalSessions(): Flow<Long> = combine(
+        queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default), plans.observePlayed()
+    ) { times, played -> PlanWorkouts.count(times, played.map { it.log }).toLong() }
+
+    /** The plan session [logId] with its drills, or null once it or its last drill is gone. */
+    fun observePlanWorkout(logId: Long): Flow<PlanWorkout?> = combine(observeAllDrills(), plans.observePlayed()) { drills, played ->
+        played.firstOrNull { it.log.id == logId }?.let { PlanWorkouts.of(it, drills.map(TrainingSessionDetail::from)) }
+    }.flowOn(Dispatchers.Default)
 
     fun observeLifetimeReps(): Flow<Long> =
         queries.selectTotalLifetimeReps()
@@ -129,13 +147,14 @@ class DrillHistoryRepository private constructor(
             matchQueries.selectMatchesUpdatedSince(fromMillis).asFlow().mapToList(Dispatchers.Default),
             queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
             matchQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default),
-            queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default)
-        ) { drills, matches, drillTimes, matchTimes, latestPace ->
+            combine(queries.selectLatestPace().asFlow().mapToOneOrNull(Dispatchers.Default), plans.observePlayed(), ::Pair)
+        ) { drills, matches, drillTimes, matchTimes, (latestPace, played) ->
             ProgressData(
                 sessions = drills.map(TrainingSessionDetail::from),
                 matches = matches.map(SavedMatch::from),
                 activityMillis = drillTimes + matchTimes.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) },
-                latestPaceSeconds = latestPace?.toFloat()
+                latestPaceSeconds = latestPace?.toFloat(),
+                planSessions = played.map { it.log }
             )
         }.flowOn(Dispatchers.Default)
     }
@@ -264,6 +283,11 @@ class DrillHistoryRepository private constructor(
         withContext(Dispatchers.Default) { queries.deleteDrillById(id) }
     }
 
+    /** All of them or, if one fails, none. */
+    suspend fun deleteDrills(ids: List<Long>) {
+        withContext(Dispatchers.Default) { database.transaction { ids.forEach(queries::deleteDrillById) } }
+    }
+
     /** Clears training history only (presets, bookmarks and matches are kept). */
     suspend fun clearHistory() {
         withContext(Dispatchers.Default) {
@@ -277,7 +301,7 @@ class DrillHistoryRepository private constructor(
     }
 
     /**
-     * Emits after every change to a backed-up table (drills, matches, presets, patterns, bookmarks), but not
+     * Emits after every change to a backed-up table (drills, matches, presets, patterns, plans, bookmarks), but not
      * for the current state on collection. Nothing is queried; only table change notifications.
      */
     fun observeBackedUpChanges(): Flow<Unit> = merge(
@@ -285,12 +309,15 @@ class DrillHistoryRepository private constructor(
         queries.selectAllDrillPresets().asFlow().drop(1),
         queries.selectAllTrainingSections().asFlow().drop(1),
         database.matchHistoryQueries.selectAllMatches().asFlow().drop(1),
-        database.drillPatternsQueries.selectAllPatterns().asFlow().drop(1)
+        database.drillPatternsQueries.selectAllPatterns().asFlow().drop(1),
+        database.trainingPlansQueries.selectAllEnrollments().asFlow().drop(1),
+        database.trainingPlansQueries.selectAllLogs().asFlow().drop(1)
     ).map { }
 
     /** Every row that goes into a backup (not the tutorial cache), read in one consistent transaction. */
     suspend fun backupSnapshot(): BackupData = withContext(Dispatchers.Default) {
         database.transactionWithResult {
+            val planSessions = database.trainingPlansQueries.selectAllLogs().executeAsList().groupBy { it.enrollmentId }
             BackupData(
                 drills = queries.selectAllDrills().executeAsList().map { it.toBackup() },
                 matches = database.matchHistoryQueries.selectAllMatches().executeAsList().map { it.toBackup() },
@@ -300,14 +327,15 @@ class DrillHistoryRepository private constructor(
                 },
                 patterns = database.drillPatternsQueries.selectAllPatterns().executeAsList().map { p ->
                     BackupPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
-                }
+                },
+                plans = database.trainingPlansQueries.selectAllEnrollments().executeAsList().map { it.toBackup(planSessions[it.id].orEmpty()) }
             )
         }
     }
 
     /**
      * Writes [plan] in ONE transaction: with [RestorePlan.wipeFirst] the current history, matches,
-     * presets, patterns and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
+     * presets, patterns, training plans and bookmarks are deleted first. [beforeCommit] runs last inside the transaction (the
      * clip store moves staged videos into place there); if it or any row fails, every change rolls
      * back and the exception is rethrown. [afterRow] is a test hook called after each inserted row.
      * With [requireEmpty] the transaction first checks that there is no user data and throws
@@ -328,6 +356,8 @@ class DrillHistoryRepository private constructor(
                 queries.deleteAllTrainingSections()
                 database.matchHistoryQueries.deleteAllMatches()
                 database.drillPatternsQueries.deleteAllPatterns()
+                database.trainingPlansQueries.deleteAllLogs()
+                database.trainingPlansQueries.deleteAllEnrollments()
             }
             var rows = 0
             // Oldest first, so autoincrement ids follow the original order.
@@ -352,13 +382,17 @@ class DrillHistoryRepository private constructor(
                 database.drillPatternsQueries.insertPattern(p.id, p.name, p.description, p.steps, p.version, p.createdAtMillis)
                 afterRow(++rows)
             }
+            plan.plans.asReversed().forEach { p ->
+                database.trainingPlansQueries.insertBackup(p)
+                afterRow(++rows)
+            }
             beforeCommit()
         }
     }
 
     /**
-     * Erases everything stored in the database (training and match history, presets, patterns, bookmarks,
-     * tutorial cache); used by "Reset all app data".
+     * Erases everything stored in the database (training and match history, presets, patterns, training
+     * plans, bookmarks, tutorial cache); used by "Reset all app data".
      */
     suspend fun deleteAllData() {
         withContext(Dispatchers.Default) {
@@ -369,6 +403,8 @@ class DrillHistoryRepository private constructor(
                 queries.deleteAllTutorialCache()
                 database.matchHistoryQueries.deleteAllMatches()
                 database.drillPatternsQueries.deleteAllPatterns()
+                database.trainingPlansQueries.deleteAllLogs()
+                database.trainingPlansQueries.deleteAllEnrollments()
             }
         }
     }
@@ -381,7 +417,9 @@ data class ProgressData(
     /** Every drill and match time (all history), for streaks. */
     val activityMillis: List<Long>,
     /** Pace of the most recent drill; null with no history. */
-    val latestPaceSeconds: Float?
+    val latestPaceSeconds: Float?,
+    /** Their drills count as one workout each. */
+    val planSessions: List<PlanSessionLog> = emptyList()
 )
 
 /** YouTube results saved for one category, and when they were fetched. */

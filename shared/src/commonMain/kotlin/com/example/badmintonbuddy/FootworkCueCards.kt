@@ -122,7 +122,7 @@ private fun SmartDetail(config: DrillConfig) = MutedText(
     if (config.selectedDirections.size < 3) {
         "Choose at least 3 corners, or there is nothing to favour."
     } else {
-        "Goes by your average speed to each corner: in this drill once each has been called " +
+        "Goes by your average speed to each corner against the one opposite: in this drill once each has been called " +
             "${SmartWeights.MIN_CUES} times, and in your last ${SmartWeights.SESSIONS} drills until then. " +
             "A call you don't move for counts as slow. $PHONE_PLACEMENT_TIP"
     },

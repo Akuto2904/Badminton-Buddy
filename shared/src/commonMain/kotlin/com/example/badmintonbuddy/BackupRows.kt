@@ -4,7 +4,10 @@ import com.example.badmintonbuddy.db.DrillHistory
 import com.example.badmintonbuddy.db.DrillHistoryQueries
 import com.example.badmintonbuddy.db.MatchHistoryQueries
 import com.example.badmintonbuddy.db.MatchRecord
+import com.example.badmintonbuddy.db.PlanEnrollment as PlanEnrollmentRow
+import com.example.badmintonbuddy.db.PlanSessionLog as PlanSessionLogRow
 import com.example.badmintonbuddy.db.SavedDrillPreset
+import com.example.badmintonbuddy.db.TrainingPlansQueries
 
 // Database rows to backup rows and back. After adding a column to one of these tables, add it to the
 // Backup… class (BackupModels.kt) and to both functions for that table here, or a restore loses it.
@@ -142,4 +145,65 @@ internal fun DrillHistoryQueries.insertBackup(p: BackupPreset) {
         movementVarianceEnabled = p.movementVarianceEnabled.toDbLong(),
         movementVarianceSeconds = p.movementVarianceSeconds
     )
+}
+
+/** A started training plan with its [sessions], ready for a backup. */
+internal fun PlanEnrollmentRow.toBackup(sessions: List<PlanSessionLogRow>) = BackupPlan(
+    id = id,
+    planId = planId,
+    planVersion = planVersion,
+    startedAtMillis = startedAtMillis,
+    status = status,
+    weekdays = weekdays,
+    reminderMinute = reminderMinute,
+    week = week,
+    session = session,
+    paceTenths = paceTenths,
+    steps = steps,
+    sessions = sessions.map {
+        BackupPlanSession(
+            finishedAtMillis = it.finishedAtMillis,
+            week = it.week,
+            session = it.session,
+            completed = it.completed != 0L,
+            step = it.step,
+            paceTenths = it.paceTenths,
+            drillTimes = it.drillTimes,
+            keepUp = it.keepUp,
+            judgedCalls = it.judgedCalls,
+            feel = it.feel
+        )
+    }
+)
+
+/** Writes a training plan and its sessions from a backup as new rows. */
+internal fun TrainingPlansQueries.insertBackup(p: BackupPlan) {
+    insertEnrollment(
+        id = p.id,
+        planId = p.planId,
+        planVersion = p.planVersion,
+        startedAtMillis = p.startedAtMillis,
+        status = p.status,
+        weekdays = p.weekdays,
+        reminderMinute = p.reminderMinute,
+        week = p.week,
+        session = p.session,
+        paceTenths = p.paceTenths,
+        steps = p.steps
+    )
+    p.sessions.forEach {
+        insertSessionLog(
+            enrollmentId = p.id,
+            finishedAtMillis = it.finishedAtMillis,
+            week = it.week,
+            session = it.session,
+            completed = it.completed.toDbLong(),
+            step = it.step,
+            paceTenths = it.paceTenths,
+            drillTimes = it.drillTimes,
+            keepUp = it.keepUp,
+            judgedCalls = it.judgedCalls,
+            feel = it.feel
+        )
+    }
 }

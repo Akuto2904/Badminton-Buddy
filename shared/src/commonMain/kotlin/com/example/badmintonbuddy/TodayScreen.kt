@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material3.Card
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.badmintonbuddy.db.DrillHistory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** The Today tab: today's session as the one main button, a match to finish if there is one, and this week. */
@@ -40,18 +42,28 @@ fun TodayScreen(
     /** Starts a focus drill on the corner at the given pace (seconds per move). */
     onTrainCorner: (CourtDirection, Float) -> Unit,
     onOpenScoreboard: () -> Unit,
-    onOpenProgress: () -> Unit
+    onOpenProgress: () -> Unit,
+    /** Opens the plan's next session at its warm-up. */
+    onStartPlanSession: (PlanEnrollment) -> Unit,
+    onOpenPlan: () -> Unit
 ) {
     val playerName by SettingsRepository.playerName.collectAsState()
     // Null until loaded, so the main button can't change under the player's finger.
     val history by rememberStored<List<DrillHistory>?>(null, whenClosed = emptyList()) { observeAllDrills() }
     val matches by rememberStored<List<SavedMatch>?>(null, whenClosed = emptyList()) { this.matches.observeAll() }
+    // The active plan, or an empty list without one. Null until loaded.
+    val plan by rememberStored<List<ActivePlan>?>(null, whenClosed = emptyList()) { plans.observeActivePlan().map(::listOfNotNull) }
+    val played by rememberStored<List<PlayedPlanSession>?>(null, whenClosed = emptyList()) { plans.observePlayed() }
     val goalDays by SettingsRepository.weeklyGoalDays.collectAsState()
     // Worked out when the history changes, not on every redraw. Null until then.
-    val figures by produceRetained<TodayFigures?>(null, history, matches, goalDays) {
+    val figures by produceRetained<TodayFigures?>(null, history, matches, plan, played, goalDays) {
         val drills = history ?: return@produceRetained
-        val played = matches ?: return@produceRetained
-        value = withContext(Dispatchers.Default) { TodayFigures.of(drills.map(TrainingSessionDetail::from), played, goalDays) }
+        val scored = matches ?: return@produceRetained
+        val planSessions = played ?: return@produceRetained
+        val active = plan ?: return@produceRetained
+        value = withContext(Dispatchers.Default) {
+            TodayFigures.of(drills.map(TrainingSessionDetail::from), scored, active.firstOrNull(), planSessions.map { it.log }, goalDays)
+        }
     }
     val scoreboard = scorekeepingViewModel()
     val unfinished = remember(scoreboard.score, scoreboard.names, matches) {
@@ -75,11 +87,14 @@ fun TodayScreen(
         item {
             TodayCards(
                 session = figures?.session,
+                today = figures?.today ?: 0L,
                 isNew = figures?.week?.hasHistory == false,
                 unfinished = unfinished,
                 onQuickStartDrill = onQuickStartDrill,
                 onTrainCorner = onTrainCorner,
                 onOpenScoreboard = onOpenScoreboard,
+                onStartPlanSession = onStartPlanSession,
+                onOpenPlan = onOpenPlan,
                 onContinueMatch = { match ->
                     match.saved?.let { scoreboard.loadMatch(it, addSet = false) }
                     onOpenScoreboard()
@@ -91,14 +106,18 @@ fun TodayScreen(
 }
 
 /** What Today works out from the history. */
-private class TodayFigures(val week: WeekGlance, val session: TodaysSession) {
+private class TodayFigures(val week: WeekGlance, val session: TodaysSession, val today: Long) {
     companion object {
-        fun of(sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, goalDays: Int): TodayFigures {
+        fun of(
+            sessions: List<TrainingSessionDetail>, matches: List<SavedMatch>, plan: ActivePlan?, played: List<PlanSessionLog>, goalDays: Int
+        ): TodayFigures {
             val now = currentTimeMillis()
             val tz = UtcOffsetAt.device
+            val today = LocalDays.epochDay(now, tz)
             return TodayFigures(
-                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays),
-                session = TodaysSession.of(sessions, matches, LocalDays.epochDay(now, tz), tz)
+                week = ProgressStats.weekGlance(sessions, matches, now, tz, goalDays, played),
+                session = TodaysSession.of(sessions, matches, today, tz, plan),
+                today = today
             )
         }
     }
@@ -112,11 +131,14 @@ private class TodayFigures(val week: WeekGlance, val session: TodaysSession) {
 @Composable
 private fun TodayCards(
     session: TodaysSession?,
+    today: Long,
     isNew: Boolean,
     unfinished: UnfinishedMatch?,
     onQuickStartDrill: () -> Unit,
     onTrainCorner: (CourtDirection, Float) -> Unit,
     onOpenScoreboard: () -> Unit,
+    onStartPlanSession: (PlanEnrollment) -> Unit,
+    onOpenPlan: () -> Unit,
     onContinueMatch: (UnfinishedMatch) -> Unit
 ) {
     val quickStart = "${QUICK_START_DRILL.targetReps} reps • All ${QUICK_START_DRILL.selectedDirections.size} corners • " +
@@ -129,9 +151,9 @@ private fun TodayCards(
                 overline = if (isNew) "YOUR FIRST DRILL" else null,
                 onClick = onQuickStartDrill
             )
-            is TodaysSession.SlowestCorner -> MainCard(
+            is TodaysSession.WeakestCorner -> MainCard(
                 title = "Train ${cornerNaming().name(session.corner)}",
-                detail = "Your slowest corner, ${formatSpeed(session.averageMs)} on average\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
+                detail = "${ProgressText.percent(session.gap)} slower than your ${cornerNaming().name(session.corner.opposite)}\n${QUICK_START_DRILL.targetReps} reps with extra calls there",
                 icon = Icons.Default.PlayArrow,
                 overline = TODAYS_SESSION
             ) { onTrainCorner(session.corner, session.paceSeconds) }
@@ -142,11 +164,31 @@ private fun TodayCards(
                 overline = TODAYS_SESSION,
                 onClick = onOpenScoreboard
             )
+            is TodaysSession.Plan -> session.enrollment.let { plan ->
+                val seconds = plan.plan.sessionSeconds(session.session, plan.nextStep, plan.state.paceTenths)
+                MainCard(
+                    title = session.session.title,
+                    detail = "${planPlaceText(plan.state, plan.days)}\n${sessionLengthText(seconds)}",
+                    icon = Icons.Default.PlayArrow,
+                    overline = if (session.day == null || session.day == today) TODAYS_SESSION
+                    else "NEXT SESSION • ${sessionDayText(session.day, today).uppercase()}",
+                    action = "Start"
+                ) { onStartPlanSession(plan) }
+            }
         }
         val rows = listOfNotNull<@Composable () -> Unit>(
             unfinished?.let { match ->
                 {
                     LinkRow("Continue match", Icons.Default.Scoreboard, detail = "${match.players}\n${match.score}") { onContinueMatch(match) }
+                }
+            },
+            when (session) {
+                null -> null
+                is TodaysSession.Plan -> {
+                    { LinkRow("Your training plan", Icons.AutoMirrored.Filled.EventNote, detail = planProgressText(session.enrollment), onClick = onOpenPlan) }
+                }
+                else -> {
+                    { LinkRow("Follow a training plan", Icons.AutoMirrored.Filled.EventNote, detail = "4 weeks that adapt to how you do", onClick = onOpenPlan) }
                 }
             },
             if (session == null || session == TodaysSession.QuickStart) null else {
@@ -160,9 +202,16 @@ private fun TodayCards(
 private const val QUICK_START = "Quick start drill"
 private const val TODAYS_SESSION = "TODAY'S SESSION"
 
-/** The strongest thing on Today: one tap and it starts. */
+/** The strongest thing on Today: one tap and it starts. [action] says so under the icon. */
 @Composable
-private fun MainCard(title: String, detail: String, icon: ImageVector, overline: String? = null, onClick: (() -> Unit)?) {
+private fun MainCard(
+    title: String,
+    detail: String,
+    icon: ImageVector,
+    overline: String? = null,
+    action: String? = null,
+    onClick: (() -> Unit)?
+) {
     val colors = MaterialTheme.colorScheme
     Card(
         onClick = { onClick?.invoke() },
@@ -179,8 +228,11 @@ private fun MainCard(title: String, detail: String, icon: ImageVector, overline:
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(shape = CircleShape, color = colors.onPrimary, contentColor = colors.primary) {
-                Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(32.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Surface(shape = CircleShape, color = colors.onPrimary, contentColor = colors.primary) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.padding(10.dp).size(32.dp))
+                }
+                action?.let { Text(it, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
             }
             Column(Modifier.weight(1f)) {
                 overline?.let { SectionLabel(it, color = colors.onPrimary) }
@@ -205,7 +257,7 @@ private fun WeekCard(week: WeekGlance?, onOpen: () -> Unit) {
             fun figure(count: Int?) = count?.toString() ?: "–"
             StatRow(
                 listOf(
-                    figure(week?.drills) to if (week?.drills == 1) "Drill" else "Drills",
+                    figure(week?.sessions) to if (week?.sessions == 1) "Session" else "Sessions",
                     figure(week?.reps) to if (week?.reps == 1) "Rep" else "Reps",
                     figure(week?.matches) to if (week?.matches == 1) "Match" else "Matches",
                     figure(week?.streakDays) to "Day streak"

@@ -21,7 +21,9 @@ internal fun TabScreen(
             },
             onTrainCorner = navigation.trainCorner(footwork),
             onOpenScoreboard = { navigation.goTo(AppTab.MATCH) },
-            onOpenProgress = { navigation.open(PROGRESS_DESTINATION) }
+            onOpenProgress = { navigation.open(PROGRESS_DESTINATION) },
+            onStartPlanSession = navigation::startPlanSession,
+            onOpenPlan = { navigation.open(TRAINING_PLAN_DESTINATION) }
         )
         AppTab.TRAIN -> FootworkScreen(footwork, onOpen = navigation::open)
         AppTab.MATCH -> ScorekeepingScreen(
@@ -57,6 +59,14 @@ internal fun SubScreen(
             }
         )
         WARM_UP_DESTINATION -> WarmUpScreen(onBack = close)
+        TRAINING_PLAN_DESTINATION -> TrainingPlanScreen(
+            onBack = close,
+            onStartSession = navigation::startPlanSession,
+            onSetUp = { navigation.open(planSetUpDestination(it)) },
+            onChangeSchedule = { navigation.open(PLAN_SCHEDULE_DESTINATION) },
+            onOpenDrill = { navigation.open(trainingSessionDestination(it)) }
+        )
+        PLAN_SCHEDULE_DESTINATION -> PlanScheduleScreen(onBack = close)
         PRACTICE_CLIPS_DESTINATION -> PracticeClipsScreen(onBack = close, onOpenClip = { navigation.open(practiceClipDestination(it)) })
         MATCH_HISTORY_DESTINATION -> MatchHistoryScreen(onBack = close, onOpenMatch = { navigation.open(matchDestination(it)) })
         RULES_DESTINATION -> RulesScreen(onBack = close)
@@ -64,7 +74,8 @@ internal fun SubScreen(
         PROGRESS_DESTINATION -> ProgressScreen(onBack = close, onTrainCorner = navigation.trainCorner(footwork))
         TRAINING_HISTORY_DESTINATION -> TrainingHistoryScreen(
             onBack = close,
-            onOpenSession = { navigation.open(trainingSessionDestination(it)) }
+            onOpenDrill = { navigation.open(trainingSessionDestination(it)) },
+            onOpenPlanSession = { navigation.open(planWorkoutDestination(it)) }
         )
         SAVED_ITEMS_DESTINATION -> SavedItemsScreen(
             onBack = close,
@@ -89,11 +100,21 @@ private fun OneThingScreen(
     val technique = TechniqueDestination.from(destination)
     val matchId = destination.idAfter(MATCH_DESTINATION_PREFIX)
     val sessionId = destination.idAfter(TRAINING_SESSION_DESTINATION_PREFIX)
+    val planWorkoutId = destination.idAfter(PLAN_WORKOUT_DESTINATION_PREFIX)
     when {
         technique != null -> TechniqueVideoScreen(technique.category, youtubeApiKey, onBack = close, initialVideoId = technique.videoId)
         destination in equipmentSections -> EquipmentGuideScreen(section = destination, onBack = close)
         matchId != null -> MatchDetailScreen(matchId, onBack = close, onOpenScoreboard = { navigation.goTo(AppTab.MATCH) })
         sessionId != null -> TrainingSessionDetailScreen(sessionId, onBack = close)
+        planWorkoutId != null -> PlanWorkoutScreen(
+            planWorkoutId, onBack = close, onOpenDrill = { navigation.open(trainingSessionDestination(it)) }
+        )
+        destination.startsWith(PLAN_SET_UP_PREFIX) -> PlanSetUpScreen(
+            planId = destination.removePrefix(PLAN_SET_UP_PREFIX),
+            onBack = close,
+            // Today shows the first session, ready to start.
+            onStarted = { navigation.goTo(AppTab.TODAY) }
+        )
         destination.startsWith(PRACTICE_CLIP_DESTINATION_PREFIX) ->
             PracticeClipDetailScreen(clipId = destination.removePrefix(PRACTICE_CLIP_DESTINATION_PREFIX), onBack = close)
         destination.startsWith(SHARE_DRILL_PREFIX) -> ShareDrillScreen(code = destination.removePrefix(SHARE_DRILL_PREFIX), onBack = close)
@@ -111,6 +132,12 @@ private fun OneThingScreen(
 }
 
 private fun String.idAfter(prefix: String): Long? = if (startsWith(prefix)) removePrefix(prefix).toLongOrNull() else null
+
+/** Opens the plan's next session at its warm-up. It has the whole Train tab until its summary is closed. */
+private fun NavigationState.startPlanSession(plan: PlanEnrollment) {
+    TrainingPlanSession.runner.open(plan)
+    goTo(AppTab.TRAIN)
+}
 
 /** Starts a focus drill on a corner at the given pace (seconds per move), and shows it. */
 private fun NavigationState.trainCorner(footwork: FootworkViewModel): (CourtDirection, Float) -> Unit = { corner, pace ->

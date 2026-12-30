@@ -66,7 +66,6 @@ class ReactionTimeHostTest {
 
         BadmintonDatabase.Schema.migrate(driver, 11, 12)
 
-        assertEquals(12, BadmintonDatabase.Schema.version)
         val old = repository.observeAllDrills().first().single()
         assertEquals(20, old.totalReps)
         assertNull(old.reactionValid)

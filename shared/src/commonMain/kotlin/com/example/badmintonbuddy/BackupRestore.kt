@@ -3,7 +3,7 @@ package com.example.badmintonbuddy
 enum class RestoreMode { MERGE, REPLACE }
 
 /**
- * Exactly what a restore writes. With [wipeFirst] every history/match/preset/pattern/bookmark row is deleted
+ * Exactly what a restore writes. With [wipeFirst] every history/match/preset/pattern/plan/bookmark row is deleted
  * (inside the same transaction) before the rows below are inserted; [clips] are the backup clip ids
  * to move into the clip store. [settings] is null when settings are left alone.
  */
@@ -15,9 +15,10 @@ data class RestorePlan(
     val bookmarks: List<BackupBookmark>,
     val clips: List<BackupClip>,
     val settings: BackupSettings?,
-    val patterns: List<BackupPattern> = emptyList()
+    val patterns: List<BackupPattern> = emptyList(),
+    val plans: List<BackupPlan> = emptyList()
 ) {
-    val rowCount get() = drills.size + matches.size + presets.size + bookmarks.size + patterns.size
+    val rowCount get() = drills.size + matches.size + presets.size + bookmarks.size + patterns.size + plans.size
 }
 
 /**
@@ -27,6 +28,7 @@ data class RestorePlan(
  * - presets: same name and same drill settings = already here; same name but different settings is
  *   kept under a new name, e.g. "Speed drill (2)";
  * - patterns: like presets (same name and steps = already here); rows this app can't play are left out;
+ * - training plans: by ID; the plan that is active on the phone stays the active one;
  * - bookmarks: by section ID; clips: by clip ID.
  * Settings change only when [restoreSettings] is true. Replace restores everything in the backup.
  */
@@ -46,7 +48,8 @@ object BackupMerge {
             bookmarks = backup.data.bookmarks.distinctBy { it.sectionId },
             clips = backup.clips,
             settings = backup.settings,
-            patterns = newPatterns(emptyList(), backup.data.patterns)
+            patterns = newPatterns(emptyList(), backup.data.patterns),
+            plans = newPlans(emptyList(), backup.data.plans)
         )
         RestoreMode.MERGE -> {
             val drillKeys = current.drills.mapTo(HashSet(), ::drillKey)
@@ -60,7 +63,8 @@ object BackupMerge {
                 bookmarks = backup.data.bookmarks.filter { bookmarkIds.add(it.sectionId) },
                 clips = backup.clips.filter { it.id !in currentClipIds },
                 settings = if (restoreSettings) backup.settings else null,
-                patterns = newPatterns(current.patterns, backup.data.patterns)
+                patterns = newPatterns(current.patterns, backup.data.patterns),
+                plans = newPlans(current.plans, backup.data.plans)
             )
         }
     }
@@ -69,6 +73,17 @@ object BackupMerge {
 
     internal fun matchKey(m: BackupMatch) =
         listOf(m.createdAtMillis.toString()) + listOf(m.nameA1, m.nameA2, m.nameB1, m.nameB2).map { it.trim().lowercase() }
+
+    /** Training plans to add on top of [existing]. Only one plan can be active, so any other is added as stopped. */
+    internal fun newPlans(existing: List<BackupPlan>, incoming: List<BackupPlan>): List<BackupPlan> {
+        val ids = existing.mapTo(HashSet()) { it.id }
+        val active = PlanStatus.ACTIVE.name
+        var hasActive = existing.any { it.status == active }
+        return incoming.filter { ids.add(it.id) }.map { plan ->
+            if (plan.status == active && hasActive) plan.copy(status = PlanStatus.STOPPED.name)
+            else plan.also { if (it.status == active) hasActive = true }
+        }
+    }
 
     /** Patterns to add on top of [existing], with clashing names and ids changed. Nothing here is overwritten. */
     internal fun newPatterns(existing: List<BackupPattern>, incoming: List<BackupPattern>): List<BackupPattern> {

@@ -78,7 +78,22 @@ fun FootworkScreen(
     }
 
     val finished = session.finished
+    val planSession = TrainingPlanSession.runner
+    val planRun = planSession.run
     when {
+        planRun != null && !session.isDrillActive -> PlanSessionScreen(planRun, planSession)
+        planRun != null -> {
+            ActiveDrillFullScreen(
+                session = session,
+                config = config,
+                cueNotice = cueNotice,
+                onTogglePause = viewModel::togglePause,
+                onEnd = planSession::askToEnd,
+                onSkipRest = viewModel::skipRest,
+                drillName = session.block?.let { planRun.played.nextSession?.blocks?.getOrNull(it.number - 1)?.title }
+            )
+            if (planRun.askingToEnd) EndPlanSessionDialog(planSession::answerEnd)
+        }
         session.isDrillActive -> ActiveDrillFullScreen(
             session = session,
             config = config,

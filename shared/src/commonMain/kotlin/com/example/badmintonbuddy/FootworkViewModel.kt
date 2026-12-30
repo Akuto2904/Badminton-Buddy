@@ -46,7 +46,10 @@ data class DrillConfig(
      * Sequence to play instead of random corners. While set, [selectedDirections], [focusDirection] and
      * the fake cue settings are ignored (but kept, for when the pattern is cleared). Not stored in presets.
      */
-    val pattern: DrillPattern? = null
+    val pattern: DrillPattern? = null,
+
+    /** Rest between sets. Only training plans change it. Not stored in presets. */
+    val restSeconds: Int = DrillRules.REST_SECONDS
 ) {
     /** The corners this drill really uses. */
     val activeDirections: Set<CourtDirection> get() = pattern?.corners ?: selectedDirections
@@ -67,6 +70,9 @@ val QUICK_START_DRILL = DrillConfig(
     selectedDirections = CourtDirection.ALL
 )
 
+/** Which drill of a training plan session is running, or comes after this rest: drill [number] of [count]. */
+data class BlockPosition(val number: Int, val count: Int)
+
 /** What the running drill is doing, or the result of the one that just ended. */
 data class DrillSessionState(
     val isDrillActive: Boolean = false,
@@ -84,6 +90,8 @@ data class DrillSessionState(
     val currentSet: Int = 1,
     val currentSetReps: Int = 0,
     val totalCompletedReps: Int = 0,
+    /** Null for a drill of its own. */
+    val block: BlockPosition? = null,
     val timeRemainingSeconds: Int = 120,
     val restTimeRemaining: Int = 15,
     /** True while the optional accelerometer is feeding this session. */
@@ -97,6 +105,9 @@ data class DrillSessionState(
 ) {
     /** The player is being called: not resting, paused or counting down. Only then does movement count. */
     val isCalling: Boolean get() = isDrillActive && !isResting && !isPaused && countdownSeconds == null
+
+    /** Resting before the next drill of a training plan session, rather than before another set. */
+    val isBlockRest: Boolean get() = isResting && currentSet == 0
 }
 
 /** The setup and the running drill together, as the Footwork screens draw them. */

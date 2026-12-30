@@ -118,10 +118,10 @@ class ProgressStatsTest {
         val sunday = s(at(2026, 11, 29, 23, 59), average = 2.0f)
         val monday = s(at(2026, 11, 30, 0, 1), average = 3.0f)
         val report = ProgressStats.report(listOf(sunday, monday), emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "Me")
-        assertEquals(4, report.speed.size)
-        assertEquals(listOf("9 Nov", "16 Nov", "23 Nov", "30 Nov"), report.speed.map { it.label })
-        assertEquals(2.0f, report.speed[2].averageMs)
-        assertEquals(3.0f, report.speed[3].averageMs)
+        assertEquals(4, report.speed.single().weeks.size)
+        assertEquals(listOf("9 Nov", "16 Nov", "23 Nov", "30 Nov"), report.speed.single().weeks.map { it.label })
+        assertEquals(2.0f, report.speed.single().weeks[2].averageMs)
+        assertEquals(3.0f, report.speed.single().weeks[3].averageMs)
     }
 
     @Test
@@ -137,10 +137,10 @@ class ProgressStatsTest {
         val report = ProgressStats.report(
             listOf(s(earlyMonday, 2.0f), s(lateSunday, 3.0f)), emptyList(), ProgressRange.LAST_4_WEEKS, now, uk, "Me"
         )
-        val week19 = report.speed.single { it.label == "19 Oct" }
+        val week19 = report.speed.single().weeks.single { it.label == "19 Oct" }
         assertEquals(2, week19.sessions)
         assertEquals(2.5f, week19.averageMs)
-        assertNull(report.speed.single { it.label == "12 Oct" }.averageMs)
+        assertNull(report.speed.single().weeks.single { it.label == "12 Oct" }.averageMs)
     }
 
     @Test
@@ -153,8 +153,8 @@ class ProgressStatsTest {
         val report = ProgressStats.report(
             listOf(s(monday, 3.0f), s(sundayBeforeChange, 2.0f)), emptyList(), ProgressRange.LAST_4_WEEKS, now, uk, "Me"
         )
-        assertEquals(3.0f, report.speed.single { it.label == "30 Mar" }.averageMs)
-        assertEquals(2.0f, report.speed.single { it.label == "23 Mar" }.averageMs)
+        assertEquals(3.0f, report.speed.single().weeks.single { it.label == "30 Mar" }.averageMs)
+        assertEquals(2.0f, report.speed.single().weeks.single { it.label == "23 Mar" }.averageMs)
         assertEquals(ProgressFixtures.epochDay(2026, 3, 30), LocalDays.epochDay(LocalDays.startOfDayUtc(ProgressFixtures.epochDay(2026, 3, 30), uk), uk))
     }
 
@@ -184,7 +184,7 @@ class ProgressStatsTest {
             s(at(2026, 11, 30, 13), average = 5.0f, sensor = null), // legacy summary-only row
             s(at(2026, 11, 16, 9), average = 2.0f)
         )
-        val speed = ProgressStats.report(sessions, emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "").speed
+        val speed = ProgressStats.report(sessions, emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "").speed.single().weeks
         assertEquals(listOf(null, 2.0f, null, 2.4f), speed.map { it.averageMs })
         assertEquals(1, speed[3].sessions)
         assertEquals(3.4f, speed[3].topMs)
@@ -198,7 +198,7 @@ class ProgressStatsTest {
             s(at(2026, 11, 30, 9), average = 2.0f, top = 3.0f),
             s(at(2026, 11, 30, 10), average = 3.0f, top = 4.5f)
         )
-        val week = ProgressStats.report(sessions, emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "").speed.last()
+        val week = ProgressStats.report(sessions, emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "").speed.single().weeks.last()
         assertEquals(2.5f, week.averageMs)
         assertEquals(4.5f, week.topMs)
     }
@@ -227,26 +227,39 @@ class ProgressStatsTest {
         )
 
     @Test
-    fun weakestCornerNeedsFiveMovesOverThreeSessionsForEveryComparedCorner() {
-        val fl = CourtDirection.FRONT_LEFT
-        val br = CourtDirection.BACK_RIGHT
+    fun aCornerAndTheOneOppositeNeedFiveMovesOverThreeSessions() {
+        val (bl, br) = CourtDirection.BACK_LEFT to CourtDirection.BACK_RIGHT
         // Two sessions only: not enough even with plenty of moves.
-        val two = List(2) { cornerSession(fl to (5 to 2.5f), br to (5 to 1.5f)) }
+        val two = List(2) { cornerSession(bl to (5 to 2.5f), br to (5 to 1.5f)) }
         assertEquals(CornerVerdict.NOT_ENOUGH_DATA, ProgressStats.cornerComparison(two).verdict)
         // Three sessions but Back-Right only has 4 moves.
-        val fewMoves = List(3) { cornerSession(fl to (3 to 2.5f)) } + listOf(cornerSession(br to (4 to 1.5f)))
+        val fewMoves = List(3) { cornerSession(bl to (3 to 2.5f)) } + listOf(cornerSession(br to (4 to 1.5f)))
         val fewResult = ProgressStats.cornerComparison(fewMoves)
         assertEquals(CornerVerdict.NOT_ENOUGH_DATA, fewResult.verdict)
         assertNull(fewResult.weakest)
         // Both corners qualify.
-        val enough = List(3) { cornerSession(fl to (2 to 2.5f), br to (2 to 1.5f)) }
+        val enough = List(3) { cornerSession(bl to (2 to 2.5f), br to (2 to 1.5f)) }
         val result = ProgressStats.cornerComparison(enough)
         assertEquals(CornerVerdict.WEAKEST, result.verdict)
         assertEquals(br, result.weakest)
+        assertEquals(0.4f, result.gap, 0.001f)
         assertEquals(6, result.corners.size)
         assertEquals(1.5f, result.corners.single { it.direction == br }.averageMs)
         assertEquals(6, result.corners.single { it.direction == br }.moves)
         assertNull(result.corners.single { it.direction == CourtDirection.MIDDLE_LEFT }.averageMs)
+        // A corner that is hardly trained doesn't hold up the others.
+        assertEquals(br, ProgressStats.cornerComparison(enough + cornerSession(CourtDirection.FRONT_LEFT to (1 to 0.5f))).weakest)
+    }
+
+    @Test
+    fun aShortMoveToTheMiddleIsNotAWeakCorner() {
+        // The middle corners are the slowest of all, but as quick as each other. Back-Left lags behind Back-Right.
+        val speeds = listOf(2.4f, 2.4f, 1.4f, 1.4f, 2.3f, 2.9f)
+        val result = ProgressStats.cornerComparison(
+            List(3) { cornerSession(*CourtDirection.entries.zip(speeds) { corner, speed -> corner to (3 to speed) }.toTypedArray()) }
+        )
+        assertEquals(CourtDirection.BACK_LEFT, result.weakest)
+        assertEquals("Your weakest corner is Back-Left: 21% slower than Back-Right.", ProgressText.cornerHint(result))
     }
 
     @Test
@@ -263,15 +276,42 @@ class ProgressStatsTest {
     }
 
     @Test
-    fun tiedSlowestCornersAndAllEqualCornersHaveNoSingleWeakest() {
-        val (fl, fr, bl) = Triple(CourtDirection.FRONT_LEFT, CourtDirection.FRONT_RIGHT, CourtDirection.BACK_LEFT)
-        val tied = ProgressStats.cornerComparison(List(3) { cornerSession(fl to (2 to 2.0f), fr to (2 to 2.0f), bl to (2 to 2.6f)) })
+    fun equalGapsAreTiedAndSmallOnesDontCount() {
+        val (fl, fr) = CourtDirection.FRONT_LEFT to CourtDirection.FRONT_RIGHT
+        val (bl, br) = CourtDirection.BACK_LEFT to CourtDirection.BACK_RIGHT
+        fun compare(vararg speeds: Pair<CourtDirection, Float>) =
+            ProgressStats.cornerComparison(List(3) { cornerSession(*speeds.map { (corner, speed) -> corner to (2 to speed) }.toTypedArray()) })
+        val tied = compare(fl to 2.0f, fr to 2.5f, bl to 3.0f, br to 2.4f)
         assertEquals(CornerVerdict.TIED, tied.verdict)
         assertNull(tied.weakest)
-        assertEquals(listOf(fl, fr), tied.tiedSlowest)
-        val equal = ProgressStats.cornerComparison(List(3) { cornerSession(fl to (2 to 2.0f), fr to (2 to 2.0f)) })
-        assertEquals(CornerVerdict.ALL_EQUAL, equal.verdict)
-        assertNull(equal.weakest)
+        assertEquals(listOf(fl, br), tied.tiedSlowest)
+        assertEquals(CornerVerdict.ALL_EQUAL, compare(fl to 2.0f, fr to 2.0f).verdict)
+        val close = compare(fl to 2.4f, fr to 2.5f, bl to 3.0f, br to 3.0f)
+        assertEquals(CornerVerdict.ALL_EQUAL, close.verdict, "4% is within what the phone can measure")
+        assertNull(close.weakest)
+    }
+
+    @Test
+    fun eachMixOfCornersHasASpeedTrendOfItsOwn() {
+        val now = at(2026, 11, 30, 18)
+        val front = CourtDirection.FRONT_ONLY.toList()
+        val sessions = listOf(
+            s(at(2026, 11, 10), 3f), s(at(2026, 11, 18), 3f), s(at(2026, 11, 30), 3f),
+            s(at(2026, 11, 30), 1.5f).copy(directions = front), s(at(2026, 11, 24), 1.5f).copy(directions = front),
+            s(at(2026, 11, 30), 9f).copy(directions = emptyList())
+        )
+        val trends = ProgressStats.report(sessions, emptyList(), ProgressRange.LAST_4_WEEKS, now, utc, "").speed
+        assertEquals(listOf(CourtDirection.ALL, front.toSet()), trends.map { it.corners }, "the one with the most weeks first")
+        assertEquals(listOf(3f, 3f, null, 3f), trends[0].weeks.map { it.averageMs })
+        assertEquals(listOf(null, null, 1.5f, 1.5f), trends[1].weeks.map { it.averageMs })
+    }
+
+    @Test
+    fun aMixOfCornersHasAShortName() {
+        assertEquals("All corners", cornerSetText(CourtDirection.ALL))
+        assertEquals("Front", cornerSetText(CourtDirection.FRONT_ONLY))
+        assertEquals("Middle and back", cornerSetText(CourtDirection.BACK_ONLY + CourtDirection.MIDDLE_ONLY))
+        assertEquals("Front-Left, Back-Right", cornerSetText(setOf(CourtDirection.BACK_RIGHT, CourtDirection.FRONT_LEFT)))
     }
 
     // ---------- consistency ----------
@@ -305,10 +345,10 @@ class ProgressStatsTest {
         val matches = listOf(ProgressFixtures.match(at(2026, 12, 2), "Me", "Lin"), ProgressFixtures.match(at(2026, 11, 28), "Me", "Lin"))
         val glance = ProgressStats.weekGlance(sessions, matches, now, utc)
         val progress = ProgressStats.report(sessions, matches, ProgressRange.LAST_4_WEEKS, now, utc, "Me").consistency
-        assertEquals(progress.drillsThisWeek, glance.drills)
+        assertEquals(progress.sessionsThisWeek, glance.sessions)
         assertEquals(progress.matchesThisWeek, glance.matches)
         assertEquals(progress.currentStreakDays, glance.streakDays)
-        assertEquals(2, glance.drills)
+        assertEquals(2, glance.sessions)
         assertEquals(40, glance.reps)
         assertEquals(1, glance.matches)
         assertEquals(5, glance.streakDays)
@@ -327,7 +367,7 @@ class ProgressStatsTest {
         )
         val matches = listOf(ProgressFixtures.match(at(2026, 12, 1), "Me", "Sam"))
         val c = ProgressStats.report(sessions, matches, ProgressRange.LAST_4_WEEKS, now, utc, "Me").consistency
-        assertEquals(2, c.drillsThisWeek)
+        assertEquals(2, c.sessionsThisWeek)
         assertEquals(1, c.matchesThisWeek)
         assertEquals(3, c.totalSessions)
         assertEquals(60, c.totalReps)
@@ -340,7 +380,24 @@ class ProgressStatsTest {
 
     private fun headlineSessions(recent: List<Float>, previous: List<Float>): List<TrainingSessionDetail> {
         // Today is Mon 30 Nov 2026: recent = 9 Nov – 30 Nov, previous = 12 Oct – 8 Nov.
-        return recent.mapIndexed { i, v -> s(at(2026, 11, 10 + i), v) } + previous.mapIndexed { i, v -> s(at(2026, 10, 13 + i), v) }
+        return recent.mapIndexed { i, v -> cornered(at(2026, 11, 10 + i), CourtDirection.FRONT_LEFT to v) } +
+            previous.mapIndexed { i, v -> cornered(at(2026, 10, 13 + i), CourtDirection.FRONT_LEFT to v) }
+    }
+
+    /** A drill with 5 moves to each of [speeds]. */
+    private fun cornered(millis: Long, vararg speeds: Pair<CourtDirection, Float>) = ProgressFixtures.session(
+        millis, average = speeds.map { it.second }.average().toFloat(), perDirection = speeds.map { (corner, v) -> DirectionSpeed(corner, 5, v, v + 1f) }
+    )
+
+    @Test
+    fun headlineComparesTheSameCorners() {
+        val today = ProgressFixtures.epochDay(2026, 11, 30)
+        val (net, back) = CourtDirection.FRONT_LEFT to CourtDirection.BACK_LEFT
+        // Only the mix changed: from the net to the quicker runs to the back.
+        val before = List(3) { cornered(at(2026, 10, 13 + it), net to 2f, back to 3f) } + List(3) { cornered(at(2026, 10, 20 + it), net to 2f) }
+        val after = List(3) { cornered(at(2026, 11, 10 + it), net to 2f, back to 3f) } + List(3) { cornered(at(2026, 11, 20 + it), back to 3f) }
+        assertEquals("Average speed steady at 2.5 m/s compared with the previous 4 weeks", ProgressStats.headline(before + after, today, utc)?.text)
+        assertNull(ProgressStats.headline(before.takeLast(3) + after.takeLast(3), today, utc), "no corner in common")
     }
 
     @Test
@@ -443,14 +500,14 @@ class ProgressStatsTest {
 
     @Test
     fun weakestCornerGoesBySpeedWhateverTheReactionTimes() {
-        val quickFeet = CourtDirection.FRONT_LEFT
+        val quickFeet = CourtDirection.BACK_LEFT
         val slowFeet = CourtDirection.BACK_RIGHT
         val speeds = mapOf(quickFeet to 3f, slowFeet to 1.5f)
         // The corner with the quicker feet has the slower reaction, so the two measures disagree.
         val comparison = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400), speeds = speeds) })
         assertEquals(slowFeet, comparison.weakest)
-        assertEquals("Your slowest corner is Back-Right.", ProgressText.cornerHint(comparison))
-        assertTrue("Front-Left 3.0 m/s" in ProgressText.cornerSummary(ProgressRange.DEFAULT, comparison))
+        assertEquals("Your weakest corner is Back-Right: 50% slower than Back-Left.", ProgressText.cornerHint(comparison))
+        assertTrue("Back-Left 3.0 m/s" in ProgressText.cornerSummary(ProgressRange.DEFAULT, comparison))
         assertEquals(CornerReactionTotal(700, 20), comparison.corners.first { it.direction == quickFeet }.reaction, "still shown")
 
         val reactionsOnly = ProgressStats.cornerComparison(List(4) { reactionSession(quickFeet to (5 to 700), slowFeet to (5 to 400)) })

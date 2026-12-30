@@ -33,7 +33,7 @@ FOOTWORK DRILLS
 • Pocket mode: keeps running with the screen off, with progress, Pause and End in the notification
 • Today's session, picked from your own results, or a Quick start drill in one tap
 • Optional movement sensing estimates your speed and reaction time, overall and to each corner
-• Smart mode calls your slow corners more often
+• Smart mode calls your weaker corners more often
 
 SCOREKEEPING
 • Singles and doubles, with player names, undo, and who serves from which court
@@ -47,7 +47,7 @@ TECHNIQUE
 • Read Aloud for guides and rules
 
 WARM-UP & COOL-DOWN
-• Guided dynamic warm-ups and post-session stretches with hands-free countdowns
+• Guided dynamic warm-ups and post-session stretches with spoken, hands-free countdowns
 
 FORM VIDEOS
 • Record yourself with the camera, or add a video from your phone
@@ -57,6 +57,7 @@ FORM VIDEOS
 • Compare two clips side by side, lined up on the moment of the hit
 
 PROGRESS
+• Four-week training plans for three levels that adapt to your speed and how sessions feel
 • A weekly goal you set, with streaks and totals
 • Weekly charts of speed and moves per minute
 • Finds your weakest corner and starts a drill to train it
@@ -65,7 +66,7 @@ PROGRESS
 MORE
 • Quick rules reference: lines, serves, lets and faults
 • Equipment advice for racquets, strings, shoes, shuttles and grips, tailored to your level and budget
-• Daily practice reminders
+• Practice reminders, daily or on your training plan's days
 • Dark mode that follows your phone, high contrast, adjustable text size and TalkBack support
 
 PRIVATE BY DESIGN

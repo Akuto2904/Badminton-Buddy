@@ -89,6 +89,9 @@ class DrillSessionController internal constructor(
     /** What Smart mode knows from earlier drills; null until loaded. */
     private var smartHistory: List<Map<CourtDirection, CornerSpeed>>? = null
 
+    /** The training plan session that is running, if any. */
+    private var blocks: BlockRun? = null
+
     /** Goes up with every drill, so the tail of a finished one can't release the next one's service. */
     private var generation = 0
     /** When the drill was last started or resumed; see [MAX_RUN_MILLIS]. */
@@ -146,6 +149,62 @@ class DrillSessionController internal constructor(
         }
     }
 
+    // --- Training plans ---
+
+    /** The drills of one plan session, played one after the other as a single run. */
+    private class BlockRun(
+        val drills: List<DrillConfig>,
+        val restSeconds: Int,
+        val onEnd: (List<FinishedDrill>, Boolean) -> Unit,
+        /** The setup on the Footwork screen, put back afterwards. */
+        val configBefore: DrillConfig
+    ) {
+        val finished = mutableListOf<FinishedDrill>()
+        val next: DrillConfig? get() = drills.getOrNull(finished.size)
+        val position: BlockPosition get() = BlockPosition((finished.size + 1).coerceAtMost(drills.size), drills.size)
+    }
+
+    /**
+     * Plays [drills] in a row with [restSeconds] between them, also with the phone in a pocket. Each is saved to
+     * the history as it finishes. [onEnd] is called once, however the session ends, with the drills that have a
+     * result and whether every one was played to its goal. False if a drill is already running.
+     */
+    fun startBlocks(drills: List<DrillConfig>, restSeconds: Int, onEnd: (List<FinishedDrill>, completed: Boolean) -> Unit): Boolean {
+        if (uiState.session.isDrillActive || drills.isEmpty()) return false
+        blocks = BlockRun(drills, restSeconds, onEnd, uiState.config)
+        updateConfig { drills.first() }
+        startDrill()
+        return true
+    }
+
+    /** Ends the plan session, if one is running. Called after the drill's own state is final. */
+    private fun endBlocks(completed: Boolean) {
+        val run = blocks ?: return
+        blocks = null
+        updateConfig { run.configBefore }
+        run.onEnd(run.finished.toList(), completed)
+    }
+
+    /** Rests before the next drill of the session. The sensor and the background service stay on. */
+    private fun restBeforeBlock(run: BlockRun, next: DrillConfig, finished: FinishedDrill) {
+        speedTracker.reset()
+        reactionTracker.reset()
+        smartHistory = null
+        activeMillis = 0L
+        uiState = FootworkUiState(next, DrillRules.beginBlockRest(uiState.session, run.restSeconds).copy(finished = finished, block = run.position))
+        scope.launch {
+            try {
+                saveDrill(finished)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                logWarning("DrillSession", "Unable to save completed drill history: ${error.message}")
+            }
+        }
+        cues.announce(CuePhrases.rest(run.restSeconds), beep = true)
+        launchRestLoop()
+    }
+
     /** Ends any drill and forgets its setup ("Reset all app data"). */
     fun reset() {
         if (uiState.session.isDrillActive) stopDrill(announce = false)
@@ -201,6 +260,7 @@ class DrillSessionController internal constructor(
                 currentSet = 1,
                 currentSetReps = 0,
                 totalCompletedReps = 0,
+                block = blocks?.position,
                 timeRemainingSeconds = config.targetDurationSeconds,
                 currentDirection = null,
                 currentShot = null,
@@ -366,6 +426,7 @@ class DrillSessionController internal constructor(
         )
         cues.stop()
         releaseBackground(if (announce) cues.announce(CuePhrases.ENDED, beep = false) else 0L)
+        endBlocks(completed = false)
     }
 
     /** Lets go of the service and wake lock once [save] is done and the last sound has played. */
@@ -549,7 +610,8 @@ class DrillSessionController internal constructor(
                 reactionTracker.onCue(trueTarget, cueAt, gap)
                 speedTracker.onCue(
                     trueTarget,
-                    if (reactionTracker.settled) cueAt else cueAt + MovementSpeedTracker.carryOverMillis(gap)
+                    if (reactionTracker.settled) cueAt else cueAt + MovementSpeedTracker.carryOverMillis(gap),
+                    afterFake = fakeMillis != null
                 )
                 keepAlive()
 
@@ -593,8 +655,8 @@ class DrillSessionController internal constructor(
         cancelJobs()
         closeWindows(cutShort)
         endActiveSegment()
-        uiState = uiState.copy(session = DrillRules.beginRest(session, DrillRules.REST_SECONDS))
-        cues.announce(CuePhrases.REST, beep = true)
+        uiState = uiState.copy(session = DrillRules.beginRest(session, config.restSeconds))
+        cues.announce(CuePhrases.rest(config.restSeconds), beep = true)
         launchRestLoop()
     }
 
@@ -605,7 +667,6 @@ class DrillSessionController internal constructor(
         cancelJobs()
         closeWindows(cutShort)
         endActiveSegment()
-        stopMovementSensor()
         checkReactionExclusion()
         val sensorActive = session.movementSensorActive
         val drill = FinishedDrill(
@@ -627,6 +688,14 @@ class DrillSessionController internal constructor(
             ),
             reactionExclusion = reactionExclusion
         )
+        val run = blocks
+        run?.finished?.add(drill)
+        val next = run?.next
+        if (next != null && !early) {
+            restBeforeBlock(run, next, drill)
+            return
+        }
+        stopMovementSensor()
         uiState = uiState.copy(
             session = session.copy(
                 isDrillActive = false,
@@ -643,6 +712,7 @@ class DrillSessionController internal constructor(
         val sound = if (early) cues.announce(CuePhrases.ENDED, beep = false)
         else maxOf(cues.announce(CuePhrases.COMPLETE, beep = true), BEEP_MILLIS)
         releaseBackground(sound) { saveDrill(drill) }
+        endBlocks(completed = !early)
     }
 
     private fun launchRestLoop() {
@@ -668,11 +738,12 @@ class DrillSessionController internal constructor(
         restJob?.cancel()
         if (session.isPaused) runStartedAt = now()
         uiState = uiState.copy(
-            session = DrillRules.beginNextSet(session, uiState.config).copy(isPaused = false)
+            session = DrillRules.beginNextSet(session, uiState.config).copy(isPaused = false, finished = null)
         )
         background.running()
         // Beeps are calls; with a countdown its ticks say that the set is coming.
-        launchSet(CuePhrases.set(uiState.session.currentSet), beep = countdown == 0, countdown)
+        val set = uiState.session.currentSet
+        launchSet(if (set == 1) CuePhrases.GET_READY else CuePhrases.set(set), beep = countdown == 0, countdown)
     }
 
     companion object {

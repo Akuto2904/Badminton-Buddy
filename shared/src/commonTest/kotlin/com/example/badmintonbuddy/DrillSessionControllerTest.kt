@@ -786,4 +786,125 @@ class DrillSessionControllerTest {
             assertTrue(share(false, seed, left) in 0.17..0.33, "Smart off, seed $seed")
         }
     }
+
+    // --- Training plans ---
+
+    private class PlanResult { var ends = 0; var completed: Boolean? = null; var drills = emptyList<FinishedDrill>() }
+
+    private fun Harness.startBlocks(vararg drills: DrillConfig, rest: Int = 60) = PlanResult().also { result ->
+        assertTrue(controller.startBlocks(drills.toList(), rest) { finished, completed ->
+            result.ends++
+            result.drills = finished
+            result.completed = completed
+        })
+        scope.runCurrent()
+    }
+
+    private val twoSets = DrillConfig(targetReps = 2, totalSets = 2, intervalSeconds = 2f, restSeconds = 30)
+
+    @Test
+    fun planDrillsRunOneAfterTheOtherWithTheirOwnRests() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES))
+        val setup = DrillConfig(targetReps = 77)
+        h.controller.updateConfig { setup }
+        val result = h.startBlocks(twoSets, reps3)
+        h.advance(10_000)
+        assertTrue(h.session.isResting)
+        assertEquals(1, h.session.currentSet)
+        assertTrue(h.session.restTimeRemaining in 20..30)
+        assertEquals("REST • NEXT: SET 2/2", drillStatus(h.session, twoSets, markFakes = false))
+        assertEquals("Next: drill 1 of 2 • set 2 of 2", drillNotificationText(h.controller.uiState).text)
+        h.advance(35_000)
+        assertTrue(h.session.isResting && h.session.isDrillActive)
+        assertEquals(0, h.session.currentSet, "resting before set 1 of the next drill")
+        assertEquals(BlockPosition(2, 2), h.session.block)
+        assertEquals("REST • NEXT: DRILL 2/2", drillStatus(h.session, reps3, markFakes = false))
+        assertEquals("PAUSED • NEXT: DRILL 2/2", drillStatus(h.session.copy(isPaused = true), reps3, markFakes = false))
+        assertEquals("Next: drill 2 of 2", drillNotificationText(h.controller.uiState).text)
+        assertEquals(reps3, h.controller.uiState.config)
+        assertEquals(listOf(4), h.saved, "each drill is saved as it finishes")
+        assertEquals(listOf("running"), h.hold, "the phone is held all the way through")
+        assertTrue(h.sensorOn)
+        h.advance(100_000)
+        assertFalse(h.session.isDrillActive)
+        assertEquals(listOf(4, 3), h.saved)
+        assertEquals(listOf("running", "ended"), h.hold)
+        assertFalse(h.sensorOn)
+        assertEquals(1, result.ends)
+        assertEquals(true, result.completed)
+        assertEquals(listOf(4, 3), result.drills.map { it.totalReps })
+        assertEquals(setup, h.controller.uiState.config, "the player's own setup is back")
+        assertEquals(2, h.named("Rest").size, "between the sets, and between the drills")
+        assertEquals(0, h.named("Rest. 15 seconds").size)
+        val gap = h.calls[4].at - h.named("Rest").last().at
+        assertTrue(gap in 60_000L..63_000L, "a minute between the drills, got $gap")
+    }
+
+    @Test
+    fun aPlanSessionCanBePausedAndItsRestSkipped() = runTest {
+        val h = Harness(this)
+        val result = h.startBlocks(reps3, reps3)
+        h.advance(8_000)
+        assertTrue(h.session.isResting)
+        h.controller.togglePause()
+        h.advance(300_000)
+        assertEquals(1, h.saved.size)
+        h.controller.togglePause()
+        h.advance(1_000)
+        h.controller.skipRest()
+        h.advance(3_000)
+        assertEquals(1, h.session.currentSet)
+        assertNull(h.session.finished, "the first drill's result makes way for the second drill")
+        h.advance(20_000)
+        assertEquals(true, result.completed)
+        assertEquals(listOf(3, 3), h.saved)
+    }
+
+    @Test
+    fun endingAPlanSessionEarlyReportsWhatWasPlayedOnce() = runTest {
+        val h = Harness(this)
+        val inTheRest = h.startBlocks(reps3, reps3)
+        h.advance(20_000)
+        h.controller.endDrill()
+        h.advance(100_000)
+        assertEquals(false, inTheRest.completed)
+        assertEquals(listOf(3), inTheRest.drills.map { it.totalReps })
+        assertEquals(listOf(3), h.saved)
+        assertEquals("ended", h.hold.last())
+
+        val midDrill = h.startBlocks(reps3, reps3)
+        h.advance(3_000)
+        h.controller.endDrill()
+        h.advance(100_000)
+        assertEquals(1 to false, midDrill.ends to midDrill.completed)
+        assertTrue(midDrill.drills.single().endedEarly)
+        assertFalse(h.session.isDrillActive, "the second drill doesn't start")
+
+        h.start(reps3)
+        h.advance(20_000)
+        assertEquals(1, midDrill.ends, "an ordinary drill afterwards isn't part of the plan")
+        assertEquals(1, inTheRest.ends)
+    }
+
+    @Test
+    fun aPlanSessionDoesNotStartOverARunningDrill() = runTest {
+        val h = Harness(this)
+        h.start(reps3)
+        assertFalse(h.controller.startBlocks(listOf(reps3), 60) { _, _ -> })
+        assertFalse(Harness(this).controller.startBlocks(emptyList(), 60) { _, _ -> })
+    }
+
+    @Test
+    fun callsAfterAFakeAreNotJudged() = runTest {
+        val h = Harness(this)
+        h.start(DrillConfig(targetReps = 40, intervalSeconds = 2f, fakeCuesEnabled = true))
+        h.play(100_000, 300, movesFor = CourtDirection.ALL - CourtDirection.BACK_LEFT)
+        val extras = h.savedExtras.single()
+        val judged = extras.speed!!.judged
+        assertEquals(40 - extras.reactions!!.fakesShown, judged.values.sumOf { it.calls })
+        assertTrue(extras.reactions.fakesShown > 0)
+        val missed = judged.getValue(CourtDirection.BACK_LEFT)
+        assertEquals(0 to 0.0, missed.moved to missed.averageMs)
+        assertTrue((judged - CourtDirection.BACK_LEFT).values.all { it.moved == it.calls && it.averageMs > 1.0 })
+    }
 }

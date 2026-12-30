@@ -70,6 +70,8 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Which screen each destination opens | `AppScreens.kt` |
 | Tabs opened from a notification | `TabRequests` in `AppNavigator.kt`, `TabIntents.kt` (Android) |
 | Today | `TodayScreen.kt`; its main button is chosen by `TodaysSession.kt`, and **Continue match** by `UnfinishedMatch.kt` |
+| Training plans | Content and rules: `TrainingPlans.kt`, `PlanSchedule.kt`. Storage: `TrainingPlanRepository.kt`. The session: `PlanSession.kt`, `PlanSessionScreens.kt`. The plan page and set-up: `TrainingPlanScreen.kt`, `PlanSetUpScreen.kt`. Words: `PlanText.kt`. A session shown and counted as one workout: `PlanWorkouts.kt`, `PlanWorkoutScreen.kt` |
+| Warm-up and cool-down | `WarmUpRoutines.kt`, `WarmUpScreen.kt`, `WarmUpViewModel.kt`; spoken cues in `RoutineCues.kt` |
 | Learn | `LearnScreen.kt`, `TechniqueVideoScreen.kt`, `EquipmentScreen.kt`, `RulesScreen.kt` |
 | You, Settings | `YouScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
 | Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |
@@ -77,7 +79,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Drill engine | `DrillSessionController.kt`, `DrillRules.kt`, `CueSource.kt`, `SmartCues.kt`, `DrillSounds.kt` |
 | Speed and reactions | `MovementSensor.kt`, `MovementSpeed.kt`, `ReactionTime.kt` |
 | Patterns and sharing drills | `DrillPatterns.kt`, `PatternBuilderScreen.kt`, `DrillShare.kt`, `DrillShareScreens.kt` |
-| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `SessionFigures.kt` (the cards it shares with the summary), `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt` |
+| Training history and Progress | `TrainingHistoryScreen.kt`, `TrainingSessionDetailScreen.kt`, `SessionFigures.kt` (the cards it shares with the summary), `TrainingSessions.kt`, `ProgressScreen.kt`, `ProgressStats.kt`. Comparing speeds: `LikeForLike.kt` |
 | Matches and voice scoring | `Scorekeeping.kt`, `ScorekeepingScreen.kt`, `FullScoreboard.kt` (sideways and full screen), `MatchHistory.kt`, `MatchHistoryScreen.kt`, `VoiceScoring.kt` |
 | Form videos | `PracticeClips*.kt`, `ClipReview*.kt`, `ClipCompareScreen.kt`, `PairedPlayback.kt` |
 | Backup | `AutoBackup.kt`, `BackupModels.kt`, `BackupRows.kt`, `BackupRestore.kt` |
@@ -93,7 +95,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 **Add a setting.** Add the key, flow and setter in `SettingsRepository.kt`. If it should survive a new phone, add it to `BackupSettings` too, with a default so older backups still load.
 
 **Add a database column.**
-1. Change the table in the `.sq` file and add the next numbered `.sqm` migration (the last is `11.sqm`), with a default for existing rows.
+1. Change the table in the `.sq` file and add the next numbered `.sqm` migration (the last is `12.sqm`), with a default for existing rows.
 2. Add the field, with a default, to the `Backup…` class in `BackupModels.kt`, and to both functions for that table in `BackupRows.kt`. A field missed there is silently lost when a player changes phone.
 3. Raise the backup format version, as the last few migrations did.
 4. Add a host test that migrates the old schema (see `ReactionTimeHostTest`).

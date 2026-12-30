@@ -121,7 +121,9 @@ data class MovementSpeedSummary(
     /** One entry per cued direction that had at least one measured move, in court order. */
     val perDirection: List<DirectionSpeed>,
     /** Cues the player didn't move for, by corner. They don't affect the averages above. */
-    val still: Map<CourtDirection, Int> = emptyMap()
+    val still: Map<CourtDirection, Int> = emptyMap(),
+    /** Every call that didn't follow a fake, for training plans. Not stored in the history. */
+    val judged: Map<CourtDirection, JudgedCalls> = emptyMap()
 ) {
     val hasData: Boolean get() = moves > 0
 }
@@ -137,7 +139,10 @@ data class MovementSpeedSummary(
 class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS) {
     private val peaks = mutableMapOf<CourtDirection, MutableList<Float>>()
     private val still = mutableMapOf<CourtDirection, Int>()
+    /** Peaks of the calls that didn't follow a fake, with 0 for those without a move. */
+    private val judged = mutableMapOf<CourtDirection, MutableList<Float>>()
     private var windowDirection: CourtDirection? = null
+    private var windowAfterFake = false
     private var windowPeak = 0f
     private var windowLowest = 0f
     /** Without a sample there is no telling whether the player moved. */
@@ -148,10 +153,12 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS
     /**
      * A new true cue for [direction]; pass null for fake cues so their movement isn't attributed.
      * Until [ignoreUntilMillis] the player can only be finishing the move before (see [carryOverMillis]).
+     * [afterFake] means that a fake took the start of the move.
      */
-    fun onCue(direction: CourtDirection?, ignoreUntilMillis: Long = Long.MIN_VALUE) {
+    fun onCue(direction: CourtDirection?, ignoreUntilMillis: Long = Long.MIN_VALUE, afterFake: Boolean = false) {
         closeWindow()
         windowDirection = direction
+        windowAfterFake = afterFake
         windowLowest = lastSpeed
         ignoreUntil = ignoreUntilMillis
     }
@@ -171,8 +178,12 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS
     fun closeWindow(cutShort: Boolean = false) {
         val direction = windowDirection
         if (direction != null) {
-            if (windowPeak >= minMoveSpeedMs) peaks.getOrPut(direction) { mutableListOf() }.add(windowPeak)
+            val moved = windowPeak >= minMoveSpeedMs
+            if (moved) peaks.getOrPut(direction) { mutableListOf() }.add(windowPeak)
             else if (windowMeasured && !cutShort) still[direction] = (still[direction] ?: 0) + 1
+            if (!windowAfterFake && (moved || windowMeasured && !cutShort)) {
+                judged.getOrPut(direction) { mutableListOf() }.add(if (moved) windowPeak else 0f)
+            }
         }
         windowDirection = null
         windowPeak = 0f
@@ -190,13 +201,15 @@ class MovementSpeedTracker(private val minMoveSpeedMs: Float = MIN_MOVE_SPEED_MS
                 if (list.isNullOrEmpty()) null
                 else DirectionSpeed(direction, list.size, list.sum() / list.size, list.max())
             },
-            still = still.toMap()
+            still = still.toMap(),
+            judged = judged.mapValues { (_, speeds) -> JudgedCalls(speeds.size, speeds.count { it > 0f }, speeds.sum().toDouble() / speeds.size) }
         )
     }
 
     fun reset() {
         peaks.clear()
         still.clear()
+        judged.clear()
         lastSpeed = 0f
         windowDirection = null
         windowPeak = 0f

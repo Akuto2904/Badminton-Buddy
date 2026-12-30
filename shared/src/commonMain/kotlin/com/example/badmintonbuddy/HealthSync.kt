@@ -26,7 +26,24 @@ interface HealthStateStorage {
     fun write(value: String)
 }
 
-class HealthSource(val drills: List<TrainingSessionDetail>, val matches: List<SavedMatch>)
+/** The history as workouts: a training plan session is one, and its drills aren't in [drills]. */
+class HealthSource(val drills: List<TrainingSessionDetail>, val matches: List<SavedMatch>, val plans: List<PlanWorkout> = emptyList()) {
+    companion object {
+        /**
+         * Drills of a session that is still being played ([playingSince]) wait until it is over, so they aren't
+         * first written one by one.
+         */
+        fun of(
+            drills: List<TrainingSessionDetail>, matches: List<SavedMatch>, sessions: List<PlayedPlanSession>, playingSince: Long?
+        ): HealthSource {
+            val entries = PlanWorkouts.group(drills.filter { playingSince == null || it.completedAtMillis < playingSince }, sessions)
+            return HealthSource(
+                entries.filterIsInstance<RecentActivity.Drill>().map { it.session }, matches,
+                entries.filterIsInstance<RecentActivity.Plan>().map { it.workout }
+            )
+        }
+    }
+}
 
 @Serializable
 data class HealthSyncState(
@@ -125,7 +142,8 @@ class HealthSync(
             }
 
             val existing = source.drills.map { HealthWorkouts.drillRecordId(it.completedAtMillis) } +
-                source.matches.map { HealthWorkouts.matchRecordId(it.createdAtMillis) }
+                source.matches.map { HealthWorkouts.matchRecordId(it.createdAtMillis) } +
+                source.plans.map { HealthWorkouts.planRecordId(it.played.log.finishedAtMillis) }
             val existingIds = existing.toSet()
             val deletes = state.exported.keys.filter { HealthWorkouts.sourceId(it) !in existingIds }
             deletes.forEach { id ->
@@ -142,6 +160,7 @@ class HealthSync(
 
     private fun pendingWrites(source: HealthSource, state: HealthSyncState, from: Long, rewrite: Boolean): List<HealthWorkout> {
         val workouts = source.drills.map { HealthWorkouts.fromDrill(it, state.drillSpans, tz) } +
+            source.plans.map { HealthWorkouts.fromPlan(it, state.drillSpans, tz) } +
             source.matches.flatMap { HealthWorkouts.fromMatch(it, state.matchSpans[it.createdAtMillis].orEmpty(), tz) }
         return workouts.filter { workout ->
             val sent = state.exported[workout.clientRecordId]
