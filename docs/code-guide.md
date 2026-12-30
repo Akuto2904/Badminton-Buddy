@@ -86,6 +86,8 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 
 **Keep a screen short.** Show what people change every time, and put the rest behind an `ExpandableCard`, a sheet or a "More" menu that says what it is set to. Set each thing in one place: corners are only chosen on the court.
 
+**Say it once to TalkBack.** A row with a full `contentDescription` of its own needs `clearAndSetSemantics`; with `semantics(mergeDescendants = true)` its text is read out again after it. Put `liveRegion` on the text that changes, not on the row around it, or the change isn't announced.
+
 **Long lists.** Give each row its own `items` entry in a `LazyColumn`. One `item` that loops over everything builds every row at once. `TrainingHistoryScreen` shows how to keep the look of a single card.
 
 ## Comments
