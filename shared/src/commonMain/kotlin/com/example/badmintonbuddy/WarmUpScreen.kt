@@ -2,30 +2,44 @@ package com.example.badmintonbuddy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** Guided warm-up and cool-down with a timer per exercise. */
+/** Items above the first exercise in the list. */
+private const val ITEMS_ABOVE_EXERCISES = 3
+
+/**
+ * Guided warm-up and cool-down. One button starts the routine, and the timer's controls stay at the
+ * bottom of the screen while it runs. The exercise being done opens and scrolls into view by itself.
+ */
 @Composable
 fun WarmUpScreen(
     onBack: () -> Unit,
@@ -33,108 +47,96 @@ fun WarmUpScreen(
 ) {
     DisposableEffect(Unit) { onDispose { viewModel.stopTimer() } }
     val routine = viewModel.routine
-    val timer = viewModel.timer
+    val listState = rememberLazyListState()
+    LaunchedEffect(viewModel.timer.exerciseId) {
+        val index = routine.exercises.indexOfFirst { it.id == viewModel.timer.exerciseId }
+        if (index >= 0) listState.animateScrollToItem(ITEMS_ABOVE_EXERCISES + index)
+    }
+    if (viewModel.timer.isRunning) KeepScreenOn()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            ScreenHeader(WARM_UP_DESTINATION, onBack)
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoutinePhase.entries.forEach { phase ->
-                    FilterChip(
-                        selected = viewModel.phase == phase,
-                        onClick = { viewModel.selectPhase(phase) },
-                        label = { Text(phase.label) }
+    Scaffold(bottomBar = { RoutineBar(viewModel) }) { innerPadding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item { ScreenHeader(WARM_UP_DESTINATION, onBack) }
+            item { ChoiceRow(RoutinePhase.entries.map { it to it.label }, viewModel.phase, viewModel::selectPhase) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        routine.title,
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
                     )
+                    MutedText(routine.summary)
+                    LabelledSwitch("Go straight on to the next exercise", null, viewModel.autoAdvance) { viewModel.toggleAutoAdvance() }
                 }
             }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(routine.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                MutedText(
-                    "${routine.summary} • ~${(routine.totalSeconds + 59) / 60} min"
-                )
-                Row(
-                    modifier = Modifier.switchRow(value = viewModel.autoAdvance, onValueChange = { viewModel.toggleAutoAdvance() }),
-                    verticalAlignment = Alignment.CenterVertically
+            itemsIndexed(routine.exercises, key = { _, exercise -> exercise.id }) { index, exercise ->
+                ExpandableCard(
+                    title = "${index + 1}. ${exercise.name}",
+                    summary = "${exercise.prescription} • ${ExerciseTimerRules.format(exercise.timerSeconds)}",
+                    active = exercise.id == viewModel.timer.exerciseId
                 ) {
-                    Text("Auto-start next exercise", modifier = Modifier.weight(1f))
-                    Switch(checked = viewModel.autoAdvance, onCheckedChange = null)
+                    Text("Focus: ${exercise.focus}", style = MaterialTheme.typography.labelLarge)
+                    exercise.cues.forEach { BulletText(it) }
+                    if (exercise.id != viewModel.timer.exerciseId) {
+                        OutlinedButton(onClick = { viewModel.start(exercise) }) { Text("Start here") }
+                    }
                 }
             }
-        }
-        items(routine.exercises, key = { it.id }) { exercise ->
-            ExerciseCard(
-                exercise = exercise,
-                timer = timer.takeIf { it.exerciseId == exercise.id },
-                onStart = { viewModel.start(exercise) },
-                onPause = viewModel::pause,
-                onResume = viewModel::resume,
-                onStop = viewModel::stopTimer
-            )
         }
     }
 }
 
+/** "Start warm-up" before the routine begins; the current exercise with its time and controls after that. */
 @Composable
-private fun ExerciseCard(
-    exercise: WarmUpExercise,
-    timer: ExerciseTimerState?,
-    onStart: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onStop: () -> Unit
-) {
-    val active = timer != null
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = if (active) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.cardColors()
-        }
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(exercise.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text(
-                "Focus: ${exercise.focus}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                "${exercise.prescription} • ${ExerciseTimerRules.format(exercise.timerSeconds)}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            exercise.cues.forEachIndexed { i, cue ->
-                Text("${i + 1}. $cue", style = MaterialTheme.typography.bodySmall)
+private fun RoutineBar(viewModel: WarmUpViewModel) {
+    val routine = viewModel.routine
+    val current = viewModel.current
+    if (current == null) {
+        Button(
+            onClick = { viewModel.start(routine.exercises.first()) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).heightIn(min = 60.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Icon(Icons.Default.PlayArrow, contentDescription = null)
+            Column(Modifier.padding(start = 10.dp)) {
+                Text("Start ${routine.phase.label.lowercase()}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "${routine.exercises.size} exercises, about ${(routine.totalSeconds + 59) / 60} min",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (timer == null) {
-                    OutlinedButton(onClick = onStart) { Text("Start timer") }
-                } else {
-                    Text(
-                        if (timer.isFinished) "Done!" else ExerciseTimerRules.format(timer.remainingSeconds),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    when {
-                        timer.isFinished -> Button(onClick = onStart) { Text("Repeat") }
-                        timer.isRunning -> Button(onClick = onPause) { Text("Pause") }
-                        else -> Button(onClick = onResume) { Text("Resume") }
-                    }
-                    OutlinedButton(onClick = onStop) { Text("Stop") }
+        }
+        return
+    }
+    val timer = viewModel.timer
+    val next = viewModel.next
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(current.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    MutedText(next?.let { "Next: ${it.name}" } ?: "Last one", style = MaterialTheme.typography.bodySmall)
                 }
+                Text(
+                    if (timer.isFinished) "Done" else ExerciseTimerRules.format(timer.remainingSeconds),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    timer.isFinished -> Button(onClick = { viewModel.start(current) }) { Text("Repeat") }
+                    timer.isRunning -> Button(onClick = viewModel::pause) { Text("Pause") }
+                    else -> Button(onClick = viewModel::resume) { Text("Resume") }
+                }
+                next?.let { OutlinedButton(onClick = { viewModel.start(it) }) { Text("Next") } }
+                OutlinedButton(onClick = viewModel::stopTimer) { Text("Stop") }
             }
         }
     }
