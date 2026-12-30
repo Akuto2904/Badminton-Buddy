@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -33,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -60,11 +61,13 @@ internal class FullScoreboardState(
     val close: () -> Unit
 )
 
+/** [width] and [height] are the room the screen has. */
 @Composable
-internal fun rememberFullScoreboardState(): FullScoreboardState {
-    // The window, not the room the screen has: the keyboard makes that shorter too.
-    val window = LocalWindowInfo.current.containerSize
-    val sideways = window.width > window.height && with(LocalDensity.current) { window.height.toDp() } < PHONE_ON_ITS_SIDE
+internal fun rememberFullScoreboardState(width: Dp, height: Dp): FullScoreboardState {
+    // Without the keyboard, which makes an upright phone's screen short too.
+    val density = LocalDensity.current
+    val fullHeight = height + with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    val sideways = width > fullHeight && fullHeight < PHONE_ON_ITS_SIDE
     var asked by rememberSaveable { mutableStateOf(false) }
     // Closed while the phone was on its side: it stays closed until the phone has been upright again.
     var closed by rememberSaveable { mutableStateOf(false) }

@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -99,14 +100,9 @@ fun ScorekeepingScreen(
     viewModel: ScorekeepingViewModel = scorekeepingViewModel()
 ) {
     val score = viewModel.score
-    val config = score.config
-    val names = viewModel.names
-    val type = config.matchType
-    var editingNames by rememberSaveable { mutableStateOf(false) }
     val micPermission = rememberMicPermission()
     val voice = rememberVoiceScoringController(viewModel, micPermission)
     val promptsOn by SettingsRepository.matchPromptsEnabled.collectAsState()
-    val formatTipPending by SettingsRepository.scoringFormatTipPending.collectAsState()
     val prompt = viewModel.prompt?.takeIf { promptsOn }
     val haptics = LocalHapticFeedback.current
     // Each new prompt buzzes once and is announced once (unless a voice command already announced it).
@@ -119,19 +115,43 @@ fun ScorekeepingScreen(
     // ends or the screen leaves composition.
     val underWay = !score.finished && (score.finishedSets.isNotEmpty() || Side.entries.any { score.points(it) > 0 })
     if (voice.enabled || underWay) KeepScreenOn()
-    val fullScoreboard = rememberFullScoreboardState()
     val banner = prompt?.takeIf { raised -> raised.events.none { it is MatchEvent.MatchOver } }
-    if (fullScoreboard.isOpen) {
-        FullScreenWindow(sideways = fullScoreboard.turnScreen)
-        // Takes Back before the app's own handler, so it leaves full screen first.
-        NavigationBackHandler(
-            state = rememberNavigationEventState(NavigationEventInfo.None),
-            isBackEnabled = true,
-            onBackCompleted = fullScoreboard.close
-        )
-        FullScoreboard(viewModel, voice, banner, onClose = fullScoreboard.close)
-        return
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fullScoreboard = rememberFullScoreboardState(maxWidth, maxHeight)
+        if (fullScoreboard.isOpen) {
+            FullScreenWindow(sideways = fullScoreboard.turnScreen)
+            // Takes Back before the app's own handler, so it leaves full screen first.
+            NavigationBackHandler(
+                state = rememberNavigationEventState(NavigationEventInfo.None),
+                isBackEnabled = true,
+                onBackCompleted = fullScoreboard.close
+            )
+            FullScoreboard(viewModel, voice, banner, onClose = fullScoreboard.close)
+        } else {
+            Scoreboard(viewModel, voice, micPermission, banner, promptsOn, onBack, onOpenHistory, onFullScreen = fullScoreboard.open)
+        }
     }
+}
+
+/** The scoreboard with its setup, court, voice scoring and history, one under the other. */
+@Composable
+private fun Scoreboard(
+    viewModel: ScorekeepingViewModel,
+    voice: VoiceScoringController,
+    micPermission: MicPermission,
+    banner: MatchPrompt?,
+    promptsOn: Boolean,
+    onBack: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onFullScreen: () -> Unit
+) {
+    val score = viewModel.score
+    val config = score.config
+    val names = viewModel.names
+    val type = config.matchType
+    var editingNames by rememberSaveable { mutableStateOf(false) }
+    val formatTipPending by SettingsRepository.scoringFormatTipPending.collectAsState()
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -141,7 +161,7 @@ fun ScorekeepingScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ScreenHeader("Start Match", onBack, Modifier.weight(1f))
-                IconButton(onClick = fullScoreboard.open, modifier = Modifier.offset(x = 12.dp)) {
+                IconButton(onClick = onFullScreen, modifier = Modifier.offset(x = 12.dp)) {
                     Icon(Icons.Default.Fullscreen, contentDescription = "Full-screen scoreboard")
                 }
             }
