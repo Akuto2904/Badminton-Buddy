@@ -319,6 +319,35 @@ class SettingsStoreTest {
     }
 
     @Test
+    fun newPlayersStartWithSpokenCorners() {
+        val map = MapStore()
+        val settings = loaded(map)
+        settings.completeOnboarding(" Ana ", "Intermediate", spokenCalls = true)
+        val restarted = loaded(map)
+        assertEquals("Ana", restarted.playerName.value)
+        assertEquals("Intermediate", restarted.skillLevel.value)
+        assertTrue(restarted.onboardingComplete.value)
+        assertEquals(CueStyle.CORNER_NAMES, restarted.drillCues.value.cueStyle)
+
+        val silentPhone = loaded().apply { completeOnboarding("", "Beginner", spokenCalls = false) }
+        assertEquals(CueStyle.BEEP, silentPhone.drillCues.value.cueStyle, "no spoken calls on this phone")
+    }
+
+    @Test
+    fun playersFromBeforeKeepTheirCueStyle() {
+        // Used the app before cue styles were stored: beeps, as always.
+        val upgraded = loaded(MapStore(mutableMapOf("skill_level" to "Advanced", "onboarding_complete" to true)))
+        assertEquals(CueStyle.BEEP, upgraded.drillCues.value.cueStyle)
+        // A restored or earlier choice outlives another run through onboarding; a reset starts again.
+        val chosen = loaded().apply { setDrillCues(DrillCueSettings(cueStyle = CueStyle.NUMBERS)) }
+        chosen.completeOnboarding("Ana", "Beginner", spokenCalls = true)
+        assertEquals(CueStyle.NUMBERS, chosen.drillCues.value.cueStyle)
+        chosen.resetAll()
+        chosen.completeOnboarding("Ana", "Beginner", spokenCalls = true)
+        assertEquals(CueStyle.CORNER_NAMES, chosen.drillCues.value.cueStyle)
+    }
+
+    @Test
     fun drillCueSettingsPersistClampAndReset() {
         val map = MapStore()
         val settings = loaded(map)

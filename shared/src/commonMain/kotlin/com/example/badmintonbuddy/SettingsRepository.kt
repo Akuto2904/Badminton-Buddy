@@ -281,6 +281,18 @@ open class SettingsStore internal constructor(
         _playerName.value = safeName
     }
 
+    /**
+     * Ends the first launch with what the player entered. New players start on spoken corner names where
+     * [spokenCalls] exist, because the phone belongs in a pocket, where the arrow can't be seen. A cue style
+     * that is already stored is kept, so nothing changes for anyone who has used the app before.
+     */
+    fun completeOnboarding(name: String, skillLevel: String, spokenCalls: Boolean) {
+        setPlayerName(name)
+        setSkillLevel(skillLevel)
+        if (spokenCalls && !store.hasKey(KEY_CUE_STYLE)) setDrillCues(drillCues.value.copy(cueStyle = CueStyle.CORNER_NAMES))
+        setOnboardingComplete(true)
+    }
+
     fun setOnboardingComplete(complete: Boolean) {
         store.putBoolean(KEY_ONBOARDING_COMPLETE, complete)
         _onboardingComplete.value = complete

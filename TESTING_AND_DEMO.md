@@ -103,6 +103,7 @@ These checks are a checklist for the presentation device; they have not all been
 
 **Startup, upgrade and app data**
 - [ ] Fresh install: the first launch asks for a name (optional; Continue works with it blank) and skill level, then opens Home. Close and reopen the app: it opens Home directly. Back on Home exits the app.
+- [ ] Then tap **Quick start drill**: the corners are called by name. Install over an older build that was on Beep: it still beeps.
 - [ ] Install over an older build that had accounts (with some drills, matches, presets, bookmarks, form videos and settings): the app opens Home without any sign-in, and the history, matches, presets, bookmarks, form videos, name, skill level and display settings are all still there.
 - [ ] Settings → Reset all app data → Cancel: nothing changes. Reset again and confirm: the app returns to onboarding, and afterwards Training History, Match History, Saved items and Form Videos are empty and the settings are back to their defaults.
 - [ ] Profile and Settings show no sign-in, Sign out, password, biometric or account labels.

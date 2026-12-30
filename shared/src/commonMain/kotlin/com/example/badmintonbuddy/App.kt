@@ -93,9 +93,7 @@ fun App(youtubeApiKey: String = "") {
                     WelcomeOnboardingScreen { name, skill ->
                         destination = null
                         selectedTabIndex = HOME_TAB
-                        SettingsRepository.setPlayerName(name)
-                        SettingsRepository.setSkillLevel(skill)
-                        SettingsRepository.setOnboardingComplete(true)
+                        SettingsRepository.completeOnboarding(name, skill, PlatformDrillSounds.spokenSupported)
                     }
                 }
             } else {
