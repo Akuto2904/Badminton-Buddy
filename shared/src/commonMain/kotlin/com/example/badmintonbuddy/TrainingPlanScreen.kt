@@ -105,10 +105,6 @@ internal fun TrainingPlanScreen(
                 items(TrainingPlans.ALL, key = { it.id }) { PlanChoiceCard(it, suggested = it.id == suggested.id, onSetUp) }
             }
             item { HowItAdaptsCard() }
-            if (shown != null && logs.isNotEmpty()) {
-                item { SectionLabel("SESSIONS SO FAR", Modifier.semantics { heading() }) }
-                items(logs.asReversed(), key = { "session-${it.id}" }) { SessionLogCard(shown, it, drills, onOpenDrill) }
-            }
             if (active != null) {
                 item {
                     ExpandableCard("Change your plan", "Repeat a week, restart, or pick another") {
@@ -127,6 +123,10 @@ internal fun TrainingPlanScreen(
                         }
                     }
                 }
+            }
+            if (shown != null && logs.isNotEmpty()) {
+                item { SectionLabel("SESSIONS SO FAR", Modifier.semantics { heading() }) }
+                items(logs.asReversed(), key = { "session-${it.id}" }) { SessionLogCard(shown, it, drills, onOpenDrill) }
             }
         }
     }

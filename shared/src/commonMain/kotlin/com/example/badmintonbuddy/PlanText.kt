@@ -84,7 +84,8 @@ internal fun stepChangeText(plan: TrainingPlan, log: PlanSessionLog): String? {
 /** The figures of a finished plan, value to caption. Leaves out what wasn't measured at both ends. */
 internal fun planSummaryFigures(summary: PlanSummary): List<Pair<String, String>> = listOfNotNull(
     "${summary.sessionsCompleted}" to if (summary.sessionsCompleted == 1) "Session" else "Sessions",
-    "${formatTenths(summary.paceFromTenths)} to ${paceText(summary.paceToTenths)}" to "Between calls",
+    (if (summary.paceFromTenths == summary.paceToTenths) paceText(summary.paceToTenths)
+    else "${formatTenths(summary.paceFromTenths)} to ${paceText(summary.paceToTenths)}") to "Between calls",
     summary.speedChangeMs?.let { change ->
         val tenths = (change * 10).let { if (it < 0) it - 0.5f else it + 0.5f }.toInt()
         "${sign(tenths)}${formatTenths(abs(tenths))} m/s" to "Average speed"
@@ -95,7 +96,11 @@ internal fun planSummaryFigures(summary: PlanSummary): List<Pair<String, String>
 private fun sign(change: Int): String = if (change > 0) "+" else if (change < 0) "−" else ""
 
 /** Why the plan after a finished one is suggested. */
-internal fun suggestionText(finished: TrainingPlan, suggested: TrainingPlan): String =
-    if (suggested.id != finished.id) "You reached this plan's fastest pace, so ${suggested.title} is next."
-    else if (TrainingPlans.nextLevel(finished) == null) "This is the top plan. Do it again to keep your pace, or push the pace yourself."
-    else "Do it once more to get your pace down before the next level."
+internal fun suggestionText(finished: TrainingPlan, suggested: TrainingPlan): String {
+    val next = TrainingPlans.nextLevel(finished)
+    return when {
+        suggested.id != finished.id -> "You reached this plan's fastest pace, so ${suggested.title} is next."
+        next == null -> "This is the top plan. Do it again to keep your pace, or push the pace yourself."
+        else -> "Do it once more to bring your pace down, or move up to ${next.title} if it already feels comfortable."
+    }
+}

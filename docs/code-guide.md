@@ -70,6 +70,7 @@ Two lookalikes are separate on purpose: `SessionMetrics.formatDuration` writes "
 | Which screen each destination opens | `AppScreens.kt` |
 | Tabs opened from a notification | `TabRequests` in `AppNavigator.kt`, `TabIntents.kt` (Android) |
 | Today | `TodayScreen.kt`; its main button is chosen by `TodaysSession.kt`, and **Continue match** by `UnfinishedMatch.kt` |
+| Training plans | Content and rules: `TrainingPlans.kt`, `PlanSchedule.kt`. Storage: `TrainingPlanRepository.kt`. The session: `PlanSession.kt`, `PlanSessionScreens.kt`. The plan page and set-up: `TrainingPlanScreen.kt`, `PlanSetUpScreen.kt`. Words: `PlanText.kt` |
 | Learn | `LearnScreen.kt`, `TechniqueVideoScreen.kt`, `EquipmentScreen.kt`, `RulesScreen.kt` |
 | You, Settings | `YouScreen.kt`, `SettingsScreen.kt` (stored by `SettingsRepository.kt`) |
 | Footwork setup | `FootworkScreen.kt` puts the cards in order: `FootworkCourtCards.kt` (corners, or the pattern, on the court), `FootworkPaceAndGoalCards.kt`, `FootworkCueCards.kt` (calls, Smart, fake cues, random timing). The sheets that slide up: `FootworkPresets.kt`, `DrillPatternsUi.kt`, `DrillCueSettingsUi.kt` |

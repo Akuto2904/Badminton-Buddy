@@ -53,8 +53,9 @@ class PlanTextTest {
             listOf("12" to "Sessions", "2.2 to 1.8 s" to "Between calls", "+0.2 m/s" to "Average speed", "−35 ms" to "Reaction time"),
             planSummaryFigures(measured)
         )
+        assertEquals("2.2 s", planSummaryFigures(measured.copy(paceToTenths = 22))[1].first)
         assertEquals(2, planSummaryFigures(measured.copy(speedChangeMs = null, reactionChangeMs = null)).size)
         assertEquals("You reached this plan's fastest pace, so Advanced footwork is next.", suggestionText(plan, TrainingPlans.ADVANCED))
-        assertEquals("Do it once more to get your pace down before the next level.", suggestionText(plan, plan))
+        assertEquals("Do it once more to bring your pace down, or move up to Advanced footwork if it already feels comfortable.", suggestionText(plan, plan))
     }
 }

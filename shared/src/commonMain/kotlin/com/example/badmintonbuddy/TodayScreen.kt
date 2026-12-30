@@ -12,7 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scoreboard
 import androidx.compose.material3.Card
@@ -181,10 +181,10 @@ private fun TodayCards(
             when (session) {
                 null -> null
                 is TodaysSession.Plan -> {
-                    { LinkRow("Your training plan", Icons.Default.EventNote, detail = planProgressText(session.enrollment), onClick = onOpenPlan) }
+                    { LinkRow("Your training plan", Icons.AutoMirrored.Filled.EventNote, detail = planProgressText(session.enrollment), onClick = onOpenPlan) }
                 }
                 else -> {
-                    { LinkRow("Follow a training plan", Icons.Default.EventNote, detail = "4 weeks that adapt to how you do", onClick = onOpenPlan) }
+                    { LinkRow("Follow a training plan", Icons.AutoMirrored.Filled.EventNote, detail = "4 weeks that adapt to how you do", onClick = onOpenPlan) }
                 }
             },
             if (session == null || session == TodaysSession.QuickStart) null else {

@@ -57,6 +57,7 @@ FORM VIDEOS
 • Compare two clips side by side, lined up on the moment of the hit
 
 PROGRESS
+• Four-week training plans for three levels that adapt to your speed and how sessions feel
 • A weekly goal you set, with streaks and totals
 • Weekly charts of speed and moves per minute
 • Finds your weakest corner and starts a drill to train it
@@ -65,7 +66,7 @@ PROGRESS
 MORE
 • Quick rules reference: lines, serves, lets and faults
 • Equipment advice for racquets, strings, shoes, shuttles and grips, tailored to your level and budget
-• Daily practice reminders
+• Practice reminders, daily or on your training plan's days
 • Dark mode that follows your phone, high contrast, adjustable text size and TalkBack support
 
 PRIVATE BY DESIGN

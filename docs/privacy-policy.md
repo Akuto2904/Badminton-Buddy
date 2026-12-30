@@ -31,7 +31,7 @@ yourself, see below), or advertising ID.
 Everything you create is kept in the app's private storage, which other apps can't read:
 
 - Footwork drill history (date, duration, sets and reps, and movement figures such as average speed),
-  saved drill presets, drill patterns you make or import, and bookmarks.
+  training plans (your days, reminder time, sessions and how you said they felt), saved drill presets, drill patterns you make or import, and bookmarks.
 - Matches you score: player and team names you type, scores, and head-to-head records.
 - Your settings (name, skill level, theme, text size, drill call options and similar).
 - Form videos you record or import (see below), stored **encrypted** with a key held in your phone's
@@ -51,7 +51,7 @@ the app's data to your Google account, and restores it when you install the app 
 reinstall it. This is a feature of Android and your Google account: **we can't see or access these
 backups.**
 
-- **Included:** a snapshot of your drill and match history, presets, patterns, bookmarks and settings (including
+- **Included:** a snapshot of your drill and match history, training plans, presets, patterns, bookmarks and settings (including
   the name you entered).
 - **Excluded:** form videos (they are encrypted with a key that only exists on your current phone), the
   YouTube cache, temporary files and the app's live database files.
@@ -173,8 +173,8 @@ your name, history or anything else, and nothing is shared unless you choose to.
 
 ## Notifications
 
-- **Daily practice reminder (optional):** a local notification scheduled on your phone when you turn
-  reminders on in Settings. No server is involved.
+- **Practice reminders (optional):** local notifications scheduled on your phone when you turn the daily
+  reminder on in Settings, or choose a reminder for a training plan. No server is involved.
 - **Running drill:** while a footwork drill runs with the screen off, Android shows an ongoing notification
   with Pause and End controls, so the drill can keep timing and calling. Recent
   versions of Android can also show its progress in the status bar and on the lock screen. It never leaves
@@ -190,8 +190,8 @@ any time in your phone's settings.
 | Internet, network state | YouTube searches and playback; showing "You're offline" when there is no connection. |
 | Microphone | Voice scoring only, when you turn it on. |
 | Health Connect: write exercise | Saves finished drills and matches as workouts, only if you turn it on. |
-| Notifications, live updates | Daily reminder and the running-drill notification. |
-| Run at startup | Re-schedules your daily reminder after the phone restarts. |
+| Notifications, live updates | Daily and training plan reminders, and the running-drill notification. |
+| Run at startup | Re-schedules your reminders after the phone restarts. |
 | Foreground service (media playback), keep awake | Keeps a footwork drill timing and calling while the screen is off or the phone is in your pocket. |
 
 ## Children

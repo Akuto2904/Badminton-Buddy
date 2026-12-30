@@ -162,7 +162,7 @@ private fun ScheduleScreen(
             }
             item {
                 TitledCard("Reminder", spacing = 8.dp) {
-                    LabelledSwitch("Remind me on these days", "Not on a day you have already trained", reminderOn) { reminderOn = it }
+                    LabelledSwitch("Remind me on these days", "Skipped once that day's session is done", reminderOn) { reminderOn = it }
                     if (reminderOn) {
                         ValueStepper(
                             label = "Time",
