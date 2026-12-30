@@ -26,7 +26,9 @@ class DrillSessionControllerTest {
         val scope: TestScope,
         var options: DrillCueSettings = DrillCueSettings(),
         val canSpeak: Boolean = true,
-        seed: Int = 1
+        seed: Int = 1,
+        /** None by default, so the other tests' times start at Start. */
+        countdown: Int = 0
     ) : DrillSounds, DrillBackground {
         val sounds = mutableListOf<Sound>()
         val ducked = mutableListOf<Boolean>()
@@ -36,6 +38,7 @@ class DrillSessionControllerTest {
         var sensorOn = false
         var motion: (Float, Long) -> Unit = { _, _ -> }
         var speed: (Float) -> Unit = {}
+        var pulse: () -> Unit = {}
         val savedExtras = mutableListOf<SessionExtras>()
         var history: List<Map<CourtDirection, CornerSpeed>> = emptyList()
         var failOnPlay = false
@@ -76,11 +79,12 @@ class DrillSessionControllerTest {
                     sensorOn = true
                     motion = onMotion
                     speed = onSpeed
+                    pulse = onPulse
                 }
                 override fun stop() { sensorOn = false }
             },
             background = this,
-            settings = { options },
+            settings = { options.copy(countdownSeconds = countdown) },
             saveDrill = { _, reps, extras -> saved += reps; savedExtras += extras },
             recentSpeeds = { history },
             now = { scope.currentTime },
@@ -141,6 +145,105 @@ class DrillSessionControllerTest {
         assertEquals(listOf(3), h.saved)
         assertEquals(listOf("running", "ended"), h.hold)
         assertFalse(h.sensorOn)
+    }
+
+    @Test
+    fun aDrillCountsDownToItsFirstCall() = runTest {
+        val h = Harness(this, countdown = 5)
+        h.start(reps3)
+        val shown = (0 until 5).map { h.session.countdownSeconds.also { h.advance(1_000) } }
+        assertEquals(listOf<Int?>(5, 4, 3, 2, 1), shown)
+        assertNull(h.session.countdownSeconds)
+        assertEquals(1, h.session.currentSetReps, "the first call comes as the count ends")
+        h.advance(20_000)
+        assertEquals(listOf(1_000L, 2_000L, 3_000L, 4_000L), h.named("tick").map { it.at })
+        assertEquals(listOf(5_000L, 7_000L, 9_000L, 11_000L), h.named("beep").map { it.at })
+        assertEquals(6L, h.savedExtras.single().activeSeconds, "the countdown isn't drilling time")
+    }
+
+    @Test
+    fun theCountIsSpokenWithCornerNamesAndTicksWithNumbers() = runTest {
+        val names = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES), countdown = 5)
+        names.start(reps3)
+        names.advance(4_900)
+        assertEquals(listOf("Get ready", "Four", "Three", "Two", "One"), names.sounds.map { it.name })
+        names.advance(200)
+        assertEquals(names.sounds.first().at + 5_000, names.calls.first().at)
+
+        val numbers = Harness(this, DrillCueSettings(cueStyle = CueStyle.NUMBERS), countdown = 5)
+        numbers.start(reps3)
+        numbers.advance(4_900)
+        assertEquals(listOf("Get ready", "tick", "tick", "tick", "tick"), numbers.sounds.map { it.name }, "a number would sound like a corner")
+    }
+
+    @Test
+    fun aLongCountdownIsQuietAtFirstAndKeepsTheSplitStepTick() = runTest {
+        val h = Harness(this, DrillCueSettings(splitStepEnabled = true, splitStepLeadMillis = 300), countdown = 8)
+        h.start(reps3)
+        h.advance(8_500)
+        assertEquals(listOf(3_000L, 4_000L, 5_000L, 6_000L, 7_000L, 7_700L), h.named("tick").map { it.at })
+        assertEquals(listOf(8_000L), h.named("beep").map { it.at })
+    }
+
+    @Test
+    fun carryingOnByHandCountsThreeSeconds() = runTest {
+        val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES), countdown = 5)
+        h.start(reps3.copy(totalSets = 3))
+        h.advance(2_500)
+        h.controller.togglePause() // during the first countdown
+        assertNull(h.session.countdownSeconds)
+        h.advance(60_000)
+        assertTrue(h.calls.isEmpty(), "a paused countdown stays paused")
+
+        h.controller.togglePause()
+        runCurrent()
+        val resumed = currentTime
+        assertEquals(3, h.session.countdownSeconds)
+        h.advance(3_100)
+        assertEquals(listOf("Resuming", "Two", "One"), h.sounds.filter { it.at >= resumed }.map { it.name }.dropLast(1))
+        assertEquals(resumed + 3_000, h.calls.single().at)
+
+        h.advance(6_000)
+        assertTrue(h.session.isResting)
+        h.controller.skipRest()
+        runCurrent()
+        val skipped = currentTime
+        assertEquals(3, h.session.countdownSeconds)
+        h.advance(3_100)
+        assertEquals(skipped + 3_000, h.calls.last().at)
+
+        h.advance(6_000)
+        assertTrue(h.session.isResting)
+        h.advance(15_000)
+        assertNull(h.session.countdownSeconds, "a rest that runs out needs no second countdown")
+        h.advance(1_100)
+        assertEquals(3 to 1, h.session.currentSet to h.session.currentSetReps)
+    }
+
+    @Test
+    fun nothingCountsDuringTheCountdown() = runTest {
+        val h = Harness(this, countdown = 5)
+        h.start(DrillConfig(goalMode = DrillGoalMode.TIME, targetDurationSeconds = 30))
+        repeat(4) {
+            h.pulse()
+            h.speed(3f)
+            h.advance(1_000)
+        }
+        assertEquals(0, h.session.movementPulses)
+        assertEquals(0f, h.session.currentSpeedMs)
+        assertEquals(30, h.session.timeRemainingSeconds)
+        assertEquals("Footwork drill starting", drillNotificationText(h.controller.uiState).title)
+        h.advance(3_000)
+        assertEquals(28, h.session.timeRemainingSeconds, "the clock starts with the first call")
+
+        val ended = Harness(this, countdown = 5)
+        ended.start(reps3)
+        ended.advance(2_000)
+        ended.controller.endDrill()
+        ended.advance(10_000)
+        assertTrue(ended.saved.isEmpty() && ended.named("beep").isEmpty())
+        assertNull(ended.session.countdownSeconds)
+        assertEquals("ended", ended.hold.last())
     }
 
     @Test

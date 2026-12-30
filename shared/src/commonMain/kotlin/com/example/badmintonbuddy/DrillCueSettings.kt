@@ -31,11 +31,19 @@ data class DrillCueSettings(
     val handedness: Handedness = Handedness.RIGHT,
     val cornerLabels: CornerLabels = CornerLabels.LEFT_RIGHT,
     /** Shows fakes in red with a question mark, for learning them. Otherwise a fake looks like any other call. */
-    val markFakes: Boolean = false
+    val markFakes: Boolean = false,
+    /** From Start to the first call. */
+    val countdownSeconds: Int = DrillTiming.DEFAULT_COUNTDOWN_SECONDS
 ) {
     val naming: CornerNaming get() = CornerNaming(cornerLabels, handedness)
 
-    fun validated() = copy(splitStepLeadMillis = DrillTiming.clampSplitStepLeadMillis(splitStepLeadMillis))
+    /** The countdown when the player carries on by hand: after a pause or a skipped rest. */
+    val resumeCountdownSeconds: Int get() = minOf(countdownSeconds, DrillTiming.RESUME_COUNTDOWN_SECONDS)
+
+    fun validated() = copy(
+        splitStepLeadMillis = DrillTiming.clampSplitStepLeadMillis(splitStepLeadMillis),
+        countdownSeconds = countdownSeconds.coerceIn(DrillTiming.MIN_COUNTDOWN_SECONDS, DrillTiming.MAX_COUNTDOWN_SECONDS)
+    )
 }
 
 /** One spoken clip. [id] is also its file name in the cache. */
@@ -97,6 +105,9 @@ object CuePhrases {
     }
 
     fun set(number: Int): CuePhrase = sets[number] ?: nextSet
+
+    /** "Five" … "One" before the first call. Shares its clips with the corner numbers. */
+    fun countdown(secondsLeft: Int): CuePhrase? = numbers.values.elementAtOrNull(secondsLeft - 1)
 
     /** Every phrase of [CuePack.CORE]. */
     val ALL: List<CuePhrase> = names.values + numbers.values + sets.values +

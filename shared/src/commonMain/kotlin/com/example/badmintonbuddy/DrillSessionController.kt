@@ -188,6 +188,7 @@ class DrillSessionController internal constructor(
                 isDrillActive = true,
                 isResting = false,
                 isPaused = false,
+                countdownSeconds = null,
                 currentSet = 1,
                 currentSetReps = 0,
                 totalCompletedReps = 0,
@@ -213,7 +214,7 @@ class DrillSessionController internal constructor(
         // Started while the app is on screen, which is what lets it play sound in the background later.
         background.running()
         startMovementSensor()
-        launchSet(CuePhrases.GET_READY, beep = false)
+        launchSet(CuePhrases.GET_READY, beep = false, countdown = settings().countdownSeconds)
     }
 
     /**
@@ -228,7 +229,7 @@ class DrillSessionController internal constructor(
             sensor.start(
                 onPulse = {
                     val session = uiState.session
-                    if (session.isDrillActive && !session.isResting && !session.isPaused) {
+                    if (session.isCalling) {
                         uiState = uiState.copy(session = session.copy(movementPulses = session.movementPulses + 1))
                     }
                 },
@@ -245,7 +246,7 @@ class DrillSessionController internal constructor(
     private fun onSpeedSample(speedMs: Float) {
         val session = uiState.session
         if (!session.isDrillActive) return
-        val idle = session.isResting || session.isPaused
+        val idle = !session.isCalling
         val shown = if (idle) 0f else speedMs
         if (!idle) speedTracker.onSpeed(speedMs, sensor.clockMillis())
         val time = now()
@@ -295,6 +296,7 @@ class DrillSessionController internal constructor(
         uiState = uiState.copy(
             session = uiState.session.copy(
                 isPaused = true,
+                countdownSeconds = null,
                 currentDirection = null,
                 currentShot = null,
                 isFakeActive = false,
@@ -314,7 +316,7 @@ class DrillSessionController internal constructor(
             cues.announce(CuePhrases.RESUMING, beep = false)
             launchRestLoop()
         } else {
-            launchSet(CuePhrases.RESUMING, beep = false)
+            launchSet(CuePhrases.RESUMING, beep = false, countdown = settings().resumeCountdownSeconds)
         }
     }
 
@@ -328,6 +330,7 @@ class DrillSessionController internal constructor(
                 isDrillActive = false,
                 isResting = false,
                 isPaused = false,
+                countdownSeconds = null,
                 currentDirection = null,
                 currentShot = null,
                 isFakeActive = false
@@ -356,19 +359,39 @@ class DrillSessionController internal constructor(
 
     // --- The core drill engine ---
 
-    /** Gets the sounds ready, announces the set (or beeps), then starts its cues and timer. */
-    private fun launchSet(phrase: CuePhrase, beep: Boolean) {
+    /**
+     * Gets the sounds ready, announces the set (or beeps), then starts its cues and timer: after counting
+     * down [countdown] seconds, or with 0 after a short get-ready pause.
+     */
+    private fun launchSet(phrase: CuePhrase, beep: Boolean, countdown: Int) {
         setStartJob?.cancel()
         setStartJob = engine {
             val spoken = cues.begin()
             uiState = uiState.copy(session = uiState.session.copy(spokenCalls = spoken))
             checkReactionExclusion()
             if (uiState.config.smart && smartHistory == null) smartHistory = loadSmartHistory()
-            startActiveSegment()
-            val announcement = cues.announce(phrase, beep)
-            launchDrillLoop(DrillTiming.getReadyMillis(announcement, tickLeadMillis))
+            if (countdown > 0) {
+                countDown(countdown, cues.announce(phrase, beep))
+                startActiveSegment()
+                launchDrillLoop(getReadyMillis = 0L)
+            } else {
+                startActiveSegment()
+                launchDrillLoop(DrillTiming.getReadyMillis(cues.announce(phrase, beep), tickLeadMillis))
+            }
             if (uiState.config.goalMode == DrillGoalMode.TIME) launchTimerLoop()
         }
+    }
+
+    /** Counts down to the first call, on screen and aloud. The split-step tick comes in the last second. */
+    private suspend fun countDown(seconds: Int, announcementMillis: Long) {
+        for (left in seconds downTo 1) {
+            uiState = uiState.copy(session = uiState.session.copy(countdownSeconds = left))
+            // The announcement has the first second, and longer if it needs it: a number would cut it off.
+            val elapsed = (seconds - left) * 1_000L
+            if (elapsed > 0L && elapsed >= announcementMillis) cues.countDown(left)
+            if (left > 1) delay(1_000L) else waitForCue(1_000L)
+        }
+        uiState = uiState.copy(session = uiState.session.copy(countdownSeconds = null))
     }
 
     /** Checked before every set and at the end, because a speaker can connect during a drill. */
@@ -429,7 +452,6 @@ class DrillSessionController internal constructor(
     private fun launchDrillLoop(getReadyMillis: Long) {
         drillJob?.cancel()
         drillJob = engine {
-            // Get-ready pause before the first move of a set, and after resuming from a pause
             waitForCue(getReadyMillis)
 
             while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
@@ -599,12 +621,15 @@ class DrillSessionController internal constructor(
                 uiState = uiState.copy(session = uiState.session.copy(restTimeRemaining = uiState.session.restTimeRemaining - 1))
             }
             if (uiState.session.isDrillActive && uiState.session.isResting && uiState.session.restTimeRemaining <= 0) {
-                skipRest() // Auto advance when timer hits 0
+                startNextSet(countdown = 0) // The rest itself was the countdown.
             }
         }
     }
 
-    fun skipRest() {
+    /** Starts the next set early. The player is at the phone, so they get the time to put it away. */
+    fun skipRest() = startNextSet(countdown = settings().resumeCountdownSeconds)
+
+    private fun startNextSet(countdown: Int) {
         val session = uiState.session
         if (!session.isDrillActive || !session.isResting) return
         restJob?.cancel()
@@ -613,7 +638,8 @@ class DrillSessionController internal constructor(
             session = DrillRules.beginNextSet(session, uiState.config).copy(isPaused = false)
         )
         background.running()
-        launchSet(CuePhrases.set(uiState.session.currentSet), beep = true)
+        // Beeps are calls; with a countdown its ticks say that the set is coming.
+        launchSet(CuePhrases.set(uiState.session.currentSet), beep = countdown == 0, countdown)
     }
 
     companion object {

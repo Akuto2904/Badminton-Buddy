@@ -66,8 +66,9 @@ class FootworkSetupTest {
     @Test
     fun theCallsRowSaysWhatIsOn() {
         val all = DrillCueSettings(cueStyle = CueStyle.NUMBERS, splitStepEnabled = true, callShots = true, groupMode = true)
-        assertEquals("${CueStyle.NUMBERS.label}, split-step tick, shots, group mode", callsSummary(all, audioOn = true, spokenSupported = true))
-        assertEquals("Silent, shots, group mode", callsSummary(all, audioOn = false, spokenSupported = true))
-        assertEquals(CueStyle.BEEP.label, callsSummary(DrillCueSettings(cueStyle = CueStyle.NUMBERS), audioOn = true, spokenSupported = false))
+        assertEquals("Numbers, 5 s countdown, split-step tick, shots, group mode", callsSummary(all, audioOn = true, spokenSupported = true))
+        assertEquals("Silent, 5 s countdown, shots, group mode", callsSummary(all, audioOn = false, spokenSupported = true))
+        val quick = DrillCueSettings(cueStyle = CueStyle.NUMBERS, countdownSeconds = 3)
+        assertEquals("Beep, 3 s countdown", callsSummary(quick, audioOn = true, spokenSupported = false))
     }
 }

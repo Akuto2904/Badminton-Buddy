@@ -39,7 +39,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -125,6 +127,17 @@ internal fun ActiveDrillFullScreen(
                         contentDescription = "Rest timer",
                         modifier = Modifier.size(cueSize * 0.5f),
                         tint = accent
+                    )
+                    session.countdownSeconds != null -> Text(
+                        "${session.countdownSeconds}",
+                        // Sized by the space it has: it stands in for the arrow, so text size doesn't apply.
+                        modifier = Modifier.clearAndSetSemantics {
+                            contentDescription = "First call in ${counted(session.countdownSeconds, "second")}"
+                        },
+                        fontSize = with(LocalDensity.current) { (cueSize * 0.7f).toSp() },
+                        lineHeight = with(LocalDensity.current) { (cueSize * 0.8f).toSp() },
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent
                     )
                     direction != null -> Icon(
                         Icons.Default.ArrowUpward,

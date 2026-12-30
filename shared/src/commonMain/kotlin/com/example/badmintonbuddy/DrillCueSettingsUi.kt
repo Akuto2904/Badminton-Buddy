@@ -49,6 +49,7 @@ internal fun DrillCueSettingsSection() {
         }
         SplitStepOptions(cues)
     }
+    CountdownStepper(cues)
     CallShotsSwitch(cues)
     CornerLabelOptions(cues)
     GroupModeSwitch(cues)
@@ -78,6 +79,7 @@ internal fun DrillCallsSheet(config: DrillConfig, onDismiss: () -> Unit) {
                     paceWarning(config)?.let { WarningText(it) }
                     SplitStepOptions(cues)
                 }
+                CountdownStepper(cues)
                 CallShotsSwitch(cues)
                 GroupModeSwitch(cues)
                 if (supported) {
@@ -130,6 +132,21 @@ private fun SplitStepOptions(cues: DrillCueSettings) {
             onChange = { lead -> change { it.copy(splitStepLeadMillis = lead.toLong()) } }
         )
     }
+}
+
+/** From Start to the first call. */
+@Composable
+private fun CountdownStepper(cues: DrillCueSettings) {
+    ValueStepper(
+        label = "Countdown",
+        value = cues.countdownSeconds,
+        range = DrillTiming.MIN_COUNTDOWN_SECONDS..DrillTiming.MAX_COUNTDOWN_SECONDS,
+        step = 1,
+        common = listOf(3, 5, 7, 10),
+        text = { "$it s" },
+        onChange = { seconds -> change { it.copy(countdownSeconds = seconds) } }
+    )
+    Hint("From Start to the first call, to put the phone away and get to base. After a pause it is ${DrillTiming.RESUME_COUNTDOWN_SECONDS} s.")
 }
 
 @Composable

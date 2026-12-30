@@ -82,8 +82,17 @@ internal object DrillTiming {
 
     /** The time after a true cue that follows a fake never drops below this, so it stays playable. */
     const val MIN_CUE_DELAY_MILLIS = 350L
-    /** Pause before the first cue of a set, and after resuming. */
+    /** Pause before the first cue of a set that starts by itself after a rest. */
     const val GET_READY_MILLIS = 800L
+
+    /** From Start to the first call, in seconds: time to pocket the phone and reach base. */
+    const val MIN_COUNTDOWN_SECONDS = 3
+    const val MAX_COUNTDOWN_SECONDS = 10
+    const val DEFAULT_COUNTDOWN_SECONDS = 5
+    /** The countdown after a pause or a skipped rest, unless the player's own is shorter. */
+    const val RESUME_COUNTDOWN_SECONDS = 3
+    /** Longer countdowns are silent until this many seconds are left. */
+    const val COUNTED_ALOUD_SECONDS = 5
 
     const val MIN_SPLIT_STEP_LEAD_MILLIS = 150L
     const val MAX_SPLIT_STEP_LEAD_MILLIS = 400L

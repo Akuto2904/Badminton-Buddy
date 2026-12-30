@@ -48,6 +48,7 @@ internal fun drillNotificationText(state: FootworkUiState): DrillNotificationTex
     }
     return when {
         session.isPaused -> DrillNotificationText("Footwork drill paused", progress)
+        session.countdownSeconds != null -> DrillNotificationText("Footwork drill starting", progress)
         session.isResting -> DrillNotificationText(
             "Rest • ${session.restTimeRemaining} s",
             "Next: set ${session.currentSet + 1} of ${config.totalSets}"

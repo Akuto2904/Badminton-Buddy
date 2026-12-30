@@ -73,6 +73,8 @@ data class DrillSessionState(
     val isResting: Boolean = false,
     /** Drill (or rest countdown) is frozen; cues, timers and speed tracking resume where they left off. */
     val isPaused: Boolean = false,
+    /** Seconds until the first call after Start, a pause or a skipped rest; null once calls are coming. */
+    val countdownSeconds: Int? = null,
     val currentDirection: CourtDirection? = null,
     /** The shot to play at [currentDirection], when shots are called. A fake shows one too. */
     val currentShot: ShotType? = null,
@@ -101,7 +103,10 @@ data class DrillSessionState(
     val activeSeconds: Long = 0L,
     /** Detected movements per active minute; null without a sensor or for very short sessions. */
     val movesPerMinute: Float? = null
-)
+) {
+    /** The player is being called: not resting, paused or counting down. Only then does movement count. */
+    val isCalling: Boolean get() = isDrillActive && !isResting && !isPaused && countdownSeconds == null
+}
 
 /** The setup and the running drill together, as the Footwork screens draw them. */
 data class FootworkUiState(

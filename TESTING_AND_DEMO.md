@@ -176,6 +176,7 @@ Tried on an Android 11 emulator with uploaded 30 and 60 fps test clips: frame st
 
 **Drill calls and pocket mode**
 - [ ] Run each cue style (Beep, Corner names, Numbers) at the fastest pace allowed (0.6 s). Beeps keep up. Setup warns if a spoken call won't fit, and the pace it suggests gives whole calls.
+- [ ] Start a drill and put the phone in your pocket: 5 seconds is enough to reach base before the first call. Corner names counts "four, three, two, one" aloud; Beep and Numbers tick. Pause and resume: 3 seconds. Try 3 and 10 seconds under Calls.
 - [ ] Turn on the split-step tick: it feels right before each call at 250 ms. Try 150 and 400 ms, and a drill with fake cues.
 - [ ] Run a 3-set drill with rests and the screen off, phone in a pocket: calls, rest and set announcements continue, and Pause, Resume and End work from the lock-screen notification.
 - [ ] Play music from another app: it dips under each call and comes back. With "Lower music during calls" off, it doesn't dip.

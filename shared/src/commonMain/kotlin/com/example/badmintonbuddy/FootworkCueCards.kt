@@ -102,9 +102,10 @@ private fun CallsRow(onOpen: () -> Unit) {
     )
 }
 
-/** "Corner names, split-step tick, group mode": the call options that are on. */
+/** "Corner names, 5 s countdown, group mode": the call options that are on. */
 internal fun callsSummary(cues: DrillCueSettings, audioOn: Boolean, spokenSupported: Boolean): String = buildList {
     add(if (!audioOn) "Silent" else if (spokenSupported) cues.cueStyle.label else CueStyle.BEEP.label)
+    add("${cues.countdownSeconds} s countdown")
     if (audioOn && spokenSupported && cues.splitStepEnabled) add("split-step tick")
     if (cues.callShots) add("shots")
     if (cues.groupMode) add("group mode")

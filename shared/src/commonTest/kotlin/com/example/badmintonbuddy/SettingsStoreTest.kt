@@ -354,12 +354,17 @@ class SettingsStoreTest {
         assertEquals(DrillCueSettings(), settings.drillCues.value)
         assertEquals(CueStyle.BEEP, settings.drillCues.value.cueStyle, "drills sound as before until changed")
         val chosen = DrillCueSettings(
-            CueStyle.NUMBERS, true, true, 300, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND, markFakes = true
+            CueStyle.NUMBERS, true, true, 300, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND,
+            markFakes = true, countdownSeconds = 8
         )
         settings.setDrillCues(chosen)
         assertEquals(chosen, loaded(map).drillCues.value)
-        settings.setDrillCues(chosen.copy(splitStepLeadMillis = 5_000))
+        settings.setDrillCues(chosen.copy(splitStepLeadMillis = 5_000, countdownSeconds = 60))
         assertEquals(400, loaded(map).drillCues.value.splitStepLeadMillis)
+        assertEquals(10, loaded(map).drillCues.value.countdownSeconds)
+        settings.setDrillCues(chosen.copy(countdownSeconds = 0))
+        assertEquals(3, loaded(map).drillCues.value.countdownSeconds)
+        assertEquals(3, chosen.resumeCountdownSeconds, "shorter after a pause")
         map.values["drill_cue_style"] = "BOGUS"
         assertEquals(CueStyle.BEEP, loaded(map).drillCues.value.cueStyle)
         settings.resetAll()
@@ -369,7 +374,8 @@ class SettingsStoreTest {
     @Test
     fun drillCueSettingsTravelInBackupsAndOlderOnesLeaveThemAlone() {
         val chosen = DrillCueSettings(
-            CueStyle.CORNER_NAMES, true, true, 350, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND, markFakes = true
+            CueStyle.CORNER_NAMES, true, true, 350, false, false, true, true, Handedness.LEFT, CornerLabels.FOREHAND_BACKHAND,
+            markFakes = true, countdownSeconds = 8
         )
         val settings = loaded().also { it.setDrillCues(chosen) }
         // Through the real settings.json text, not just the object.

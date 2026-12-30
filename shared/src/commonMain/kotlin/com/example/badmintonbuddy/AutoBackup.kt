@@ -26,7 +26,7 @@ object AutoBackupFormat {
      * always are (missing fields take their defaults).
      * 1: first version. 2: matches carry `editedAtMillis`. 3: settings carry the drill call settings.
      * 4: drill patterns, and settings carry shot calls, handedness and corner labels.
-     * 5: drills carry reaction times. 6: settings carry the theme and marked fakes.
+     * 5: drills carry reaction times. 6: settings carry the theme, marked fakes and the countdown.
      */
     const val FORMAT_VERSION = 6
 
