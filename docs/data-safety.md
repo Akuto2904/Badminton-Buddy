@@ -1,7 +1,7 @@
 # Play Console: Data safety draft
 
 Proposed answers for Play Console › App content › **Data safety**, based on the code on the
-`no-accounts` branch (app ID `app.badmintonbuddy.android`, version 1.0.0). **Decided on
+`main` branch (app ID `app.badmintonbuddy.android`, version 1.0.0). **Decided on
 2026-12-27: declare both voice audio and the YouTube player.** Answers for Google's QR scanner library were added on 2026-12-30 (decision 5). Re-check this whenever a permission, SDK or network call is added.
 
 ## 1. Permissions

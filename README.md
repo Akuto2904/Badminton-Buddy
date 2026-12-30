@@ -314,11 +314,11 @@ Outputs: `androidApp/build/outputs/bundle/release/Badminton Buddy-release.aab` (
 
 ## Continuous integration
 
-[![CI](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml/badge.svg?branch=no-accounts)](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml)
+[![CI](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Akuto2904/Badminton-Buddy/actions/workflows/ci.yml)
 
 The badge only shows for people with access, because the repository is private.
 
-[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every push to `no-accounts`, on pull requests, and on demand (**Actions → CI → Run workflow**). A newer push cancels the run already in progress. On `ubuntu-latest` with JDK 17 it:
+[`.github/workflows/ci.yml`](./.github/workflows/ci.yml) runs on every push to `main`, on pull requests, and on demand (**Actions → CI → Run workflow**). A newer push cancels the run already in progress. On `ubuntu-latest` with JDK 17 it:
 
 1. checks that the Gradle wrapper hasn't been tampered with;
 2. runs `./gradlew :shared:testAndroidHostTest`, which covers the common tests and the Android host database tests (iOS targets can't build on Linux, so they are skipped);
