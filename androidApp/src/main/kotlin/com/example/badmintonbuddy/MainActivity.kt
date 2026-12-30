@@ -32,6 +32,9 @@ class MainActivity : ComponentActivity() {
         DatabaseProvider.init(createDatabaseDriverFactory(applicationContext))
         // Restores the automatic backup on a fresh install (off the main thread), then keeps it fresh.
         AutoBackup.start(applicationContext)
+        // Notes drill times, and writes finished workouts if the player turned Health Connect on.
+        HealthConnect.start(applicationContext)
+        SharedCardFiles.clearAtStart(applicationContext)
         ReminderScheduler.setDailyReminderEnabled(SettingsRepository.remindersEnabled.value)
         setContent {
             val darkMode by SettingsRepository.darkModeEnabled.collectAsState()

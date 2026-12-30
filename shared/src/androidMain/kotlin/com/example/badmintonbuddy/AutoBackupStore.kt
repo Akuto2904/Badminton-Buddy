@@ -129,15 +129,23 @@ class AutoBackupEngine(
      * Imports the snapshot if — and only if — the database has no user data and the snapshot is
      * valid. All rows go in one transaction; settings (and onboarding) are applied only after it
      * commits. Any failure rolls back, keeps the snapshot, and returns [AutoRestoreResult.Skipped].
+     *
+     * Only on the [firstLaunch] of an install can the snapshot have come from a backup. After that it
+     * is this app's own, so it is left alone: importing it would "restore" a new user's profile, and
+     * say so, at every launch until they save something.
      */
-    suspend fun restoreIfNeeded(): AutoRestoreResult {
+    suspend fun restoreIfNeeded(firstLaunch: Boolean = true): AutoRestoreResult {
         return try {
             if (repository.hasUserData()) return AutoRestoreResult.LiveDataKept
-            val current = withContext(Dispatchers.IO) { Triple(store.readSnapshot(), store.readSettings(), store.readUnrestored()) }
-            var result = restoreFrom(current.first, current.second, keepOnFailure = true)
-            // A copy an older app version couldn't import (e.g. a newer format) may be importable now.
+            var result: AutoRestoreResult = AutoRestoreResult.NothingToRestore
+            val unrestored = withContext(Dispatchers.IO) { store.readUnrestored() }
+            if (firstLaunch) {
+                val (snapshot, savedSettings) = withContext(Dispatchers.IO) { store.readSnapshot() to store.readSettings() }
+                result = restoreFrom(snapshot, savedSettings, keepOnFailure = true)
+            }
+            // A backup an older app version couldn't import (e.g. a newer format) may be importable now.
             if (result == AutoRestoreResult.NothingToRestore || result is AutoRestoreResult.Skipped) {
-                val (oldSnapshot, oldSettings) = current.third
+                val (oldSnapshot, oldSettings) = unrestored
                 if (oldSnapshot != null) {
                     val retry = restoreFrom(oldSnapshot, oldSettings, keepOnFailure = false)
                     if (retry is AutoRestoreResult.Restored) result = retry

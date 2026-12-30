@@ -133,7 +133,7 @@ sealed interface SnapshotCheck {
 sealed interface AutoRestoreResult {
     /** The database already had data, so the live data wins. */
     data object LiveDataKept : AutoRestoreResult
-    /** No snapshot, or an empty one. */
+    /** No snapshot from a backup, or an empty one. */
     data object NothingToRestore : AutoRestoreResult
     /** Skipped (corrupt, partial, newer, or the import failed and was rolled back). The file is kept. */
     data class Skipped(val reason: String) : AutoRestoreResult
@@ -142,7 +142,8 @@ sealed interface AutoRestoreResult {
 
 /**
  * Startup restore state for the UI: while [checking], the app shows a brief loading screen instead
- * of onboarding; [message] is the one-time "Welcome back" note after a restore.
+ * of onboarding; [message] is the "Welcome back" note, set only when a backup was really restored,
+ * which can happen once per install.
  */
 object AutoRestoreStatus {
     private val _checking = MutableStateFlow(false)

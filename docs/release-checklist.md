@@ -56,11 +56,17 @@ in Play Console is done yet.
         show the notification, then press End.
       - Be ready to argue *mediaPlayback* over *specialUse* if a reviewer pushes back. The audio is the
         core of the feature.
-- [ ] **Health apps declaration:** the app uses **no Health Connect** and no health permissions (checked:
-      no Health Connect dependency or permission). If Play Console asks whether it's a health app,
-      fitness training counts as "Health & fitness" in the store category only. Answer the health
-      declaration with *no health features requiring declaration*, or tick "Activity and fitness" if the
-      form insists, without claiming Health Connect access.
+- [ ] **Health apps declaration (required: the app writes to Health Connect).** App content › Health apps:
+      - Health features: tick **Activity and fitness**.
+      - Health Connect data types: **Exercise, write only** (`android.permission.health.WRITE_EXERCISE`). No
+        read access.
+      - Reason: "When the user turns on 'Save workouts to Health Connect', the app adds each footwork drill or
+        badminton match they finish as a badminton exercise session (start time, end time and a generic title),
+        so it counts in their fitness history. The app doesn't read any health data."
+      - The privacy policy must be live at its public URL first, and `PRIVACY_POLICY_URL` must point to it: the
+        Health Connect permission screen links to it through the app. It must cover Health Connect (the draft
+        does).
+      - Do this before sending any build with this permission for review, including the closed test.
 - [ ] **Advertising ID:** "No" (the app doesn't use it; no `AD_ID` permission in the merged manifest. Check
       with the command in `docs/data-safety.md`).
 

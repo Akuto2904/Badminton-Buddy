@@ -146,6 +146,7 @@ fun MatchDetailScreen(matchId: Long, onBack: () -> Unit, onOpenScoreboard: () ->
                         }) { Text(if (match.completed) "Continue match / Add set" else "Resume match") }
                         if (match.completed) {
                             OutlinedButton(onClick = { editing = true }) { Text("Edit scores") }
+                            ShareMatchButton(match.config, match.sets, match.winner, match.names, match.updatedAtMillis)
                         }
                         OutlinedButton(onClick = { confirmDelete = true }) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)
