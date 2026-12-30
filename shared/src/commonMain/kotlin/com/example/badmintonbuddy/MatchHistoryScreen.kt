@@ -15,7 +15,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -61,10 +60,11 @@ fun MatchHistoryScreen(onBack: () -> Unit, onOpenMatch: (Long) -> Unit) {
     ) {
         item { ScreenHeader(MATCH_HISTORY_DESTINATION, onBack) }
         item {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !showHeadToHead, onClick = { showHeadToHead = false }, label = { Text("Matches (${matches.size})") })
-                FilterChip(selected = showHeadToHead, onClick = { showHeadToHead = true }, label = { Text("Head-to-head (${headToHead.size})") })
-            }
+            ChoiceRow(
+                options = listOf(false to "Matches (${matches.size})", true to "Head-to-head (${headToHead.size})"),
+                selected = showHeadToHead,
+                onPick = { showHeadToHead = it }
+            )
         }
         if (matches.isEmpty()) {
             item {

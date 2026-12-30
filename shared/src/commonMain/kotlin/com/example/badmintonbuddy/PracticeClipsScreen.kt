@@ -14,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -258,15 +257,7 @@ private fun EditClipDialog(clip: PracticeClip, onDismiss: () -> Unit, onSave: (S
                     label = { Text("Drill / stroke tag (optional)") },
                     singleLine = true
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PracticeClipRules.suggestedTags.forEach { suggestion ->
-                        FilterChip(
-                            selected = tag == suggestion,
-                            onClick = { tag = if (tag == suggestion) "" else suggestion },
-                            label = { Text(suggestion) }
-                        )
-                    }
-                }
+                ChoiceChips(PracticeClipRules.suggestedTags.map { it to it }, tag) { tag = if (tag == it) "" else it }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(title, tag) }) { Text("Save") } },

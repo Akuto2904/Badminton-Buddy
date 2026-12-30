@@ -40,7 +40,7 @@ SettingsRepository (StateFlows) ── collectAsState() ───────┘
 | Label and switch as one touch target | `LabelledSwitch(…)`, or `Modifier.switchRow(…)` for your own layout | `SwitchRow.kt` |
 | Number with −/+ buttons and a menu of common values | `ValueStepper(…)` | `Steppers.kt` |
 | One choice out of two to four | `ChoiceRow(…)` (becomes chips where it doesn't fit) | `Steppers.kt` |
-| One choice out of more | `ChoiceChips(…)` | `Steppers.kt` |
+| One choice out of more | `ChoiceChips(…)` (ticks the choice; a plain `FilterChip` shows it by colour alone) | `Steppers.kt` |
 | The court, seen from above | `CourtGrid { corner, modifier -> … }` | `FootworkCourtCards.kt` |
 | Large buttons for the video tools | `ControlButton`, `ChoiceButton`, `ToggleRow` | `ClipReviewControls.kt` |
 | Line and bar charts with a table for TalkBack | `TrendLineChart`, `CornerBarChart`, `ChartTable` | `ProgressCharts.kt` |

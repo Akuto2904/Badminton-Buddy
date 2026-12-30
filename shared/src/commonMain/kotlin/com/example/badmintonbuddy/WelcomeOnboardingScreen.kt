@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,7 +55,7 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
             Spacer(Modifier.height(8.dp))
             MutedText(
                 if (step == 0) "Create a simple player profile to tailor your training and equipment advice."
-                else "Choose your current level. You can change it later in Profile settings.",
+                else "Choose your current level. You can change it later in Settings.",
                 style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(24.dp))
@@ -82,15 +80,7 @@ fun WelcomeOnboardingScreen(onComplete: (String, String) -> Unit) {
                         ) { Text("Continue") }
                     } else {
                         Text("Select your skill level", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SettingsRepository.SKILL_LEVELS.forEach { level ->
-                                FilterChip(
-                                    selected = skillLevel == level,
-                                    onClick = { skillLevel = level },
-                                    label = { Text(level) }
-                                )
-                            }
-                        }
+                        ChoiceChips(SettingsRepository.SKILL_LEVELS.map { it to it }, skillLevel) { skillLevel = it }
                         Button(
                             onClick = { onComplete(playerName.trim(), skillLevel) },
                             modifier = Modifier.fillMaxWidth()

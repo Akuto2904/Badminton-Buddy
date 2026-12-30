@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Density
@@ -155,7 +156,10 @@ private fun TextSizeSetting(textScale: Float) {
                 onValueChangeFinished = { SettingsRepository.setTextScale(SettingsRepository.textScale.value) },
                 valueRange = SettingsStore.MIN_TEXT_SCALE..SettingsStore.MAX_TEXT_SCALE,
                 steps = SettingsStore.TEXT_SCALE_STOPS - 2,
-                modifier = Modifier.semantics { stateDescription = sizeLabel }
+                modifier = Modifier.semantics {
+                    contentDescription = "Text size"
+                    stateDescription = sizeLabel
+                }
             )
         }
         Row(Modifier.fillMaxWidth().clearAndSetSemantics { }, horizontalArrangement = Arrangement.SpaceBetween) {

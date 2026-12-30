@@ -3,13 +3,11 @@ package com.example.badmintonbuddy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -106,15 +104,7 @@ internal fun paceWarning(config: DrillConfig): String? {
 @Composable
 private fun CueStyleChips(selected: CueStyle) {
     Text("Cue style", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CueStyle.entries.forEach { style ->
-            FilterChip(
-                selected = selected == style,
-                onClick = { change { it.copy(cueStyle = style) } },
-                label = { Text(style.label) }
-            )
-        }
-    }
+    ChoiceChips(CueStyle.entries.map { it to it.label }, selected) { style -> change { it.copy(cueStyle = style) } }
     Hint(
         when (selected) {
             CueStyle.BEEP -> "The same beep for every corner; watch the arrow."
@@ -155,25 +145,9 @@ private fun CallShotsSwitch(cues: DrillCueSettings) {
 @Composable
 private fun CornerLabelOptions(cues: DrillCueSettings) {
     Text("Playing hand", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Handedness.entries.forEach { hand ->
-            FilterChip(
-                selected = cues.handedness == hand,
-                onClick = { change { it.copy(handedness = hand) } },
-                label = { Text(hand.label) }
-            )
-        }
-    }
+    ChoiceChips(Handedness.entries.map { it to it.label }, cues.handedness) { hand -> change { it.copy(handedness = hand) } }
     Text("Corner labels", style = MaterialTheme.typography.titleSmall)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CornerLabels.entries.forEach { labels ->
-            FilterChip(
-                selected = cues.cornerLabels == labels,
-                onClick = { change { it.copy(cornerLabels = labels) } },
-                label = { Text(labels.label) }
-            )
-        }
-    }
+    ChoiceChips(CornerLabels.entries.map { it to it.label }, cues.cornerLabels) { labels -> change { it.copy(cornerLabels = labels) } }
     if (cues.cornerLabels == CornerLabels.FOREHAND_BACKHAND) {
         Hint(
             "Your forehand side is the ${if (cues.handedness == Handedness.RIGHT) "right" else "left"} of the court. " +

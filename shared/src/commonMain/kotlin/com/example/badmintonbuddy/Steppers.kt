@@ -54,9 +54,13 @@ internal fun steppedValue(value: Int, step: Int, range: IntRange, up: Boolean): 
     return next.coerceIn(range)
 }
 
+/** What a stepper's label and control need side by side, at normal text size, for a label of up to two lines. */
+private val STEPPER_ROW = 288.dp
+
 /**
  * "Reps per set   − 20 ▾ +": − and + move by [step], and tapping the value offers the [common] ones, so a
- * big change is two taps. [text] writes a value for the screen, and TalkBack reads each new one.
+ * big change is two taps. [text] writes a value for the screen, and TalkBack reads each new one. The label
+ * goes above the control where there isn't room beside it.
  */
 @Composable
 internal fun ValueStepper(
@@ -85,15 +89,18 @@ internal fun ValueStepper(
             }
         }
     }
-    if (LocalDensity.current.fontScale > LARGE_TEXT) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            control()
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyLarge)
-            control()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Room for text, not pixels, as in TileGrid.
+        if (maxWidth / LocalDensity.current.fontScale < STEPPER_ROW) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, style = MaterialTheme.typography.bodyLarge)
+                control()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
+                control()
+            }
         }
     }
 }
@@ -104,7 +111,7 @@ private fun ValueMenu(label: String, value: Int, common: List<Int>, text: (Int) 
     Box {
         Row(
             Modifier
-                .heightIn(min = 48.dp).widthIn(min = 84.dp)
+                .heightIn(min = 48.dp).widthIn(min = 72.dp)
                 .clickable(role = Role.DropdownList, onClickLabel = "choose a common value") { open = true }
                 .semantics { contentDescription = label },
             verticalAlignment = Alignment.CenterVertically,
@@ -173,7 +180,7 @@ internal fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, onPick: 
     }
 }
 
-/** One choice out of several as chips that wrap, with a tick on the chosen one. */
+/** One choice out of several as chips that wrap, with a tick on the chosen one so colour isn't the only sign. */
 @Composable
 internal fun <T> ChoiceChips(options: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

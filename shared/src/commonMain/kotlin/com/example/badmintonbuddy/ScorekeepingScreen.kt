@@ -37,7 +37,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -242,20 +241,13 @@ private fun MatchSetupCard(viewModel: ScorekeepingViewModel, promptsOn: Boolean,
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Text("Scoring", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
         val showCustom = config.format == ScoringFormat.CUSTOM || customOpen
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScoringFormat.entries.forEach { option ->
-                FilterChip(
-                    selected = if (option == ScoringFormat.CUSTOM) showCustom else option == config.format && !showCustom,
-                    onClick = {
-                        customOpen = option == ScoringFormat.CUSTOM
-                        viewModel.setFormat(option)
-                    },
-                    label = { Text(option.label) }
-                )
-            }
+        val shownFormat = if (showCustom) ScoringFormat.CUSTOM else config.format
+        ChoiceChips(ScoringFormat.entries.map { it to it.label }, shownFormat) { option ->
+            customOpen = option == ScoringFormat.CUSTOM
+            viewModel.setFormat(option)
         }
         MutedText(
-            formatDescription(config, if (showCustom) ScoringFormat.CUSTOM else config.format) + " Changing the scoring starts a new match.",
+            formatDescription(config, shownFormat) + " Changing the scoring starts a new match.",
             style = MaterialTheme.typography.bodySmall
         )
         if (showCustom) CustomFormat(viewModel, config)
@@ -280,15 +272,7 @@ internal fun matchSetupSummary(config: ScoreConfig, names: PlayerNames): String 
 @Composable
 private fun CustomFormat(viewModel: ScorekeepingViewModel, config: ScoreConfig) {
     ChoiceRow(listOf(1 to "Best of 1", 3 to "Best of 3"), config.bestOf, viewModel::setBestOf)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ScoreConfig.PRESET_TARGETS.forEach { points ->
-            FilterChip(
-                selected = config.targetPoints == points,
-                onClick = { viewModel.setTargetPoints(points) },
-                label = { Text("$points points") }
-            )
-        }
-    }
+    ChoiceChips(ScoreConfig.PRESET_TARGETS.map { it to "$it points" }, config.targetPoints, viewModel::setTargetPoints)
     CustomTargetStepper(target = config.targetPoints, onTargetChange = viewModel::setTargetPoints)
     LabelledSwitch(
         "Win by 2 points",
