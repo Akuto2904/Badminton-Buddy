@@ -18,6 +18,7 @@ Declared in `androidApp/src/main/AndroidManifest.xml`:
 | `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Foreground service type for `DrillService` (it plays the spoken calls) | No |
 | `WAKE_LOCK` | Keep drill timers firing with the screen off (released on pause and at the end) | No |
 | `RECORD_AUDIO` | Voice scoring only, when the user switches it on | Yes |
+| `android.permission.health.WRITE_EXERCISE` | Health Connect: save finished drills and matches as workouts, when the user switches it on. Write-only | Yes (Health Connect's own screen) |
 
 Added by libraries in the **merged** manifest (all already declared above, or internal):
 
@@ -26,7 +27,10 @@ Added by libraries in the **merged** manifest (all already declared above, or in
 | `WAKE_LOCK`, `ACCESS_NETWORK_STATE`, `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` | WorkManager (daily auto-backup snapshot job) |
 | `app.badmintonbuddy.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core: a signature-level permission internal to the app |
 
-**Verified on 2026-12-27:** the R8 release build was installed on an Android 17 (API 37) emulator, and
+**Health Connect was added after the check below.** The merged debug manifest was read on 2026-12-27 and its
+only new permission is `WRITE_EXERCISE`.
+
+**Verified on 2026-12-27 (before Health Connect):** the R8 release build was installed on an Android 17 (API 37) emulator, and
 `adb shell dumpsys package app.badmintonbuddy.android` listed exactly the permissions above and nothing else
 (no `AD_ID`). After changing a dependency, check again that way or with:
 
@@ -39,7 +43,7 @@ in the tables above needs an entry here.
 
 Not used: camera permission (recording goes through the system camera app via `CaptureVideo` and a
 `FileProvider`; QR codes are scanned by Google Play services' own code scanner), storage/media permissions (Android photo picker and the Storage Access Framework), location,
-contacts, activity recognition, Health Connect, advertising ID.
+contacts, activity recognition, reading from Health Connect, advertising ID.
 
 ## 2. Network calls and SDKs
 
@@ -53,6 +57,8 @@ contacts, activity recognition, Health Connect, advertising ID.
 | Android Auto Backup | `backup_rules.xml`, `data_extraction_rules.xml` | Snapshot of history and settings (incl. player name) to the user's Google account, end-to-end encrypted on Android 9+ | User's Google account (not the developer) |
 | Sharing a drill (share sheet, copied code or QR code) | `DrillSharing.android.kt`, `DrillShareScreens.kt` | Only when the user shares: the drill's name, description and steps or preset settings. No history, no player name. The clipboard is read only while the Import screen is open, and stays on the phone | The app or person the user picks |
 | Scanning a drill QR code (Google code scanner, `play-services-code-scanner`) | `DrillSharing.android.kt` | Google Play services shows the camera and gives the app only the code's text. It downloads the scanner module once. The library also sends Google diagnostics and usage analytics, with device and installation identifiers (decision 5) | Google (Play services) |
+| Health Connect (opt-in) | `HealthConnect.android.kt` | Nothing leaves the device: exercise type, a generic title, start and end times are written to Health Connect on the phone. Other apps the user allows there can read them | Health Connect on the device |
+| Share result card (user-initiated) | `ShareCardUi.android.kt` | One image and its text, to the app the user picks in the share sheet. Player names only if ticked (ticked by default for matches) | User's choice |
 | User-initiated export (`.bbbackup`, CSV) | `BackupSection.android.kt` | Only to a location the user picks via the system file picker | User's choice |
 
 Bundled SDKs with no network or data collection of their own: Compose, AndroidX (Activity, Core,
@@ -86,7 +92,8 @@ tick shared too. Diagnostics is marked collected only, because Google says it do
 third parties.
 
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
-the device), health/fitness (movement figures stay on the device), location, contacts, financial info.
+the device), location, contacts, financial info, health/fitness (movement figures stay on the device, and
+workouts are only written to Health Connect on the same phone; see decision 6).
 
 ### Decisions
 
@@ -121,6 +128,14 @@ the device), health/fitness (movement figures stay on the device), location, con
 6. **YouTube's cookies after a reset.** "Reset all app data" doesn't clear cookies saved by YouTube's player
    (the policy says so, and points to Clear storage). *Recommendation: fine as is; clearing them in the reset
    too would be a small code change if you'd like the simpler answer.*
+
+6. **Health Connect: not declared as collected (proposed 2026-12-27, not yet decided).** The app writes workouts to
+   Health Connect on the phone, only after the user turns it on, and never sends them off the device itself or
+   reads anything back. Play counts data as collected when it leaves the device. *Recommendation: don't declare
+   "Fitness info" here, but do complete the separate Health apps declaration (required).* Check the form's
+   current wording before submitting.
+7. **Share cards.** The user starts the share and picks the app, which Play exempts from "shared".
+   *Recommendation: don't declare it.*
 
 ### Security practices / badges
 

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
@@ -366,6 +367,11 @@ fun ProfileSettingsScreen(onBack: () -> Unit, onAppDataReset: () -> Unit, onOpen
         item {
             SettingsSection("Backup", { Icon(Icons.Default.Backup, contentDescription = null) }) {
                 BackupRestoreSection()
+            }
+        }
+        item {
+            SettingsSection("Health Connect", { Icon(Icons.Default.FavoriteBorder, contentDescription = null) }) {
+                HealthConnectSection()
             }
         }
         item {

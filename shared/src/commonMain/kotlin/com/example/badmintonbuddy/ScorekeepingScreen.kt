@@ -69,7 +69,12 @@ fun scorekeepingViewModel(): ScorekeepingViewModel = viewModel(key = "scorekeepi
     ScorekeepingViewModel(
         initialConfig = SettingsRepository.scoreConfig.value,
         onConfigChange = SettingsRepository::setScoreConfig,
-        promptsEnabled = { SettingsRepository.matchPromptsEnabled.value }
+        promptsEnabled = { SettingsRepository.matchPromptsEnabled.value },
+        onPlayed = { id, sitting ->
+            HealthExport.sync?.let { sync ->
+                DatabaseProvider.repository?.matches?.load(id)?.let { sync.recordMatch(it.createdAtMillis, sitting) }
+            }
+        }
     )
 }
 
@@ -226,6 +231,7 @@ fun ScorekeepingScreen(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (score.finished) {
                     Button(onClick = viewModel::continueMatch) { Text("Continue match / Add set") }
+                    ShareMatchButton(config, score.finishedSets, score.winner, names, viewModel.lastPlayedMillis)
                 }
                 OutlinedButton(onClick = viewModel::undo, enabled = viewModel.canUndo) { Text("Undo") }
                 OutlinedButton(onClick = viewModel::switchServer, enabled = !score.finished) { Text("Switch server") }

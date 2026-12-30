@@ -97,6 +97,10 @@ selectTotalLifetimeReps:
 SELECT COALESCE(SUM(totalReps), 0) AS totalLifetimeReps
 FROM DrillHistory;
 
+deleteDrillById:
+DELETE FROM DrillHistory
+WHERE id = ?;
+
 deleteAllDrills:
 DELETE FROM DrillHistory;
 

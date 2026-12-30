@@ -124,6 +124,12 @@ class DrillHistoryRepository private constructor(
         }.flowOn(Dispatchers.Default)
     }
 
+    /** When every drill and match was played, for streaks. */
+    fun observeActivityTimes(): Flow<List<Long>> = combine(
+        queries.selectDrillTimes().asFlow().mapToList(Dispatchers.Default),
+        database.matchHistoryQueries.selectMatchTimes().asFlow().mapToList(Dispatchers.Default)
+    ) { drills, matches -> drills + matches.flatMap { listOf(it.createdAtMillis, it.updatedAtMillis) } }
+
     suspend fun saveDrillPreset(name: String, config: DrillConfig) {
         val directionsCsv = config.selectedDirections.joinToString(",") { it.name }
         withContext(Dispatchers.Default) {
@@ -237,6 +243,10 @@ class DrillHistoryRepository private constructor(
                 )
             }
         }
+    }
+
+    suspend fun deleteDrill(id: Long) {
+        withContext(Dispatchers.Default) { queries.deleteDrillById(id) }
     }
 
     /** Clears training history only (presets, bookmarks and matches are kept). */

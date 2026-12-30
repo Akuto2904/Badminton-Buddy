@@ -456,7 +456,8 @@ fun FootworkScreen(
                 Button(onClick = viewModel::dismissCompletionDialog) {
                     Text("Finish")
                 }
-            }
+            },
+            dismissButton = { ShareFinishedDrillButton(session.totalCompletedReps, session.activeSeconds) }
         )
     }
 }
