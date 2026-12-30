@@ -22,10 +22,12 @@ object ReactionRules {
     /** How much earlier than its window a cue may be closed and still count as complete. */
     const val CLOSE_TOLERANCE_MILLIS = 50L
 
-    /** Corners are compared, and Smart mode has weights, from this many valid reactions per corner… */
+    /** Corners are compared from this many valid reactions per corner… */
     const val MIN_CORNER_REACTIONS = 5
     /** …over at least this many sessions. */
     const val MIN_CORNER_SESSIONS = 3
+    /** Smart mode has weights once every corner has this many reactions or misses, in any number of drills. */
+    const val MIN_SMART_CUES = 5
 
     /** How long after a cue a reaction counts, given the time until the next cue. */
     fun windowMillis(intervalMillis: Long): Long = minOf(intervalMillis, MAX_REACTION_MILLIS)
@@ -94,7 +96,9 @@ data class ReactionSummary(
     /** Corners with at least one valid reaction, in court order. */
     val perCorner: List<CornerReaction>,
     val fakesShown: Int,
-    val fakesFooled: Int
+    val fakesFooled: Int,
+    /** [missed] by corner; corners without a miss are left out. */
+    val missedPerCorner: Map<CourtDirection, Int> = emptyMap()
 ) {
     fun medianFor(direction: CourtDirection): Int? = perCorner.firstOrNull { it.direction == direction }?.medianMs
 }
@@ -135,7 +139,7 @@ class ReactionTracker {
 
     private val times = mutableMapOf<CourtDirection, MutableList<Int>>()
     private var anticipated = 0
-    private var missed = 0
+    private val missed = mutableMapOf<CourtDirection, Int>()
     private var fakesShown = 0
     private var fakesFooled = 0
 
@@ -194,7 +198,7 @@ class ReactionTracker {
         when {
             reaction < ReactionRules.MIN_REACTION_MILLIS -> anticipated++
             at <= cue.windowEnd -> times.getOrPut(cue.corner!!) { mutableListOf() }.add(reaction.toInt())
-            else -> missed++
+            else -> miss(cue)
         }
     }
 
@@ -207,7 +211,12 @@ class ReactionTracker {
     private fun expire(cue: Cue) {
         if (cue.done || cue.isFake) return
         cue.done = true
-        if (cue.sawSettled && !cue.interrupted) missed++
+        if (cue.sawSettled && !cue.interrupted) miss(cue)
+    }
+
+    private fun miss(cue: Cue) {
+        val corner = cue.corner ?: return
+        missed[corner] = (missed[corner] ?: 0) + 1
     }
 
     /** The current cue ends at [at]; a window that was cut short, or not covered by samples, isn't a miss. */
@@ -234,12 +243,13 @@ class ReactionTracker {
             bestMs = all.minOrNull(),
             valid = all.size,
             anticipated = anticipated,
-            missed = missed,
+            missed = missed.values.sum(),
             perCorner = CourtDirection.entries.mapNotNull { corner ->
                 times[corner]?.let { CornerReaction(corner, it.size, ReactionStats.median(it)!!) }
             },
             fakesShown = fakesShown,
-            fakesFooled = fakesFooled
+            fakesFooled = fakesFooled,
+            missedPerCorner = missed.toMap()
         )
     }
 
@@ -251,7 +261,7 @@ class ReactionTracker {
         lastSample = null
         times.clear()
         anticipated = 0
-        missed = 0
+        missed.clear()
         fakesShown = 0
         fakesFooled = 0
     }
@@ -283,19 +293,42 @@ object ReactionStats {
      * figure is the median of the session medians, each counted once per reaction.
      */
     fun byCorner(sessions: List<List<CornerReaction>>): Map<CourtDirection, CornerReactionTotal> =
-        sessions.flatten().filter { it.reactions > 0 }.groupBy { it.direction }.mapValues { (_, rows) ->
-            CornerReactionTotal(
-                medianMs = weightedMedian(rows.map { it.medianMs to it.reactions })!!,
-                reactions = rows.sumOf { it.reactions },
-                sessions = rows.size
-            )
-        }
+        sessions.flatMapIndexed { session, rows -> rows.filter { it.reactions > 0 }.map { session to it } }
+            .groupBy { (_, row) -> row.direction }
+            .mapValues { (_, rows) ->
+                CornerReactionTotal(
+                    medianMs = weightedMedian(rows.map { (_, row) -> row.medianMs to row.reactions })!!,
+                    reactions = rows.sumOf { (_, row) -> row.reactions },
+                    sessions = rows.distinctBy { (session, _) -> session }.size
+                )
+            }
 
-    /** "FRONT_LEFT:5:412;…" (valid reactions, then their median in ms), like the stored speeds. */
-    fun encode(rows: List<CornerReaction>): String =
-        rows.joinToString(";") { "${it.direction.name}:${it.reactions}:${it.medianMs}" }
+    /**
+     * What Smart mode learns from: [rows], with every miss added as the slowest possible reaction. Otherwise
+     * a corner the player never gets to would look like one there is no data for.
+     */
+    fun withMisses(rows: List<CornerReaction>, missed: Map<CourtDirection, Int>): List<CornerReaction> =
+        rows + missed.map { (corner, count) -> CornerReaction(corner, count, ReactionRules.MAX_REACTION_MILLIS.toInt()) }
 
-    /** Tolerant decode: malformed, unknown or impossible entries are skipped. */
+    /**
+     * "FRONT_LEFT:5:412;FRONT_LEFT:missed:2;…" (valid reactions, then their median in ms; and misses), like
+     * the stored speeds.
+     */
+    fun encode(rows: List<CornerReaction>, missed: Map<CourtDirection, Int> = emptyMap()): String =
+        (rows.map { "${it.direction.name}:${it.reactions}:${it.medianMs}" } +
+            missed.map { (corner, count) -> "${corner.name}:$MISSED:$count" }).joinToString(";")
+
+    /** The misses in [encoded]. Empty for drills saved without them. */
+    fun decodeMissed(encoded: String?): Map<CourtDirection, Int> = encoded.orEmpty().split(';').mapNotNull { entry ->
+        val parts = entry.split(':')
+        if (parts.size != 3 || parts[1] != MISSED) return@mapNotNull null
+        val corner = CourtDirection.entries.firstOrNull { it.name == parts[0] } ?: return@mapNotNull null
+        parts[2].toIntOrNull()?.takeIf { it > 0 }?.let { corner to it }
+    }.toMap()
+
+    private const val MISSED = "missed"
+
+    /** Tolerant decode of the valid reactions: malformed, unknown or impossible entries are skipped. */
     fun decode(encoded: String?): List<CornerReaction> = encoded.orEmpty().split(';').mapNotNull { entry ->
         val parts = entry.split(':')
         if (parts.size != 3) return@mapNotNull null

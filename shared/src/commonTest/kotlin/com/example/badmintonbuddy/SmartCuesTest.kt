@@ -49,8 +49,7 @@ class SmartCuesTest {
         val lacking = listOf(
             emptyMap(),
             enough - all[2],
-            enough + (all[2] to CornerReactionTotal(300, 4, 3)),
-            enough + (all[2] to CornerReactionTotal(300, 9, 2))
+            enough + (all[2] to CornerReactionTotal(300, 4, 3))
         )
         lacking.forEach { reactions ->
             assertNull(SmartWeights.shares(all, reactions))
@@ -58,6 +57,7 @@ class SmartCuesTest {
             assertEquals(picks(RandomCues(all, true, false, Random(3)), 500), picks(smart, 500))
         }
         assertNotNull(SmartWeights.shares(all - all[2], enough - all[2]), "corners that aren't trained don't matter")
+        assertNotNull(SmartWeights.shares(all, history(300, 300, 300, 300, 300, 900, sessions = 1)), "one drill can be enough")
         assertNull(SmartWeights.shares(all.take(2), enough))
     }
 

@@ -86,16 +86,18 @@ class DrillHistoryRepository private constructor(
                 reactionValid = reactions?.valid?.toLong(),
                 reactionAnticipated = reactions?.anticipated?.toLong(),
                 reactionMissed = reactions?.missed?.toLong(),
-                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner) },
+                directionReactions = reactions?.let { ReactionStats.encode(it.perCorner, it.missedPerCorner) },
                 fakesShown = reactions?.fakesShown?.toLong(),
                 fakesFooled = reactions?.fakesFooled?.toLong()
             )
         }
     }
 
-    /** Per-corner reactions of the latest [sessions] drills that have any, newest first. */
+    /** What Smart mode learns from: the latest [sessions] drills with reactions, newest first; see [ReactionStats.withMisses]. */
     suspend fun recentCornerReactions(sessions: Int): List<List<CornerReaction>> = withContext(Dispatchers.Default) {
-        queries.selectRecentReactionDrills(sessions.toLong()).executeAsList().map { ReactionStats.decode(it.directionReactions) }
+        queries.selectRecentReactionDrills(sessions.toLong()).executeAsList().map {
+            ReactionStats.withMisses(ReactionStats.decode(it.directionReactions), ReactionStats.decodeMissed(it.directionReactions))
+        }
     }
 
     fun observeAllDrills(): Flow<List<DrillHistory>> =

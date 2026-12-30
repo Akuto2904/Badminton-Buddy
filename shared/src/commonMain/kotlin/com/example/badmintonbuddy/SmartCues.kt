@@ -14,12 +14,15 @@ internal object SmartWeights {
 
     /**
      * Each corner's share of cues, in proportion to its median reaction time and within the limits above.
-     * Null (play evenly) until every corner of [pool] has enough reactions, and with fewer than 3 corners,
+     * Misses are in [reactions] as the slowest reaction (see [ReactionStats.withMisses]).
+     * Null (play evenly) until every corner of [pool] has enough of them, and with fewer than 3 corners,
      * where the no-repeat rule leaves nothing to choose.
      */
     fun shares(pool: List<CourtDirection>, reactions: Map<CourtDirection, CornerReactionTotal>): Map<CourtDirection, Double>? {
         if (pool.size < 3) return null
-        val medians = pool.associateWith { reactions[it]?.takeIf(CornerReactionTotal::enough)?.medianMs?.toDouble() ?: return null }
+        val medians = pool.associateWith { 
+            reactions[it]?.takeIf { total -> total.reactions >= ReactionRules.MIN_SMART_CUES }?.medianMs?.toDouble() ?: return null
+        }
         val even = 1.0 / pool.size
         val low = MIN_FACTOR * even
         val high = minOf(MAX_FACTOR * even, MAX_SHARE)

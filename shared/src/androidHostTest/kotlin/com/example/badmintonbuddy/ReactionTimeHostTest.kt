@@ -25,7 +25,7 @@ class ReactionTimeHostTest {
     private val reactions = ReactionSummary(
         medianMs = 412, bestMs = 300, valid = 6, anticipated = 1, missed = 2,
         perCorner = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 4, 400), CornerReaction(CourtDirection.BACK_RIGHT, 2, 450)),
-        fakesShown = 12, fakesFooled = 3
+        fakesShown = 12, fakesFooled = 3, missedPerCorner = mapOf(CourtDirection.MIDDLE_RIGHT to 2)
     )
 
     private suspend fun DrillHistoryRepository.save(reactions: ReactionSummary?, at: Long) = logCompletedDrill(
@@ -79,11 +79,17 @@ class ReactionTimeHostTest {
     @Test
     fun smartModeReadsTheLatestDrillsThatHaveReactions() = runBlocking {
         val repository = repository()
-        for (at in 1..12) repository.save(reactions.copy(perCorner = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 1, 300 + at))), at.toLong())
+        for (at in 1..12) repository.save(reactions.copy(perCorner = listOf(CornerReaction(CourtDirection.FRONT_LEFT, 1, 300 + at)), missedPerCorner = emptyMap()), at.toLong())
         repository.save(null, 20)
         repository.save(ReactionSummary(null, null, 0, 1, 5, emptyList(), 0, 0), 21)
         val recent = repository.recentCornerReactions(SmartWeights.SESSIONS)
         assertEquals((12 downTo 3).map { 300 + it }, recent.map { it.single().medianMs })
+        repository.save(reactions, 22)
+        assertEquals(
+            reactions.perCorner + CornerReaction(CourtDirection.MIDDLE_RIGHT, 2, 1_500),
+            repository.recentCornerReactions(1).single(),
+            "missed calls count as slow"
+        )
     }
 
     @Test

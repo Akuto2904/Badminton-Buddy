@@ -84,8 +84,8 @@ A Kotlin / Compose Multiplatform badminton training app for Android and iOS. It 
 - **What is left out.** Cues that can't be judged count as nothing: the player was still moving when the cue came, the sensor paused for over 100 ms, or the drill was paused or ended first. At a fast pace, or when landing a split step on the call, many cues are left out this way.
 - **Fake cues.** Starting to move during a fake counts as fooled.
 - **Not recorded** when drill sound goes to Bluetooth (unknown delay; checked at every set and at the end) or in group mode. The summary says which. Before Android 13 the app can only see that a Bluetooth audio device is connected.
-- **Stored** per drill: median, best, valid, early and missed counts, per-corner medians, and fakes shown and fooled. They are in backups, the CSV export and result cards.
-- **Smart** (Footwork setup, random drills with at least 3 corners) gives each corner a share of cues in proportion to its median reaction time over the last 10 drills that have one, between half and twice an even share (at most 45%). No corner comes twice in a row. Until every chosen corner has 5 valid reactions over 3 drills, it plays evenly. It isn't saved in presets. "Train this corner" and patterns take priority over it. Code: `SmartCues.kt`.
+- **Stored** per drill: median, best, valid, early and missed counts, per-corner medians and misses, and fakes shown and fooled. They are in backups, the CSV export and result cards.
+- **Smart** (Footwork setup, random drills with at least 3 corners) gives each corner a share of cues in proportion to its median reaction time over the drill so far and the last 10 drills that have one, between half and twice an even share (at most 45%). No corner comes twice in a row. A miss counts as the slowest reaction (1.5 s), so a corner you don't move for is called more. Until every chosen corner has been timed or missed 5 times, it plays evenly. It isn't saved in presets. "Train this corner" and patterns take priority over it. Code: `SmartCues.kt`.
 
 ## Drill patterns and sharing
 

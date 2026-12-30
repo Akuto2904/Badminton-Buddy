@@ -57,7 +57,7 @@ class DrillSessionController internal constructor(
     private val background: DrillBackground,
     private val settings: () -> DrillCueSettings,
     private val saveDrill: suspend (DrillConfig, Int, SessionExtras) -> Unit,
-    /** Per-corner reactions of the latest sessions that have any, for Smart mode. */
+    /** Per-corner reactions and misses of the latest sessions, for Smart mode (see [ReactionStats.withMisses]). */
     private val recentReactions: suspend () -> List<List<CornerReaction>> = { emptyList() },
     private val now: () -> Long = ::currentTimeMillis,
     private val random: Random = Random.Default
@@ -85,8 +85,8 @@ class DrillSessionController internal constructor(
     private val reactionTracker = ReactionTracker()
     /** Set as soon as anything makes this session's reaction times meaningless. */
     private var reactionExclusion: ReactionExclusion? = null
-    /** What Smart mode knows about the player in this drill; null until loaded. */
-    private var smartReactions: Map<CourtDirection, CornerReactionTotal>? = null
+    /** What Smart mode knows from earlier drills; null until loaded. */
+    private var smartHistory: List<List<CornerReaction>>? = null
 
     /** Goes up with every drill, so the tail of a finished one can't release the next one's service. */
     private var generation = 0
@@ -207,7 +207,7 @@ class DrillSessionController internal constructor(
         speedTracker.reset()
         reactionTracker.reset()
         reactionExclusion = null
-        smartReactions = null
+        smartHistory = null
         activeMillis = 0L
         activeSegmentStart = null
         // Started while the app is on screen, which is what lets it play sound in the background later.
@@ -363,7 +363,7 @@ class DrillSessionController internal constructor(
             val spoken = cues.begin()
             uiState = uiState.copy(session = uiState.session.copy(spokenCalls = spoken))
             checkReactionExclusion()
-            if (uiState.config.smart && smartReactions == null) smartReactions = loadSmartReactions()
+            if (uiState.config.smart && smartHistory == null) smartHistory = loadSmartHistory()
             startActiveSegment()
             val announcement = cues.announce(phrase, beep)
             launchDrillLoop(DrillTiming.getReadyMillis(announcement, tickLeadMillis))
@@ -382,13 +382,21 @@ class DrillSessionController internal constructor(
     }
 
     /** Without history Smart mode plays evenly, so a failure never holds up a drill. */
-    private suspend fun loadSmartReactions(): Map<CourtDirection, CornerReactionTotal> = try {
-        ReactionStats.byCorner(recentReactions())
+    private suspend fun loadSmartHistory(): List<List<CornerReaction>> = try {
+        recentReactions()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
         logWarning("DrillSession", "Unable to load reaction times: ${error.message}")
-        emptyMap()
+        emptyList()
+    }
+
+    /** Earlier drills plus this one so far, so Smart mode adapts while the player drills. */
+    private fun smartReactions(): Map<CourtDirection, CornerReactionTotal> {
+        // Without a single reaction the phone probably isn't on the player, as for saved drills.
+        val current = reactionTracker.summary()?.takeIf { reactionExclusion == null && it.valid > 0 }
+            ?.let { ReactionStats.withMisses(it.perCorner, it.missedPerCorner) }
+        return ReactionStats.byCorner(smartHistory.orEmpty() + listOfNotNull(current))
     }
 
     /**
@@ -428,7 +436,7 @@ class DrillSessionController internal constructor(
             while (uiState.session.isDrillActive && !uiState.session.isResting && !uiState.session.isPaused) {
                 val config = uiState.config
                 val session = uiState.session
-                val source = cueSourceFor(config, settings().callShots, random, smartReactions.orEmpty())
+                val source = cueSourceFor(config, settings().callShots, random, if (config.smart) smartReactions() else emptyMap())
                 val cue = source.next(CuePosition(session.currentDirection, session.currentSetReps)) ?: break
                 val trueTarget = cue.corner
 

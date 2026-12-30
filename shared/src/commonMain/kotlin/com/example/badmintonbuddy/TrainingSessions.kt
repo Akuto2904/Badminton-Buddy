@@ -134,7 +134,8 @@ data class TrainingSessionDetail(
                 missed = count(row.reactionMissed),
                 perCorner = ReactionStats.decode(row.directionReactions),
                 fakesShown = count(row.fakesShown),
-                fakesFooled = count(row.fakesFooled)
+                fakesFooled = count(row.fakesFooled),
+                missedPerCorner = ReactionStats.decodeMissed(row.directionReactions)
             )
         }
 

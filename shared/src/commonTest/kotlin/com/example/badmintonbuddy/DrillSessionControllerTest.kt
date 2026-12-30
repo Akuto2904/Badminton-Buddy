@@ -95,13 +95,20 @@ class DrillSessionControllerTest {
         fun advance(millis: Long) { scope.advanceTimeBy(millis); scope.runCurrent() }
 
         /** Runs the drill with a player who starts moving [reactionMillis] after each new cue on screen, for 300 ms. */
-        fun play(millis: Long, reactionMillis: Long, fakes: Boolean = false) {
+        fun play(
+            millis: Long,
+            reactionMillis: Long,
+            fakes: Boolean = false,
+            movesFor: Set<CourtDirection> = CourtDirection.ALL.toSet()
+        ) {
             var cueAt = -10_000L
             var shown = -1 to false
             repeat((millis / 20).toInt()) {
                 advance(20)
                 val now = session.totalCompletedReps to session.isFakeActive
-                if (now != shown && session.currentDirection != null && (!session.isFakeActive || fakes)) cueAt = scope.currentTime
+                if (now != shown && session.currentDirection != null && (!session.isFakeActive || fakes) &&
+                    session.currentDirection in movesFor
+                ) cueAt = scope.currentTime
                 shown = now
                 val moving = scope.currentTime - cueAt in reactionMillis..reactionMillis + 300
                 motion(if (moving) 6f else 0.2f, scope.currentTime + CLOCK_OFFSET)
@@ -489,5 +496,25 @@ class DrillSessionControllerTest {
             last = h.session.totalCompletedReps
         }
         assertTrue(hits / 600.0 in 0.27..0.40, "twice the even share, got $hits of 600")
+    }
+
+    @Test
+    fun smartModeFavoursACornerThePlayerNeverMovesForWithinTheSameDrill() = runTest {
+        // Dillon's phone test: the left corners and Middle-Right, moving only for the left ones.
+        val left = setOf(CourtDirection.FRONT_LEFT, CourtDirection.MIDDLE_LEFT, CourtDirection.BACK_LEFT)
+        fun share(smart: Boolean, seed: Int): Double {
+            // Spoken calls, so every cue is on record.
+            val h = Harness(this, DrillCueSettings(cueStyle = CueStyle.CORNER_NAMES), seed = seed)
+            h.start(
+                DrillConfig(targetReps = 220, intervalSeconds = 2f, smart = smart, selectedDirections = left + CourtDirection.MIDDLE_RIGHT)
+            )
+            h.play(460_000, 400, movesFor = left)
+            assertEquals(220, h.calls.size)
+            return h.calls.drop(20).count { it.name == CuePhrases.spokenName(CourtDirection.MIDDLE_RIGHT) } / 200.0
+        }
+        for (seed in 1..3) {
+            assertTrue(share(smart = true, seed) in 0.36..0.52, "seed $seed: ${share(true, seed)}")
+            assertTrue(share(smart = false, seed) in 0.17..0.33, "seed $seed: ${share(false, seed)}")
+        }
     }
 }

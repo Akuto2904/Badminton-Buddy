@@ -103,7 +103,7 @@ data class BackupDrill(
     @SerialName("reactionValid") val reactionValid: Long? = null,
     @SerialName("reactionAnticipated") val reactionAnticipated: Long? = null,
     @SerialName("reactionMissed") val reactionMissed: Long? = null,
-    /** Per-corner medians in the app's stored form (see [ReactionStats.encode]). */
+    /** Per-corner medians and misses in the app's stored form (see [ReactionStats.encode]). */
     @SerialName("directionReactions") val directionReactions: String? = null,
     @SerialName("fakesShown") val fakesShown: Long? = null,
     @SerialName("fakesFooled") val fakesFooled: Long? = null

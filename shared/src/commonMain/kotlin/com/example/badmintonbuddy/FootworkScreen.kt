@@ -1551,9 +1551,9 @@ private fun SmartModeCard(isDrillActive: Boolean, config: DrillConfig, onToggle:
                     if (config.selectedDirections.size < 3) {
                         "Choose at least 3 corners, or there is nothing to favour."
                     } else {
-                        "Uses your reaction times from the last ${SmartWeights.SESSIONS} drills that have them. Corners are called " +
-                            "evenly until each has ${ReactionRules.MIN_CORNER_REACTIONS} reactions over " +
-                            "${ReactionRules.MIN_CORNER_SESSIONS} drills. $PHONE_PLACEMENT_TIP"
+                        "Uses your reaction times from this drill and the last ${SmartWeights.SESSIONS} that have them. A call you " +
+                            "don't move for counts as slow. Corners are called evenly until each has been timed or missed " +
+                            "${ReactionRules.MIN_SMART_CUES} times. $PHONE_PLACEMENT_TIP"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
