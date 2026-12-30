@@ -67,7 +67,7 @@ fun TrainingSessionDetailScreen(sessionId: Long, onBack: () -> Unit) {
                         }
                     }
                 }
-                item { SessionSection("Drill", drillRows(detail)) }
+                item { SessionSection("Drill", drillRows(detail, cornerNaming())) }
                 item { SessionSection("Movement", movementRows(detail)) }
                 item {
                     SessionSection("Reactions (est.)", reactionRows(detail))
@@ -128,7 +128,7 @@ private fun SummaryCard(detail: TrainingSessionDetail) {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "${detail.goalMode} • ${detail.totalSets} set(s) • ${detail.totalReps} reps",
+                RecentActivity.drillTitle(detail),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
@@ -142,14 +142,18 @@ private fun SummaryCard(detail: TrainingSessionDetail) {
     }
 }
 
-private fun drillRows(d: TrainingSessionDetail): List<Pair<String, String>> = listOf(
+private fun drillRows(d: TrainingSessionDetail, naming: CornerNaming): List<Pair<String, String>> = listOf(
     "Mode" to d.goalMode,
     "Goal" to (d.goalDescription ?: NOT_RECORDED),
     "Sets completed" to "${d.totalSets}",
     "Reps completed" to "${d.totalReps}",
     "Active time" to (d.activeSeconds?.let(SessionMetrics::formatDuration) ?: NOT_RECORDED),
     "Cue interval" to "${formatIntervalSeconds(d.paceSeconds.toDouble())} s",
-    "Zones" to if (d.directions.isNotEmpty()) d.directions.joinToString { it.shortLabel } + " (${d.zonesCount})" else "${d.zonesCount}",
+    "Corners" to when (d.directions.size) {
+        0 -> "${d.zonesCount}"
+        CourtDirection.entries.size -> "All ${d.directions.size}"
+        else -> d.directions.joinToString { naming.name(it) }
+    },
     "Fake cues" to when (d.fakeCuesEnabled) {
         null -> NOT_RECORDED
         true -> "On"

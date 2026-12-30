@@ -291,10 +291,11 @@ private fun ScoreField(value: String, description: String, onValueChange: (Strin
     )
 }
 
-private fun statusLabel(match: SavedMatch): String = when {
+/** Null for a finished match: the card already says who won. */
+private fun statusLabel(match: SavedMatch): String? = when {
     !match.completed -> "IN PROGRESS"
     match.winner == null -> "LEVEL"
-    else -> "COMPLETED"
+    else -> null
 }
 
 @Composable
@@ -309,7 +310,7 @@ private fun MatchCard(match: SavedMatch, onClick: (() -> Unit)?) {
                     color = MaterialTheme.colorScheme.primary
                 )
                 if (match.edited) StatusPill("EDITED", highlighted = false)
-                StatusPill(statusLabel(match), highlighted = !match.completed)
+                statusLabel(match)?.let { StatusPill(it, highlighted = !match.completed) }
             }
             Text(
                 "${match.label(Side.A)}  ${match.setsA} – ${match.setsB}  ${match.label(Side.B)}",
@@ -415,7 +416,7 @@ private fun HeadToHeadCard(record: HeadToHeadRecord, expanded: Boolean, onClick:
             )
             Text(
                 "Last played ${formatDateTime(record.lastPlayedMillis)}" +
-                    if (onClick != null) (if (expanded) " • Hide matches" else " • Show ${record.matchesPlayed} match(es)") else "",
+                    if (onClick != null) (if (expanded) " • Hide matches" else " • Show ${counted(record.matchesPlayed, "match", "matches")}") else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.primary
             )
