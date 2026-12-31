@@ -240,6 +240,10 @@ WHERE category = ?;
 deleteAllTutorialCache:
 DELETE FROM CachedTutorialVideo;
 
+deleteTutorialsCachedBefore:
+DELETE FROM CachedTutorialVideo
+WHERE cachedAtMillis < ?;
+
 insertCachedTutorialVideo:
 INSERT OR REPLACE INTO CachedTutorialVideo (
     category,

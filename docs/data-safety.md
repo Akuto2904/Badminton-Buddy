@@ -75,7 +75,7 @@ QR scanner library does include Google's ML Kit common code and its metrics uplo
 |---|---|---|
 | Does your app collect or share any of the required user data types? | **Yes** | Voice scoring audio, the YouTube player and Google's QR scanner library (below). Everything else stays on the device, which Play doesn't count as collection. |
 | Is all of the user data collected by your app encrypted in transit? | **Yes** | The YouTube API and player use HTTPS only, and Google says the QR scanner library does too. The app never sends audio over the network itself; if the phone's speech service does, that connection is the service's own. |
-| Do you provide a way for users to request that their data is deleted? | **⚠ Check the form's wording** | The app can delete what's on the phone (**Reset all app data**, Clear storage or uninstalling), and we hold nothing on servers. It can't delete what YouTube, Google's QR scanner library or the phone's speech service received; users manage that in their Google account. Don't answer "Yes" if the form asks about that data. |
+| Do you provide a way for users to request that their data is deleted? | **No** | The app can delete what's on the phone (**Reset all app data**, Clear storage or uninstalling), and we hold nothing on servers. It can't delete what YouTube, Google's QR scanner library or the phone's speech service received; users manage that in their Google account. "No" is the accurate answer, and the store page still links to the policy, which explains how to delete everything. |
 
 ### Data types to declare
 
@@ -95,7 +95,7 @@ third parties.
 Don't declare: name (but see decision 4), photos/videos (form videos never leave
 the device; a "Share still" picture leaves only when the user picks an app to send it to, after a warning, which
 is Play's exemption for user-initiated sharing), location, contacts, financial info, health/fitness (movement figures stay on the device, and
-workouts are only written to Health Connect on the same phone; see decision 6).
+workouts are only written to Health Connect on the same phone; see decision 7).
 
 ### Decisions
 
@@ -131,12 +131,12 @@ workouts are only written to Health Connect on the same phone; see decision 6).
    (the policy says so, and points to Clear storage). *Recommendation: fine as is; clearing them in the reset
    too would be a small code change if you'd like the simpler answer.*
 
-6. **Health Connect: not declared as collected (proposed 2026-12-27, not yet decided).** The app writes workouts to
+7. **Health Connect: not declared as collected (proposed 2026-12-27).** The app writes workouts to
    Health Connect on the phone, only after the user turns it on, and never sends them off the device itself or
    reads anything back. Play counts data as collected when it leaves the device. *Recommendation: don't declare
    "Fitness info" here, but do complete the separate Health apps declaration (required).* Check the form's
    current wording before submitting.
-7. **Share cards.** The user starts the share and picks the app, which Play exempts from "shared".
+8. **Share cards.** The user starts the share and picks the app, which Play exempts from "shared".
    *Recommendation: don't declare it.*
 
 ### Security practices / badges

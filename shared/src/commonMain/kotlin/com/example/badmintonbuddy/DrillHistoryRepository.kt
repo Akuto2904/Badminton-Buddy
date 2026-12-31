@@ -252,6 +252,11 @@ class DrillHistoryRepository private constructor(
         }
     }
 
+    /** YouTube's API rules allow keeping titles and descriptions for 30 days at most. */
+    suspend fun deleteOldTutorials(nowMillis: Long = currentTimeMillis()) {
+        withContext(Dispatchers.Default) { queries.deleteTutorialsCachedBefore(nowMillis - TUTORIAL_KEEP_MILLIS) }
+    }
+
     /** Cached tutorials for [category]; null when nothing is cached. */
     suspend fun loadCachedTutorialVideos(category: String): CachedTutorials? {
         return withContext(Dispatchers.Default) {
@@ -427,6 +432,8 @@ data class CachedTutorials(
     val videos: List<YouTubeVideoItem>,
     val cachedAtMillis: Long
 )
+
+private const val TUTORIAL_KEEP_MILLIS = 30L * 24 * 60 * 60 * 1_000
 
 /**
  * Holds the one [DrillHistoryRepository] for the app. Screens read it through [rememberStored]. It is null

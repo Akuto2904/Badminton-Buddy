@@ -7,9 +7,10 @@ in Play Console is done yet.
 
 - [ ] **Create the upload keystore** (once; see README › Release builds), create `keystore.properties`, and
       store the `.jks` file and both passwords in a password manager.
-- [ ] Fill in `PRIVACY_POLICY_URL` and `CONTACT_EMAIL` in
+- [ ] Check `PRIVACY_POLICY_URL` opens the published page (contact email is set), in
       `shared/src/commonMain/kotlin/com/example/badmintonbuddy/AboutScreen.kt`.
-- [ ] Finish `docs/privacy-policy.md` (developer name, date, email) and publish it at that public URL.
+- [ ] Publish `docs/privacy-policy.html` at that address. `docs/privacy-policy.md` is the text; after changing it run
+      `python3 docs/build-privacy-page.py` and publish the page again.
 - [x] Data safety decisions: declare voice audio and the YouTube player (2026-12-27).
 - [ ] Make sure the build has a real `YOUTUBE_API_KEY` (in `~/.gradle/gradle.properties`, never committed),
       and in Google Cloud Console restrict the key to the **YouTube Data API v3**. An Android-app
@@ -73,7 +74,7 @@ in Play Console is done yet.
 ## 3. Store listing (Grow › Store presence › Main store listing)
 
 - [ ] Name, short and full descriptions from `docs/store-listing.md`.
-- [ ] App icon 512 × 512, feature graphic 1024 × 500, the 6 phone screenshots.
+- [ ] App icon 512 × 512, feature graphic 1024 × 500, the phone and foldable screenshots, all in `docs/store/`.
 - [ ] Category: **Sports** (or Health & Fitness). Tags: badminton, training, sports.
 - [ ] Contact email (required) and website (optional; the privacy policy site works).
 

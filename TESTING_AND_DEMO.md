@@ -406,7 +406,7 @@ Run on a Pixel 7 on 2026-11-30 (results below the steps). Package at the time: `
 
 **Health Connect** (not yet run on a phone)
 - [ ] Settings → Health Connect: the switch is off on a new install. Turn it on: Health Connect asks only to **write exercise**, nothing to read. Allow it: the switch is on.
-- [ ] On that permission screen, tap the privacy policy link: "Privacy: Health Connect" opens, and "Read the full privacy policy" opens the published page (a placeholder until `PRIVACY_POLICY_URL` is set). On Android 14+, also open it from the phone's Settings → Health Connect → App permissions → Badminton Buddy.
+- [ ] On that permission screen, tap the privacy policy link: "Privacy: Health Connect" opens, and "Read the full privacy policy" opens the published page. On Android 14+, also open it from the phone's Settings → Health Connect → App permissions → Badminton Buddy.
 - [ ] Finish a drill and a match, wait a few seconds, then open Health Connect → Data and access → Exercise: both show as badminton, titled "Footwork drill" and "Badminton match", with the right start and end times and no names.
 - [ ] Finish a training plan session: Health Connect shows one workout, "Footwork session", from the start of the first drill to the end of the last, and no separate drills.
 - [ ] Finish a drill with the screen off: it appears too, with its start time from before the pauses and rests.

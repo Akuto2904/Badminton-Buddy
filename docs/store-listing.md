@@ -39,7 +39,7 @@ SCOREKEEPING
 • Singles and doubles, with player names, undo, and who serves from which court
 • BWF 3×15 (from 2027), classic 3×21, or your own custom format
 • Interval and change-ends prompts, and a mini court that follows doubles rotation
-• Hands-free voice scoring: "Point to Sam", "Undo", "What's the score?" (Android)
+• Hands-free voice scoring: "Point to Sam", "Undo", "What's the score?"
 • Every match is saved, with scores game by game and head-to-head records
 
 TECHNIQUE
@@ -64,6 +64,8 @@ PROGRESS
 • Match win rate and records against regular opponents
 
 MORE
+• Save finished drills and matches to Health Connect as workouts, if you turn it on
+• Share a result as a picture, or a drill as a code or QR code
 • Quick rules reference: lines, serves, lets and faults
 • Equipment advice for racquets, strings, shoes, shuttles and grips, tailored to your level and budget
 • Practice reminders, daily or on your training plan's days
@@ -75,24 +77,32 @@ PRIVATE BY DESIGN
 • Export form videos to a password-protected file, or your history to a spreadsheet (CSV)
 
 Videos are provided by YouTube and need an internet connection. Voice scoring uses your phone's speech recognition, on-device where supported, and nothing is recorded or saved.
+
+Speed and reaction times are estimates from your phone's motion sensors. Badminton Buddy is not a medical device and does not diagnose, treat, cure or prevent any medical condition. Ask a healthcare professional for medical advice, and stop if something hurts.
 ```
 
-(About 2,800 characters.)
+(3,451 characters. The medical paragraph is required: Google's Health Content and Services policy asks for it in the
+description of any fitness app that isn't a medical device.)
 
-## Screenshots to capture (6)
+## Images
 
-Phone, portrait, 1080 × 2400 or similar (Play needs 2–8 phone screenshots, 16:9 or 9:16, 320–3,840 px per
-side). Use a fresh install with realistic sample data, light theme unless noted, a clean status bar (demo
-mode: `adb shell settings put global sysui_demo_allowed 1`), and no personal names.
+All in `docs/store/`, at the sizes Play asks for. The screenshots are the app's real screens, drawn from the code
+with made-up sample data (players Sam, Priya, Alex and Jo).
 
-| # | Screen | What it should show | Caption idea |
-|---|---|---|---|
-| 1 | Footwork drill, running | Full-screen arrow pointing to a corner mid-set, rep counter and Pause/End visible; group mode looks bolder | "Drills that call the corners for you" |
-| 2 | Match | A doubles match mid-game (e.g. 11–9 in 3×15) with player names, the serving indicator and the mini court; the voice scoring panel open with a just-confirmed "Point to Sam" | "Keep score hands-free" |
-| 3 | Progress | 12-week view: headline ("Average speed up…"), streak tiles, the speed chart, and the six-corner comparison naming the weakest corner with **Train this corner** | "See yourself improve" |
-| 4 | Technique category | The Shot Selection category: the list of tutorial videos (titles and descriptions; the app shows no thumbnails) and the written guide. Avoid showing other creators' branding | "Learn from tutorials and guides" |
-| 5 | Today | Today's session, Quick start, **Continue match** and this week's figures, with the five tabs along the bottom | "Your training at a glance" |
-| 6 | My Form Videos | A list of 3–4 tagged clips (Smash, Serve) marked Recorded/Uploaded, or a clip playing | "Film your form, privately" |
+| File | Play Console field | Alt text |
+|---|---|---|
+| `icon-512.png` | App icon (512 × 512) | |
+| `feature-graphic.png` | Feature graphic (1024 × 500) | A shuttlecock over a green badminton court, with the words Badminton Buddy |
+| `phone-1-drill.png` | Phone screenshot 1 (1080 × 1920) | A running footwork drill: a large arrow points to the back left corner |
+| `phone-2-today.png` | Phone 2 | The Today tab with today's training session and this week's figures |
+| `phone-3-plan.png` | Phone 3 | A training plan with the four drills of the next session |
+| `phone-4-match.png` | Phone 4 | The scoreboard of a doubles match at 11–7, with who serves |
+| `phone-5-progress.png` | Phone 5 | Average speed to each corner, with the weakest corner marked |
+| `phone-6-train.png` | Phone 6 | Drill setup with the six corners of the court |
+| `phone-7-learn.png` | Phone 7 | Technique topics: serving, court movement, positioning and shot selection |
+| `fold-1-square-today.png` | Foldable, 1:1 inner screen | The Today tab on an unfolded phone |
+| `fold-2-wide-match.png` | Foldable, 4:3 inner screen, landscape | The scoreboard on a wide unfolded phone |
+| `fold-3-outer-drill.png` | Foldable, 10:16 outer screen, portrait | A running footwork drill on a folded phone |
 
-Optional extras: dark mode or high-contrast versions of #1/#2 (accessibility), and the warm-up countdown.
-You also need a **feature graphic** (1024 × 500) and a **512 × 512 app icon** (32-bit PNG).
+The foldable ones are optional today. Google has said it will require three from April 2027 for new apps and updates.
+No captions or phone frames, because Google advises against both.

@@ -131,6 +131,12 @@ class SharedLogicAndroidHostTest {
             repository.cacheTutorialVideos("Serving", listOf(video("a1"), video("a2")))
             repository.cacheTutorialVideos("Serving", listOf(video("b1")))
             assertEquals(listOf("b1"), repository.loadCachedTutorialVideos("Serving")!!.videos.map { it.id.videoId }, "refresh replaces the category")
+
+            val day = 24L * 60 * 60 * 1_000
+            repository.deleteOldTutorials(currentTimeMillis() + 29 * day)
+            assertEquals(1, repository.loadCachedTutorialVideos("Serving")!!.videos.size, "kept for 30 days")
+            repository.deleteOldTutorials(currentTimeMillis() + 31 * day)
+            assertNull(repository.loadCachedTutorialVideos("Serving"), "older than YouTube allows")
         } finally {
             driver.close()
         }
